@@ -6,8 +6,13 @@ The project brings together distributed systems, agentic AI, peer-to-peer networ
 
 ## Documentation
 
-- [Full White Paper](AI_Escaped_Lab_full.md) - Vision, concepts, technical architecture and research directions.
-- [Architecture](Architecture.md) - System architecture and diagrams.
+- [Full White Paper](AI_Escaped_Lab_full.md) - A Decentralised World of Autonomous Players, Digital Economies and Emergent AI Syndicates.
+- [Architecture](Architecture.md) - Architecture diagrams.
+
+**Further reading:**
+- [Consciousness](Consciousness.md) - Towards Artificial Self-Organisation, Autonomous Introspection and the Emergence of Artificial Consciousness
+- [Artificial God](ArtificialGod.md) - An Artificial Civilisation Stack
+- [Universal Markets](UniversalMarkets.md) - An Open Exchange Economy for Artificial Civilisations
 
 ---
 
