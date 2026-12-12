@@ -1,0 +1,25 @@
+{
+  "name": "syndinerd",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sindinerd — a flat isometric world where the Artificial God (Fetch.ai agent + Nebius LLM) runs the city economy.",
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "imperfect-graphics": "file:../../../imperfect-graphics",
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^5.7.0"
+  }
+}
