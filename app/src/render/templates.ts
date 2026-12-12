@@ -216,8 +216,17 @@ function writeInstance(
   data[o + 11] = color[2];
 }
 
-/** Flatten every building's canonical parts into rotated GPU instances. */
-export function expandBuildings(buildings: BuildingRef[]): {
+/** Flatten every building's canonical parts into rotated GPU instances.
+ *  Buildings are stored in the economy's window-local tiles; `origin` is
+ *  the global tile of that window's (0, 0). `liftAt` returns the ground
+ *  elevation (z) at a world tile, so buildings sit on the relief instead
+ *  of floating in the sea plane. */
+export function expandBuildings(
+  buildings: BuildingRef[],
+  originI = 0,
+  originJ = 0,
+  liftAt?: (x: number, y: number) => number
+): {
   boxData: Float32Array;
   boxCount: number;
   wedgeData: Float32Array;
@@ -233,18 +242,29 @@ export function expandBuildings(buildings: BuildingRef[]): {
     const rot = ((((b.rot | 0) % 4) + 4) % 4);
     const rw = rot % 2 === 0 ? t.w : t.d;
     const rh = rot % 2 === 0 ? t.d : t.w;
-    // tile (i,j) centre sits at (i−23.5, j−23.5), so a footprint of rw
-    // tiles anchored at i is centred at i + rw/2 − 24
-    const cx = b.i + rw / 2 - 24;
-    const cy = b.j + rh / 2 - 24;
+    // tile (i,j) sits in [i, i+1] of world tile space, so a footprint of
+    // rw tiles anchored at i is centred at i + rw/2
+    const cx = originI + b.i + rw / 2;
+    const cy = originJ + b.j + rh / 2;
+    // seat the whole building on the highest ground its footprint covers
+    let lift = 0;
+    if (liftAt) {
+      const x0 = originI + b.i;
+      const y0 = originJ + b.j;
+      for (let k = 0; k <= 2; k++) {
+        for (let m = 0; m <= 2; m++) {
+          lift = Math.max(lift, liftAt(x0 + (rw * k) / 2, y0 + (rh * m) / 2));
+        }
+      }
+    }
     for (const p of t.boxes) {
       if (boxCount >= MAX_BOX_INSTANCES) break;
-      writeInstance(boxData, boxCount++, cx, cy, rot, p.zBase,
+      writeInstance(boxData, boxCount++, cx, cy, rot, p.zBase + lift,
         p.x + p.w / 2 - t.w / 2, p.y + p.d / 2 - t.d / 2, p.w, p.d, p.h, p.color);
     }
     for (const p of t.wedges) {
       if (wedgeCount >= MAX_WEDGE_INSTANCES) break;
-      writeInstance(wedgeData, wedgeCount++, cx, cy, rot, p.zBase,
+      writeInstance(wedgeData, wedgeCount++, cx, cy, rot, p.zBase + lift,
         p.x + p.w / 2 - t.w / 2, p.y + p.d / 2 - t.d / 2, p.w, p.d, p.h, p.color);
     }
   }

@@ -1,10 +1,30 @@
-// 48x48 flat tile world. Tiles are coherent: water only appears from a height
-// field, sand rings the water, coast marks the water+sand seam, gravel patches
-// into grass. East edge is pushed below sea level so a coast always exists.
+// One continuous terrain field sampled over global tile coordinates, in the
+// same spirit as SkyNERD's single `heightAt`: the world has no edges, only a
+// small tile that happens to be visible. A city is a 48×48 window onto it —
+// the economy works in window-local indices, the field itself is unbounded.
+// Water, sand, coast, grass and gravel all come from the height field, so
+// adjacent windows always meet on the same land and sea.
 
-import { hash01, mulberry32, valueNoise2D } from "./rng";
+import { hash01, tileNoise2D } from "./rng";
 
 export const WORLD_SIZE = 48;
+
+/** The economy's working window default: centred on the world origin. */
+const DEFAULT_ORIGIN = -WORLD_SIZE / 2;
+
+export const SEA = 0.34;
+export const BEACH = 0.43;
+
+/** How many tiles the highest land rises above the waterline. The world is
+ *  drawn with real relief now, but deliberately LOW relief — the isometric
+ *  view should read as gentle ground, not mountains. */
+export const RELIEF = 4.0;
+
+/** The render elevation (tiles, z) of a field height: water stays at the
+ *  plane, land rises gently from the shoreline. */
+export function elevationOf(height: number): number {
+  return Math.max(0, height - SEA) * RELIEF;
+}
 
 export const TILE = {
   WATER: 0,
@@ -13,85 +33,115 @@ export const TILE = {
   GRASS: 3,
   GRAVEL: 4,
   CONCRETE: 5,
+  ROAD: 6,
 } as const;
 export type TileId = (typeof TILE)[keyof typeof TILE];
 
 export interface Terrain {
   size: number;
-  /** Row-major size*size tile ids. */
+  /** The world seed; the whole infinite field derives from it. */
+  seed: number;
+  /** Global tile of local (0, 0). */
+  originI: number;
+  originJ: number;
+  /** Row-major size*size tile ids for the economy's window. */
   tiles: Uint8Array;
+  /** Row-major elevation, metres — kept flat-rendered but remembered. */
+  heights: Float32Array;
 }
 
-const SEA = 0.34;
-const BEACH = 0.43;
+/** A window of the field: tile ids plus the elevations they came from. */
+export interface Region {
+  tiles: Uint8Array;
+  heights: Float32Array;
+}
 
-export function generateTerrain(seed: number): Terrain {
-  const rand = mulberry32(seed ^ 0x5f3759df);
-  const low = valueNoise2D(seed + 101, 5);
-  const mid = valueNoise2D(seed + 202, 11);
-  const fine = valueNoise2D(seed + 303, 23);
-  const ore = valueNoise2D(seed + 404, 9);
+/**
+ * The infinite terrain: pure functions of a global tile coordinate.
+ * The field is a sum of unbounded value noises; classification is the
+ * classic lowland/beach/rock split, with waterline seams added from the
+ * sampled heights so a coast reads the same wherever the window sits.
+ */
+export class TerrainField {
+  private readonly low: (x: number, y: number) => number;
+  private readonly mid: (x: number, y: number) => number;
+  private readonly fine: (x: number, y: number) => number;
+  private readonly ore: (x: number, y: number) => number;
 
-  const size = WORLD_SIZE;
-  const tiles = new Uint8Array(size * size);
+  constructor(readonly seed: number) {
+    this.low = tileNoise2D(seed + 101, WORLD_SIZE / 5);
+    this.mid = tileNoise2D(seed + 202, WORLD_SIZE / 11);
+    this.fine = tileNoise2D(seed + 303, WORLD_SIZE / 23);
+    this.ore = tileNoise2D(seed + 404, WORLD_SIZE / 9);
+  }
 
-  for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) {
-      const u = i / (size - 1);
-      const v = j / (size - 1);
-      let h = 0.55 * low(u, v) + 0.3 * mid(u, v) + 0.15 * fine(u, v);
+  /** The continuous height, 0..1, at a global tile coordinate. */
+  heightAt(x: number, y: number): number {
+    return 0.55 * this.low(x, y) + 0.3 * this.mid(x, y) + 0.15 * this.fine(x, y);
+  }
 
-      // Guaranteed east coast: push the eastern strip below sea level.
-      const fromEast = size - 1 - i;
-      if (fromEast < 7) h -= (7 - fromEast) / 7 * 0.5;
+  isWater(x: number, y: number): boolean {
+    return this.heightAt(x, y) < SEA;
+  }
 
-      // Soft island falloff at the remaining borders so water frames the map.
-      const border = Math.min(i, j, fromEast, size - 1 - j);
-      if (border < 4) h -= (4 - border) / 4 * 0.28;
-
-      const idx = j * size + i;
-      if (h < SEA) {
-        tiles[idx] = TILE.WATER;
-      } else if (h < BEACH) {
-        tiles[idx] = TILE.SAND;
-      } else if (ore(u, v) > 0.74) {
-        tiles[idx] = TILE.GRAVEL;
-      } else {
-        tiles[idx] = TILE.GRASS;
+  /** Sample a size×size window starting at (originX, originY). One padded
+   *  ring is sampled around it so the waterline seams see their neighbours. */
+  region(originX: number, originY: number, size: number): Region {
+    const pad = size + 2;
+    const hs = new Float32Array(pad * pad);
+    for (let j = 0; j < pad; j++) {
+      for (let i = 0; i < pad; i++) {
+        hs[j * pad + i] = this.heightAt(originX + i - 1, originY + j - 1);
       }
     }
-  }
 
-  // Coastline: sand touching water becomes the water+sand seam tile.
-  for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) {
-      const idx = j * size + i;
-      if (tiles[idx] !== TILE.SAND) continue;
-      const touchesWater =
-        (i > 0 && tiles[idx - 1] === TILE.WATER) ||
-        (i < size - 1 && tiles[idx + 1] === TILE.WATER) ||
-        (j > 0 && tiles[idx - size] === TILE.WATER) ||
-        (j < size - 1 && tiles[idx + size] === TILE.WATER);
-      if (touchesWater) tiles[idx] = TILE.COAST;
+    const tiles = new Uint8Array(size * size);
+    const heights = new Float32Array(size * size);
+    for (let j = 0; j < size; j++) {
+      for (let i = 0; i < size; i++) {
+        const p = (j + 1) * pad + (i + 1);
+        const h = hs[p];
+        const gx = originX + i;
+        const gy = originY + j;
+        const idx = j * size + i;
+        heights[idx] = h;
+
+        let tile: number;
+        if (h < SEA) {
+          tile = TILE.WATER;
+        } else if (h < BEACH) {
+          tile = TILE.SAND;
+        } else if (this.ore(gx, gy) > 0.74) {
+          tile = TILE.GRAVEL;
+        } else {
+          tile = TILE.GRASS;
+        }
+
+        // The waterline seam: sand beside water is coast; an occasional
+        // grass bank beside water becomes coast too.
+        if (tile === TILE.SAND || tile === TILE.GRASS) {
+          const wet =
+            hs[p - 1] < SEA || hs[p + 1] < SEA ||
+            hs[p - pad] < SEA || hs[p + pad] < SEA;
+          if (wet && (tile === TILE.SAND || hash01(gx * 7 + this.seed, gy * 13) > 0.5)) {
+            tile = TILE.COAST;
+          }
+        }
+        tiles[idx] = tile;
+      }
     }
+    return { tiles, heights };
   }
+}
 
-  // A few inland ponds get sandy rims too (any non-water beside water → sand seam).
-  for (let j = 0; j < size; j++) {
-    for (let i = 0; i < size; i++) {
-      const idx = j * size + i;
-      if (tiles[idx] !== TILE.GRASS) continue;
-      const touchesWater =
-        (i > 0 && tiles[idx - 1] === TILE.WATER) ||
-        (i < size - 1 && tiles[idx + 1] === TILE.WATER) ||
-        (j > 0 && tiles[idx - size] === TILE.WATER) ||
-        (j < size - 1 && tiles[idx + size] === TILE.WATER);
-      if (touchesWater && hash01(i * 7 + seed, j * 13) > 0.5) tiles[idx] = TILE.COAST;
-    }
-  }
-
-  void rand; // reserved for future scatter detail
-  return { size, tiles };
+/** The economy's 48×48 window at a global tile origin. */
+export function generateTerrain(
+  seed: number,
+  originI: number = DEFAULT_ORIGIN,
+  originJ: number = DEFAULT_ORIGIN
+): Terrain {
+  const region = new TerrainField(seed).region(originI, originJ, WORLD_SIZE);
+  return { size: WORLD_SIZE, seed, originI, originJ, tiles: region.tiles, heights: region.heights };
 }
 
 export function isWater(terrain: Terrain, i: number, j: number): boolean {

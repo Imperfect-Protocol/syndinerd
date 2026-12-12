@@ -33,6 +33,7 @@ html, body {
   touch-action: none;
 }
 .world-canvas.dragging { cursor: grabbing; }
+.world-canvas.placing { cursor: crosshair; }
 .world-fallback {
   position: fixed;
   inset: 0;

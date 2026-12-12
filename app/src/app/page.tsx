@@ -7,21 +7,14 @@ import Navbar from "@/components/navbar";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
 import { EconomyState, God, STARTING_CREDITS } from "@/lib/economy/god";
 
-const SUGGESTIONS = [
-  "build a random city",
-  "how much for a market?",
-  "advance day",
-  "status",
-];
-
 const WELCOME: ChatMessage = {
   role: "god",
   text:
-    `I am the Artificial God of this coast. A wild 48×48 land lies below — grass, gravel, sand, and the eastern sea.\n\n` +
+    `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
     `Founding a city costs **1,000 credits** of your **${STARTING_CREDITS.toLocaleString("en-US")}**. ` +
-    `Say \`build a city at the east coast\`, then raise houses, docks, boats and markets — and advance the days until the city turns a profit. ` +
-    `Impatient? Say \`build a random city\` and I raise one of everything. ` +
-    `Ask \`what can I build?\` for the full catalogue.`,
+    `Say \`build a city\` (or \`build city hall facing north\`) and point at the ground: hover to preview the footprint, then click to found it. ` +
+    `Raise houses, docks, boats and markets — and advance the days until the city turns a profit. ` +
+    `Impatient? Say \`build a random city\`. Ask \`what can I build?\` for the full catalogue.`,
 };
 
 export default function Page() {
@@ -39,14 +32,7 @@ export default function Page() {
   // ?demo=1 — pre-found a small city so the world starts populated (judge shortcut).
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("demo")) return;
-    const script = [
-      "build a city at the east coast", "build",
-      "build house", "build",
-      "build dock", "build",
-      "build market", "build",
-      "advance day",
-    ];
-    for (const line of script) god.handle(line);
+    for (const line of ["build a random city", "advance day"]) god.handle(line);
     setSnapshot(god.snapshot());
     setTilesVersion((v) => v + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -56,12 +42,16 @@ export default function Page() {
     (text: string) => {
       if (busy) return;
       setBusy(true);
+      cityRef.current?.cancelPlacement();
       setMessages((prev) => [...prev, { role: "player", text }]);
 
       // 1. Deterministic ledger: the fact, computed locally. The LLM never touches credits.
       const result = god.handle(text);
       setSnapshot(god.snapshot());
       if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
+      if (result.effects.select) {
+        cityRef.current?.beginPlacement(result.effects.select.kind, result.effects.select.rot);
+      }
 
       const localMessage: ChatMessage = { role: "god", text: result.reply };
       setMessages((prev) => [...prev, localMessage]);
@@ -94,18 +84,34 @@ export default function Page() {
     [busy, god, messages]
   );
 
+  const placeCity = useCallback(
+    (globalI: number, globalJ: number, claimI: number, claimJ: number) => {
+      const result = god.foundAt(claimI, claimJ, globalI - claimI, globalJ - claimJ);
+      setSnapshot(god.snapshot());
+      if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
+      setMessages((prev) => [...prev, { role: "god", text: result.reply }]);
+    },
+    [god]
+  );
+
   const population = useMemo(
     () => (snapshot.founded ? 4 : 0) + snapshot.buildings.filter((b) => b.kind === "house").length * 4,
     [snapshot]
   );
+
+  const suggestions = snapshot.founded
+    ? ["build house", "how much for a market?", "advance day", "status"]
+    : ["build a city", "build a random city", "what can I build?"];
 
   return (
     <main>
       <CityView
         ref={cityRef}
         terrain={god.terrain}
+        founded={snapshot.founded}
         buildings={snapshot.buildings}
         tilesVersion={tilesVersion}
+        onPlace={placeCity}
       />
       <Navbar
         credits={snapshot.credits}
@@ -119,9 +125,7 @@ export default function Page() {
         busy={busy}
         onToggle={() => setOpen((o) => !o)}
         onSend={send}
-        suggestions={SUGGESTIONS.filter((s) =>
-          snapshot.founded ? s !== SUGGESTIONS[0] : ["build a city at the east coast", "how much for a market?", "what can I build?"].includes(s)
-        )}
+        suggestions={suggestions}
       />
     </main>
   );

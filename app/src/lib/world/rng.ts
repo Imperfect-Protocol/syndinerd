@@ -31,6 +31,24 @@ export function valueNoise2D(seed: number, cells: number): (u: number, v: number
   };
 }
 
+/** Smooth value noise on an unbounded tile lattice: samples [0,1] at any
+ *  tile coordinate, so one terrain field can run past its visible edge. */
+export function tileNoise2D(seed: number, cell: number): (x: number, y: number) => number {
+  const at = (ix: number, iy: number) => hash01(ix + seed, iy - seed);
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number) => {
+    const gx = x / cell;
+    const gy = y / cell;
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const fx = smooth(gx - x0);
+    const fy = smooth(gy - y0);
+    const top = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
+    const bottom = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
+    return top * (1 - fy) + bottom * fy;
+  };
+}
+
 export function hash01(x: number, y: number): number {
   let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);

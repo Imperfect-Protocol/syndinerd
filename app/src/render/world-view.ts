@@ -2,7 +2,13 @@
  * WorldView — syndinerd's conductor, built on the imperfect-graphics
  * pipeline (the GpuWorldRenderer frame flow with IsoCamera): one frame
  * = resize → iso VP into the Frame record → clump kernels (none) →
- * one render pass: sky, tiles + green grid, building boxes.
+ * one render pass: sky, infinite tiles + green claim grid, buildings,
+ * placement highlight.
+ *
+ * The camera pans freely over an unbounded terrain field. Until a city is
+ * founded, the bright gridded 48×48 claim follows the view centre; founding
+ * pins it to the city plot. A placement session turns the mouse into a
+ * footprint preview; a click hands the chosen global tiles back to the app.
  */
 import {
   BUF, DEFAULT_FEATURES, DEFAULT_TIME_OF_DAY, FrameRecord, GpuBuffer,
@@ -14,10 +20,13 @@ import type {
   WgpuTextureView, WgpuBindGroup, WgpuBindGroupLayout,
 } from "imperfect-graphics";
 import type { Terrain } from "@/lib/world/terrain";
-import { TileClump } from "./tile-clump";
+import { TerrainField, WORLD_SIZE, elevationOf } from "@/lib/world/terrain";
+import { GroundClump, GROUND_RADIUS } from "./ground-clump";
+import { HighlightClump } from "./highlight-clump";
 import { BoxClump } from "./box-clump";
 import { WedgeClump } from "./wedge-clump";
-import { expandBuildings, type BuildingRef } from "./templates";
+import { expandBuildings, rotatedFootprint, type BuildingRef } from "./templates";
+import type { BuildingKind } from "@/lib/economy/god";
 
 /** Periodic value noise for the variation texture (the renderer's own
  *  vnoise scheme, fed by the library's hash01v). */
@@ -39,15 +48,23 @@ function vnoise(u: number, v: number, freq: number, salt: number): number {
   return a + (b - a) * fy;
 }
 
+interface Placement {
+  kind: BuildingKind;
+  rot: number;
+  onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
+}
+
 export class WorldView {
   private readonly queue = new KernelQueue();
   private readonly record = new FrameRecord();
   private readonly iso = new IsoCamera();
   private readonly scene = new Scene();
   private readonly frameUniform: GpuBuffer;
-  private readonly tiles: TileClump;
+  private readonly field: TerrainField;
+  private readonly ground: GroundClump;
   private readonly boxes: BoxClump;
   private readonly wedges: WedgeClump;
+  private readonly highlight: HighlightClump;
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
   private fbW = 0;
@@ -55,9 +72,15 @@ export class WorldView {
   private lost = false;
   private zoom = 1.0;
   private mood: SkyMood = SKY_MOODS[DEFAULT_TIME_OF_DAY];
+  private cityOrigin: { i: number; j: number } | null = null;
+  private buildingRefs: BuildingRef[] = [];
+  private placing: Placement | null = null;
+  private hover: Array<[number, number]> | null = null;
+  private hoverValid = false;
   private dragPointer: number | null = null;
   private dragX = 0;
   private dragY = 0;
+  private dragMoved = false;
 
   private constructor(
     private readonly gpu: GpuDeviceT,
@@ -65,6 +88,7 @@ export class WorldView {
     private readonly context: WgpuCanvasContext,
     private readonly format: string,
     terrain: Terrain,
+    founded: boolean,
     group0: WgpuBindGroup,
     group0Layout: WgpuBindGroupLayout,
     frameUniform: GpuBuffer
@@ -78,18 +102,23 @@ export class WorldView {
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerEnd);
     canvas.addEventListener("pointercancel", this.onPointerEnd);
+    canvas.addEventListener("pointerleave", this.onPointerLeave);
     this.scene.setLights([Light.sun()]);
     this.scene.addClump(new SkyClump(gpu, format, group0, group0Layout));
-    this.tiles = new TileClump(gpu, format, group0, group0Layout, terrain);
-    this.scene.addClump(this.tiles);
+    this.field = new TerrainField(terrain.seed);
+    this.ground = new GroundClump(gpu, format, group0, group0Layout);
+    this.scene.addClump(this.ground);
     this.boxes = new BoxClump(gpu, format, group0, group0Layout);
     this.scene.addClump(this.boxes);
     this.wedges = new WedgeClump(gpu, format, group0, group0Layout);
     this.scene.addClump(this.wedges);
+    this.highlight = new HighlightClump(gpu, format, group0, group0Layout);
+    this.scene.addClump(this.highlight);
+    this.setTerrain(terrain, founded);
   }
 
   /** Acquire everything, or return a reason string. Never throws. */
-  static async create(canvas: HTMLCanvasElement, terrain: Terrain): Promise<WorldView | string> {
+  static async create(canvas: HTMLCanvasElement, terrain: Terrain, founded: boolean): Promise<WorldView | string> {
     const gpu = await GpuDevice.create();
     if (!gpu) return "WebGPU is unavailable in this browser";
     const context = canvas.getContext("webgpu") as unknown as WgpuCanvasContext | null;
@@ -109,11 +138,13 @@ export class WorldView {
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
     });
     WorldView.upload(gpu, heightTexture, new Float32Array([0]), 256, 1, 1);
+    // binding 2 carries the world seed as one u32 texel, so the shader's
+    // lattice hash matches the CPU field exactly.
     const biomeTexture = dev.createTexture({
-      size: { width: 1, height: 1 }, format: "r8uint",
+      size: { width: 1, height: 1 }, format: "r32uint",
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
     });
-    WorldView.upload(gpu, biomeTexture, new Uint8Array([0]), 256, 1, 1);
+    WorldView.upload(gpu, biomeTexture, new Uint32Array([terrain.seed >>> 0]), 256, 1, 1);
     const noiseTexture = dev.createTexture({
       size: { width: 256, height: 256 }, format: "rgba8unorm",
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
@@ -140,7 +171,8 @@ export class WorldView {
       ],
     });
 
-    return new WorldView(gpu, canvas, context, format, terrain, group0, group0Layout, frameUniform);
+    return new WorldView(gpu, canvas, context, format,
+      terrain, founded, group0, group0Layout, frameUniform);
   }
 
   private static upload(
@@ -176,7 +208,7 @@ export class WorldView {
 
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault();
-    this.zoom = Math.min(3.0, Math.max(0.55, this.zoom * Math.exp(event.deltaY * 0.0012)));
+    this.zoom = Math.min(2.4, Math.max(0.55, this.zoom * Math.exp(event.deltaY * 0.0012)));
   };
 
   private onPointerDown = (event: PointerEvent): void => {
@@ -184,6 +216,7 @@ export class WorldView {
     this.dragPointer = event.pointerId;
     this.dragX = event.clientX;
     this.dragY = event.clientY;
+    this.dragMoved = false;
     // Capture keeps the drag alive outside the canvas; if the pointer is
     // already gone, the drag still tracks while it stays over the canvas.
     try {
@@ -191,25 +224,94 @@ export class WorldView {
     } catch {
       // no active pointer to capture
     }
-    this.canvas.classList.add("dragging");  };
+    this.canvas.classList.add("dragging");
+  };
 
   private onPointerMove = (event: PointerEvent): void => {
-    if (event.pointerId !== this.dragPointer) return;
-    const dx = event.clientX - this.dragX;
-    const dy = event.clientY - this.dragY;
-    this.dragX = event.clientX;
-    this.dragY = event.clientY;
-    // The world follows the cursor, so the focus moves the other way.
-    // Ortho: one CSS pixel is 2·halfExtent / width metres on both axes.
-    const worldPerPx = (2 * 36 * this.zoom) / Math.max(1, this.canvas.clientWidth);
-    this.iso.pan(-dx * worldPerPx, dy * worldPerPx);
+    if (event.pointerId === this.dragPointer) {
+      const dx = event.clientX - this.dragX;
+      const dy = event.clientY - this.dragY;
+      if (!this.dragMoved && Math.abs(dx) + Math.abs(dy) > 4) {
+        this.dragMoved = true;
+        if (this.placing) this.highlight.show(null, false);
+      }
+      this.dragX = event.clientX;
+      this.dragY = event.clientY;
+      if (!this.dragMoved) return;
+      // The world follows the cursor, so the focus moves the other way.
+      // Ortho: one CSS pixel is 2·halfExtent / width metres on both axes.
+      const worldPerPx = (2 * 36 * this.zoom) / Math.max(1, this.canvas.clientWidth);
+      this.iso.pan(-dx * worldPerPx, dy * worldPerPx);
+      return;
+    }
+    if (this.placing) this.previewAt(event.clientX, event.clientY);
   };
 
   private onPointerEnd = (event: PointerEvent): void => {
     if (event.pointerId !== this.dragPointer) return;
     this.dragPointer = null;
     this.canvas.classList.remove("dragging");
+    if (this.placing && !this.dragMoved && this.hover && this.hoverValid) {
+      const [ci, cj] = this.claim();
+      const anchor = this.hover[0];
+      this.placing.onPlace(anchor[0], anchor[1], ci, cj);
+    }
   };
+
+  private onPointerLeave = (): void => {
+    if (this.placing) {
+      this.hover = null;
+      this.highlight.show(null, false);
+    }
+  };
+
+  /** The claim window's global origin: the view centre while unclaimed,
+   *  then the city plot once founded. */
+  private claim(): [number, number] {
+    if (this.cityOrigin) return [this.cityOrigin.i, this.cityOrigin.j];
+    const half = WORLD_SIZE / 2;
+    return [
+      Math.round(this.iso.focus[0]) - half,
+      Math.round(this.iso.focus[1]) - half,
+    ];
+  }
+
+  /** Ground point under a CSS pixel, in world tile space. */
+  private groundAt(clientX: number, clientY: number): [number, number] {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const sy = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
+    return this.iso.unproject(sx, sy, 36 * this.zoom, rect.width / Math.max(1, rect.height));
+  }
+
+  /** Highlight the footprint under the cursor and remember whether it fits. */
+  private previewAt(clientX: number, clientY: number): void {
+    if (!this.placing) return;
+    const [x, y] = this.groundAt(clientX, clientY);
+    const [rw, rh] = rotatedFootprint(this.placing.kind, this.placing.rot);
+    const ax = Math.floor(x) - Math.floor((rw - 1) / 2);
+    const ay = Math.floor(y) - Math.floor((rh - 1) / 2);
+    const [ci, cj] = this.claim();
+
+    const tiles: Array<[number, number]> = [];
+    let valid = true;
+    for (let j = 0; j < rh; j++) {
+      for (let i = 0; i < rw; i++) {
+        const gx = ax + i;
+        const gy = ay + j;
+        tiles.push([gx, gy]);
+        if (
+          gx < ci || gx >= ci + WORLD_SIZE || gy < cj || gy >= cj + WORLD_SIZE ||
+          this.field.isWater(gx, gy)
+        ) {
+          valid = false;
+        }
+      }
+    }
+    this.hover = tiles;
+    this.hoverValid = valid;
+    this.highlight.show(tiles, valid);
+  }
 
   /** SkyNerd's resize: dpr-aware framebuffer match, depth recreated on change. */
   private resize(): void {
@@ -235,18 +337,48 @@ export class WorldView {
   }
 
   setBuildings(buildings: BuildingRef[]): void {
-    const { boxData, boxCount, wedgeData, wedgeCount } = expandBuildings(buildings);
+    this.buildingRefs = buildings;
+    const originI = this.cityOrigin?.i ?? 0;
+    const originJ = this.cityOrigin?.j ?? 0;
+    const liftAt = (x: number, y: number): number => elevationOf(this.field.heightAt(x, y));
+    const { boxData, boxCount, wedgeData, wedgeCount } =
+      expandBuildings(buildings, originI, originJ, liftAt);
     this.boxes.setInstances(boxData, boxCount);
     this.wedges.setInstances(wedgeData, wedgeCount);
   }
 
-  updateTiles(tiles: Uint8Array): void {
-    this.tiles.setTiles(tiles);
+  /** Adopt the economy's terrain window; a founded city pins the claim. */
+  setTerrain(terrain: Terrain, founded: boolean): void {
+    this.cityOrigin = founded ? { i: terrain.originI, j: terrain.originJ } : null;
+    if (founded) this.ground.setCity(terrain.originI, terrain.originJ, terrain.tiles);
+    this.setBuildings(this.buildingRefs);
   }
 
-  /** Re-focus the camera on the world origin. */
+  beginPlacement(
+    kind: BuildingKind,
+    rot: number,
+    onPlace: Placement["onPlace"]
+  ): void {
+    this.placing = { kind, rot, onPlace };
+    this.hover = null;
+    this.highlight.show(null, false);
+    this.canvas.classList.add("placing");
+  }
+
+  cancelPlacement(): void {
+    this.placing = null;
+    this.hover = null;
+    this.highlight.show(null, false);
+    this.canvas.classList.remove("placing");
+  }
+
+  /** Re-focus the camera on the city (or the world origin). */
   centre(): void {
-    this.iso.centre();
+    if (this.cityOrigin) {
+      this.iso.centreOn(this.cityOrigin.i + WORLD_SIZE / 2, this.cityOrigin.j + WORLD_SIZE / 2);
+    } else {
+      this.iso.centre();
+    }
   }
 
   render(nowMs: number): void {
@@ -263,7 +395,13 @@ export class WorldView {
     this.record.setRight(axes.right, this.fbW * 0.8);
     this.record.setUp(axes.up, this.fbW);
     this.record.setFwd(axes.fwd, this.fbH);
-    this.record.setParams(100, 0, 0, 0);
+    const [claimI, claimJ] = this.claim();
+    // params.xw: the ground mesh's integer window origin (the mesh lattice
+    // snaps to whole tiles so the field never slides); params.yz: the claim
+    // window's global origin (see ground-clump)
+    const viewX = Math.round(this.iso.focus[0]) - GROUND_RADIUS;
+    const viewY = Math.round(this.iso.focus[1]) - GROUND_RADIUS;
+    this.record.setParams(viewX, claimI, claimJ, viewY);
     this.record.setSunDir(this.mood.sunDir);
     this.record.setFeatures([
       DEFAULT_FEATURES.haze ? 1 : 0,
@@ -305,8 +443,8 @@ export class WorldView {
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerEnd);
     this.canvas.removeEventListener("pointercancel", this.onPointerEnd);
+    this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.depthTexture?.destroy();
     this.gpu.device.destroy();
   }
 }
-

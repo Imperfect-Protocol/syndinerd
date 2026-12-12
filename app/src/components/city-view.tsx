@@ -3,29 +3,54 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { WorldView } from "@/render/world-view";
 import { Terrain } from "@/lib/world/terrain";
-import { Building } from "@/lib/economy/god";
+import { Building, BuildingKind } from "@/lib/economy/god";
 
 interface Props {
   terrain: Terrain;
+  founded: boolean;
   buildings: Building[];
   tilesVersion: number;
+  onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
 }
 
 export interface CityViewHandle {
   centre(): void;
+  beginPlacement(kind: BuildingKind, rot: number): void;
+  cancelPlacement(): void;
 }
 
-const CityView = forwardRef<CityViewHandle, Props>(function CityView({ terrain, buildings, tilesVersion }, ref) {
+const CityView = forwardRef<CityViewHandle, Props>(function CityView(
+  { terrain, founded, buildings, tilesVersion, onPlace },
+  ref
+) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef<WorldView | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // latest buildings for the async GPU start-up (the create effect's
-  // closure must not go stale)
+  // latest props for the async GPU start-up and pointer callbacks (the
+  // create effect's closure must not go stale)
+  const terrainRef = useRef(terrain);
+  terrainRef.current = terrain;
+  const foundedRef = useRef(founded);
+  foundedRef.current = founded;
   const buildingsRef = useRef(buildings);
   buildingsRef.current = buildings;
+  const onPlaceRef = useRef(onPlace);
+  onPlaceRef.current = onPlace;
 
-  useImperativeHandle(ref, () => ({ centre: () => viewRef.current?.centre() }), []);
+  const handlePlace = useRef(
+    (globalI: number, globalJ: number, claimI: number, claimJ: number) => {
+      viewRef.current?.cancelPlacement();
+      onPlaceRef.current(globalI, globalJ, claimI, claimJ);
+    }
+  );
+
+  useImperativeHandle(ref, () => ({
+    centre: () => viewRef.current?.centre(),
+    beginPlacement: (kind, rot) =>
+      viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj)),
+    cancelPlacement: () => viewRef.current?.cancelPlacement(),
+  }), []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -39,7 +64,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView({ terrain, 
       raf = requestAnimationFrame(loop);
     };
 
-    WorldView.create(canvas, terrain)
+    WorldView.create(canvas, terrainRef.current, foundedRef.current)
       .then((result) => {
         if (typeof result === "string") {
           setError(result);
@@ -66,15 +91,16 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView({ terrain, 
       viewRef.current?.destroy();
       viewRef.current = null;
     };
-  }, [terrain]);
+  }, []);
 
   useEffect(() => {
     viewRef.current?.setBuildings(buildings);
   }, [buildings]);
 
+  // founding moves the terrain window; every tile edit replaces the plot.
   useEffect(() => {
-    if (tilesVersion > 0) viewRef.current?.updateTiles(terrain.tiles);
-  }, [tilesVersion, terrain]);
+    viewRef.current?.setTerrain(terrain, founded);
+  }, [terrain, founded, tilesVersion]);
 
   return (
     <>
