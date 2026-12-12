@@ -15,8 +15,8 @@ export type BuildingKind =
   | "fishboat"
   | "market"
   | "church"
-  | "yard";
-
+  | "yard"
+  | "car_park";
 export interface AssetSpec {
   kind: BuildingKind;
   label: string;
@@ -28,13 +28,14 @@ export interface AssetSpec {
 }
 
 export const ASSETS: Record<BuildingKind, AssetSpec> = {
-  town_hall: { kind: "town_hall", label: "Town Hall", cost: 2_000, upkeep: 5, requires: [], needsWater: false, description: "The civic centre. Unlocks the rest of the city." },
+  town_hall: { kind: "town_hall", label: "Town Hall", cost: 2_000, upkeep: 5, requires: [], needsWater: false, description: "The civic centre. Unlocks the rest of the town." },
   house: { kind: "house", label: "Private House", cost: 500, upkeep: 2, requires: ["town_hall"], needsWater: false, description: "Homes for four settlers." },
   dock: { kind: "dock", label: "Dock", cost: 800, upkeep: 4, requires: ["town_hall"], needsWater: true, description: "Must touch the water. Berths for boats." },
   fishboat: { kind: "fishboat", label: "Fishing Boat", cost: 1_200, upkeep: 5, requires: ["dock"], needsWater: true, description: "Fishes the coastal waters when docked." },
   market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, description: "Sells the catch to settlers and traders." },
   church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, description: "Raises the settlement's appeal." },
   yard: { kind: "yard", label: "Yard", cost: 600, upkeep: 3, requires: ["town_hall"], needsWater: false, description: "Storage yard. +10% market revenue per yard." },
+  car_park: { kind: "car_park", label: "Car Park", cost: 300, upkeep: 1, requires: ["town_hall"], needsWater: false, description: "Paved parking by the road. The carts finally have somewhere to go." },
 };
 
 export interface Building {
@@ -88,6 +89,7 @@ const ALIASES: Array<[BuildingKind, string[]]> = [
   ["market", ["market"]],
   ["church", ["church", "chapel"]],
   ["yard", ["yard"]],
+  ["car_park", ["car park", "carpark", "parking lot", "parking"]],
 ];
 
 function normalize(text: string): string {
@@ -135,18 +137,18 @@ export class God {
     this.state.pending = null;
 
     if (/(what|list).*(build|assets)|help|options/.test(text)) return this.catalogue();
-    if (/random|surprise/.test(text) && /(city|town|settlement|build|found|start|create|make)/.test(text))
+    if (/random|surprise/.test(text) && /(town|settlement|build|found|start|create|make)/.test(text))
       return this.randomCity();
-    if (/(build|create|found|start|make).*(city|town|settlement|civilisation|civilization)/.test(text))
+    if (/(build|construct|place|erect|raise|found|create|make).*(town ?hall|city ?hall)|\bfound\b.*\btown\b/.test(text))
       return this.beginFound(text);
     if (/(how much|cost|price|quote)/.test(text)) return this.quoteFromText(text);
     if (/^(build|confirm|yes|do it|approved?)[.!?]*$/.test(text))
-      return this.say("Name the thing and it rises — `build a house`, or `build a random city`. Ask `how much for …` first if you like.");
+      return this.say("Name the thing and it rises — `build a house`, or `build a random town`. Ask `how much for …` first if you like.");
     if (/(build|construct|place|erect|raise)/.test(text)) return this.buildFromText(text);
     if (/(advance|next day|new day|run day|end day)/.test(text)) return this.advanceDay();
-    if (/(status|report|ledger|how.*(city|economy)|population)/.test(text)) return this.status();
+    if (/(status|report|ledger|how.*(town|economy)|population)/.test(text)) return this.status();
     return this.say(
-      "I am the Artificial God of this coast. I quote, I build, I keep the ledger. Try `build a city`, then click a spot on the map."
+      "I am the Artificial God of this coast. I quote, I build, I keep the ledger. Try `build town hall`, then click a spot on the map."
     );
   }
 
@@ -156,16 +158,52 @@ export class God {
    *  mouse, and `foundAt` raises the hall there. */
   private beginFound(text: string): GodResult {
     if (this.state.founded)
-      return this.say(`A city already stands. Its ledger holds ${fmt(this.state.credits)} credits. Build upon it.`);
+      return this.say(`The Town Hall already stands. Its ledger holds ${fmt(this.state.credits)} credits. Build upon it.`);
     if (this.state.credits < FOUNDING_COST)
       return this.say(
-        `Founding a city costs **${fmt(FOUNDING_COST)} credits**; the treasury holds only ${fmt(this.state.credits)}. The settlers must earn more — \`advance day\`.`
+        `Raising the Town Hall costs **${fmt(FOUNDING_COST)} credits**; the treasury holds only ${fmt(this.state.credits)}. The settlers must earn more — \`advance day\`.`
       );
     const rot = facingRot(text);
+    const coords = text.match(/at\s+(\d+)\s*[, ]\s*(\d+)/);
+    if (coords) return this.foundAtCoords(rot, Number(coords[1]), Number(coords[2]));
     this.state.pending = { kind: "found", rot, cost: FOUNDING_COST };
     return this.say(
-      `Point at the ground for the Town Hall, facing **${facingName(rot)}**. The bright 48×48 plot follows your view — hover to preview the footprint, then click to found the city for **${fmt(FOUNDING_COST)} credits**.`,
+      `Point at the ground for the Town Hall, facing **${facingName(rot)}**. The bright 48×48 plot follows your view — hover to preview the footprint, then click to found the town for **${fmt(FOUNDING_COST)} credits**.`,
       { select: { kind: "town_hall", rot } }
+    );
+  }
+
+  /** Founding at exact plot coordinates: the town rises on the default
+   *  window at the world's origin (there is no camera to pin the plot
+   *  to before the hall stands). */
+  private foundAtCoords(rot: number, a: number, b: number): GodResult {
+    const size = WORLD_SIZE;
+    if (a < 1 || b < 1 || a > size || b > size)
+      return this.say(`The plot is ${size}×${size}. Coordinates run 1 to ${size}, with 1,1 at the north-east corner — try \`build town hall at 5,5\`.`);
+    const [rw, rh] = rotatedFootprint("town_hall", rot);
+    const originI = 0;
+    const originJ = 0;
+    const i = size - a - rw + 1;
+    const j = b - 1;
+    if (i < 0 || j < 0 || i + rw > size || j + rh > size)
+      return this.say("The Town Hall with its footprint does not fit at that corner. Choose a spot a little further in.");
+    const terrain = generateTerrain(this.state.seed, originI, originJ);
+    for (let y = j; y < j + rh; y++) {
+      for (let x = i; x < i + rw; x++) {
+        if (!isBuildable(terrain, x, y))
+          return this.say("The Town Hall cannot rise on water. Choose dry ground.");
+      }
+    }
+    this.state.credits -= FOUNDING_COST;
+    this.state.founded = true;
+    this.terrain = terrain;
+    const hall: Building = { id: this.state.nextId++, kind: "town_hall", i, j, rot, placedDay: this.state.day };
+    this.state.buildings.push(hall);
+    this.layPlaza(hall);
+    this.layRoad(hall);
+    return this.say(
+      `So it is written. The town is founded at ${a},${b} — the ${describeSpot({ i, j }, terrain)}: a Town Hall stands facing ${facingName(rot)}. **${fmt(FOUNDING_COST)} credits** spent, ${fmt(this.state.credits)} remain. Houses will bring settlers; boats will bring fish; the market will turn fish into credits. Advance the days and make this town profitable.`,
+      { placed: hall, tilesChanged: true, creditsChanged: true }
     );
   }
 
@@ -174,7 +212,7 @@ export class God {
   placeAt(originI: number, originJ: number, i: number, j: number): GodResult {
     const pending = this.state.pending;
     if (!pending)
-      return this.say("Nothing awaits its ground. Say `build a city` or `build a house` and choose a spot.");
+      return this.say("Nothing awaits its ground. Say `build town hall` or `build a house` and choose a spot.");
     if (pending.kind === "found") return this.foundCity(originI, originJ, i, j, pending);
     return this.placeClicked(ASSETS[pending.asset!], pending, i, j);
   }
@@ -184,7 +222,8 @@ export class God {
     originI: number, originJ: number, i: number, j: number, pending: PendingProposal & { kind: "found" }
   ): GodResult {
     const rot = pending.rot;
-    const [rw, rh] = rotatedFootprint("town_hall", rot);    if (i < 0 || j < 0 || i + rw > WORLD_SIZE || j + rh > WORLD_SIZE)
+    const [rw, rh] = rotatedFootprint("town_hall", rot);
+    if (i < 0 || j < 0 || i + rw > WORLD_SIZE || j + rh > WORLD_SIZE)
       return this.say("The Town Hall must stand wholly inside the bright plot. Point again.");
 
     const terrain = generateTerrain(this.state.seed, originI, originJ);
@@ -207,7 +246,7 @@ export class God {
     this.layPlaza(hall);
     this.layRoad(hall);
     return this.say(
-      `So it is written. The city is founded at the ${describeSpot({ i, j }, terrain)}: a Town Hall stands facing ${facingName(rot)}, and a plaza of pale concrete surrounds it. **${fmt(FOUNDING_COST)} credits** spent, ${fmt(this.state.credits)} remain. Houses will bring settlers; boats will bring fish; the market will turn fish into credits. Advance the days and make this city profitable.`,
+      `So it is written. The town is founded at the ${describeSpot({ i, j }, terrain)}: a Town Hall stands facing ${facingName(rot)}, and a plaza of pale concrete surrounds it. **${fmt(FOUNDING_COST)} credits** spent, ${fmt(this.state.credits)} remain. Houses will bring settlers; boats will bring fish; the market will turn fish into credits. Advance the days and make this town profitable.`,
       { placed: hall, tilesChanged: true, creditsChanged: true }
     );
   }
@@ -229,7 +268,7 @@ export class God {
       );
     if (!this.state.founded)
       return this.say(
-        `No city exists yet for a ${asset.label} to belong to. Found one first — \`build a city\`, then click a spot.`,
+        `No town exists yet for a ${asset.label} to belong to. Raise the Town Hall first — \`build town hall\`, then click a spot.`,
         { }
       );
     const reason = this.blockedReason(asset);
@@ -238,26 +277,32 @@ export class God {
       return this.say(
         `A ${asset.label} costs **${fmt(asset.cost)} credits**; the treasury holds only ${fmt(this.state.credits)}. The settlers must earn more — \`advance day\`.`
       );
-    const rot = facingRot(text);
+    // an explicit "facing north/east/…" is honoured; otherwise the front
+    // turns towards the nearest road
+    const rot = /\bfacing\b/.test(text) ? facingRot(text) : -1;
 
     const coords = text.match(/at\s+(\d+)\s*[, ]\s*(\d+)/);
     if (coords) return this.placeAtCoords(asset, rot, Number(coords[1]), Number(coords[2]));
-    if (/\bat\b/.test(text)) return this.placeAuto(asset, rot, text);
+    if (/\bat\b/.test(text)) return this.placeAuto(asset, rot < 0 ? 0 : rot, text);
 
     this.state.pending = { kind: "place", rot, cost: asset.cost, asset: asset.kind };
     return this.say(
-      `Point at the ground for the **${asset.label}**, facing ${facingName(rot)} — hover to preview the footprint, then click to raise it for **${fmt(asset.cost)} credits**. For an exact spot, \`build ${asset.label.toLowerCase()} at 5,5\` (1,1 is the plot's north-east corner).`,
-      { select: { kind: asset.kind, rot } }
+      `Point at the ground for the **${asset.label}**${rot >= 0 ? `, facing ${facingName(rot)}` : " — it will face the nearest road"}: hover to preview the footprint, then click to raise it for **${fmt(asset.cost)} credits**. For an exact spot, \`build ${asset.label.toLowerCase()} at 5,5\` (1,1 is the plot's north-east corner).`,
+      { select: { kind: asset.kind, rot: rot < 0 ? 0 : rot } }
     );
   }
 
   /** Exact-coordinate placement (see buildFromText for the scheme). */
-  private placeAtCoords(asset: AssetSpec, rot: number, a: number, b: number): GodResult {
+  private placeAtCoords(asset: AssetSpec, rotRequest: number, a: number, b: number): GodResult {
     const size = WORLD_SIZE;
     if (!Number.isFinite(a) || !Number.isFinite(b) || a < 1 || b < 1 || a > size || b > size)
       return this.say(`The plot is ${size}×${size}. Coordinates run 1 to ${size}, with 1,1 at the north-east corner — try \`build ${asset.label.toLowerCase()} at 5,5\`.`);
-    const [rw, rh] = rotatedFootprint(asset.kind, rot);
-    const spot = { i: size - a - rw + 1, j: b - 1, rot };
+    const anchorFor = (rot: number): { i: number; j: number } => {
+      const [rw] = rotatedFootprint(asset.kind, rot);
+      return { i: size - a - rw + 1, j: b - 1 };
+    };
+    const rot = rotRequest >= 0 ? rotRequest : this.chooseFacing(asset.kind, anchorFor);
+    const spot = { ...anchorFor(rot), rot };
     const invalid = this.spotInvalid(asset, spot);
     if (invalid) return this.say(invalid);
     this.state.credits -= asset.cost;
@@ -283,7 +328,7 @@ export class God {
       return this.say(asset.kind === "fishboat"
         ? "There is no open water left for the boat to float in."
         : `The ${asset.label} demands water within reach, and I find none free. Free the shoreline first.`);
-    if (!spot) return this.say(`There is no free ground left for a ${asset.label}. The city is full.`);
+    if (!spot) return this.say(`There is no free ground left for a ${asset.label}. The town is full.`);
     this.state.credits -= asset.cost;
     const building: Building = { id: this.state.nextId++, kind: asset.kind, i: spot.i, j: spot.j, rot: spot.rot, placedDay: this.state.day };
     this.state.buildings.push(building);
@@ -298,12 +343,13 @@ export class God {
   /** The clicked spot for a building that awaits its ground. An invalid
    *  click keeps the pending alive so the player may point again. */
   private placeClicked(asset: AssetSpec, pending: PendingProposal & { kind: "place" }, i: number, j: number): GodResult {
-    const spot = { i, j, rot: pending.rot };
+    const rot = pending.rot >= 0 ? pending.rot : this.chooseFacing(asset.kind, () => ({ i, j }));
+    const spot = { i, j, rot };
     const invalid = this.spotInvalid(asset, spot);
     if (invalid) return this.say(`${invalid} Point again — the ground is still yours to choose.`);
     this.state.credits -= pending.cost;
     this.state.pending = null;
-    const building: Building = { id: this.state.nextId++, kind: asset.kind, i, j, rot: pending.rot, placedDay: this.state.day };
+    const building: Building = { id: this.state.nextId++, kind: asset.kind, i, j, rot, placedDay: this.state.day };
     this.state.buildings.push(building);
     this.layPlaza(building);
     this.layRoad(building);
@@ -378,7 +424,7 @@ export class God {
     let placedAnything = false;
     const effects: GodResult["effects"] = { tilesChanged: false, creditsChanged: true, placed: undefined };
 
-    // the founding stone, unless the city already stands
+    // the founding stone, unless the town already stands
     if (!this.state.founded) {
       if (this.state.credits < FOUNDING_COST)
         return this.say(`Even a random founding needs **${fmt(FOUNDING_COST)} credits**, and the treasury holds ${fmt(this.state.credits)}.`);
@@ -431,7 +477,7 @@ export class God {
 
     lines.push(`**${fmt(spent)} credits** spent in all, ${fmt(this.state.credits)} remain in the treasury.`);
     return this.say(
-      `So it is written — a city raised in one breath: ${lines.slice(0, -1).join(", ")}. ${lines[lines.length - 1]} \`advance day\` and watch the ledger move.`,
+      `So it is written — a town raised in one breath: ${lines.slice(0, -1).join(", ")}. ${lines[lines.length - 1]} \`advance day\` and watch the ledger move.`,
       effects
     );
   }
@@ -467,7 +513,7 @@ export class God {
       ? counts.map((c) => `${c.n} ${c.a.label}${c.n > 1 ? "s" : ""}`).join(", ")
       : "nothing yet";
     return this.say(
-      `**Day ${this.state.day}.** Treasury **${fmt(this.state.credits)}** credits. Fish in storage: ${this.state.fish}. The city holds: ${inventory}. ${this.nextGoal()}`
+      `**Day ${this.state.day}.** Treasury **${fmt(this.state.credits)}** credits. Fish in storage: ${this.state.fish}. The town holds: ${inventory}. ${this.nextGoal()}`
     );
   }
 
@@ -476,14 +522,14 @@ export class God {
       .map((a) => `- **${a.label}** — ${fmt(a.cost)} credits, ${a.upkeep}/day upkeep. ${a.description}`)
       .join("\n");
     return this.say(
-      `These are the works I can raise:\n${lines}\n\nA city itself costs ${fmt(FOUNDING_COST)} credits to found. Treasury: ${fmt(this.state.credits)}.`
+      `These are the works I can raise:\n${lines}\n\nThe Town Hall itself costs ${fmt(FOUNDING_COST)} credits to found. Treasury: ${fmt(this.state.credits)}.`
     );
   }
 
   // --- helpers -------------------------------------------------------------
 
   private nextGoal(): string {
-    if (!this.has("town_hall")) return "Found the city first.";
+    if (!this.has("town_hall")) return "Build the town hall first.";
     if (!this.has("house")) return "Build houses so settlers arrive.";
     if (!this.has("dock")) return "A dock would open the sea.";
     if (!this.has("fishboat")) return "A fishing boat would give the dock purpose.";
@@ -576,8 +622,6 @@ export class God {
    *  open land, preferring grass over sand and rock, never water. */
   private layRoad(building: Building): void {
     if (building.kind === "fishboat") return;
-    const [rw, rh] = rotatedFootprint(building.kind, building.rot);
-    const [fx, fy] = frontOffset(building.rot);
     const occupied = this.occupiedTiles(this.state.buildings);
     const plazas = new Set(this.state.plazas);
     const size = WORLD_SIZE;
@@ -591,18 +635,7 @@ export class God {
       this.terrain.tiles[y * size + x] = TILE.ROAD;
     };
 
-    const across = fx !== 0 ? rh : rw;
-    // the road strip: directly beyond the plaza (which is 1 tile deep),
-    // 2 tiles deep, exactly the front's width — no overhang
-    const strip: Array<[number, number]> = [];
-    for (let a = 0; a < across; a++) {
-      for (const d of [2, 3]) {
-        strip.push([
-          fx > 0 ? building.i + rw - 1 + d : fx < 0 ? building.i - d : building.i + a,
-          fy > 0 ? building.j + rh - 1 + d : fy < 0 ? building.j - d : building.j + a,
-        ]);
-      }
-    }
+    const strip = this.roadStripTiles(building);
 
     // the network BEFORE this building's strip exists
     const sources: number[] = [];
@@ -689,7 +722,86 @@ export class God {
     }
   }
 
-  /** Every tile claimed by a building's rotated footprint. */
+  /** The one-tile-deep road strip just beyond the front plaza — the
+   *  same geometry layRoad paints and the placement preview shows. */
+  private roadStripTiles(b: { i: number; j: number; kind: BuildingKind; rot: number }): Array<[number, number]> {
+    const [rw, rh] = rotatedFootprint(b.kind, b.rot);
+    const [fx, fy] = frontOffset(b.rot);
+    const across = fx !== 0 ? rh : rw;
+    const strip: Array<[number, number]> = [];
+    for (let a = 0; a < across; a++) {
+      strip.push([
+        fx > 0 ? b.i + rw + 1 : fx < 0 ? b.i - 2 : b.i + a,
+        fy > 0 ? b.j + rh + 1 : fy < 0 ? b.j - 2 : b.j + a,
+      ]);
+    }
+    return strip;
+  }
+
+  /** Chebyshev distance from the nearest of these tiles to the nearest
+   *  road tile (Infinity when the town has no roads yet). */
+  private roadDist(tiles: Array<[number, number]>): number {
+    const size = WORLD_SIZE;
+    let best = Infinity;
+    for (let idx = 0; idx < size * size; idx++) {
+      if (this.terrain.tiles[idx] !== TILE.ROAD) continue;
+      const rx = idx % size;
+      const ry = (idx / size) | 0;
+      for (const [x, y] of tiles) {
+        const d = Math.max(Math.abs(rx - x), Math.abs(ry - y));
+        if (d < best) best = d;
+      }
+    }
+    return best;
+  }
+
+  /** The rot whose front best faces a road — adjacent road wins, then
+   *  the nearest road; deterministic jitter breaks ties. Only rots
+   *  whose footprint AND plaza fit at the anchor are considered. */
+  private chooseFacing(
+    kind: BuildingKind,
+    anchorFor: (rot: number) => { i: number; j: number },
+    fallback = 0
+  ): number {
+    if (kind === "fishboat") return fallback;
+    let best = fallback;
+    let bestScore = -Infinity;
+    for (const rot of [0, 1, 2, 3]) {
+      const { i, j } = anchorFor(rot);
+      if (this.spotInvalid(ASSETS[kind], { i, j, rot })) continue;
+      const plaza = this.frontPlazaTiles({ id: 0, kind, i, j, rot, placedDay: 0 });
+      const score = -this.roadDist(plaza) + hashableJitter(i * 4 + rot, j) * 0.05;
+      if (score > bestScore) {
+        bestScore = score;
+        best = rot;
+      }
+    }
+    return best;
+  }
+
+  /** Deterministic facing decision for a spot — the same rule the click
+   *  and coordinate placements use, exposed for the preview UI. */
+  facingFor(kind: BuildingKind, i: number, j: number, fallback = 0): number {
+    return this.chooseFacing(kind, () => ({ i, j }), fallback);
+  }
+
+  /** What a placement would claim: validity plus the plaza and road
+   *  tiles it would take (empty for boats). Drives the preview colours. */
+  previewPlacement(
+    kind: BuildingKind,
+    rot: number,
+    i: number,
+    j: number
+  ): { ok: boolean; plaza: Array<[number, number]>; road: Array<[number, number]> } {
+    const onWater = kind === "fishboat";
+    const spot = { i, j, rot };
+    return {
+      ok: this.spotInvalid(ASSETS[kind], spot) === null,
+      plaza: onWater ? [] : this.frontPlazaTiles({ id: 0, kind, i, j, rot, placedDay: 0 }),
+      road: onWater ? [] : this.roadStripTiles({ kind, i, j, rot }),
+    };
+  }
+
   /** The front plaza's tiles: exactly 1 tile deep, exactly the front
    *  side's width (no overhang). The canonical front is the +Y edge;
    *  frontOffset(rot) turns it. */

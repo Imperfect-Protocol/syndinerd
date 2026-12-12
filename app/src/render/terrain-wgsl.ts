@@ -61,7 +61,7 @@ fn flatClamp(hIn : f32, p : vec2<f32>) -> f32 {
   for (var i = 0; i < count; i++) {
     let a = flats[1 + 2 * i];
     let b = flats[2 + 2 * i];
-    if (p.x >= a.x && p.x < a.x + a.z && p.y >= a.y && p.y < a.y + a.w) {
+    if (p.x >= a.x && p.x <= a.x + a.z && p.y >= a.y && p.y <= a.y + a.w) {
       h = min(h, b.x);
     }
   }

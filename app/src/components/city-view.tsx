@@ -15,9 +15,15 @@ interface Props {
   onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
 }
 
+export interface PlacementPreview {
+  ok: boolean;
+  aux: Array<[number, number]>;
+  tiles?: Array<[number, number]>;
+}
+
 export interface CityViewHandle {
   centre(): void;
-  beginPlacement(kind: BuildingKind, rot: number): void;
+  beginPlacement(kind: BuildingKind, rot: number, preview?: (tiles: Array<[number, number]>) => PlacementPreview | null): void;
   cancelPlacement(): void;
 }
 
@@ -51,8 +57,8 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
 
   useImperativeHandle(ref, () => ({
     centre: () => viewRef.current?.centre(),
-    beginPlacement: (kind, rot) =>
-      viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj)),
+    beginPlacement: (kind, rot, preview) =>
+      viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
   }), []);
 

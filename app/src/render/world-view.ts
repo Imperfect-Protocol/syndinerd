@@ -53,6 +53,15 @@ interface Placement {
   kind: BuildingKind;
   rot: number;
   onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
+  /** Economy-side validation for the hover: returns whether the anchor
+   *  fits, the plaza/road tiles the build would claim (drawn dark
+   *  green), and optionally replacement footprint tiles (when the
+   *  economy picks a different facing than the preview's rot). */
+  preview?: (tiles: Array<[number, number]>) => {
+    ok: boolean;
+    aux: Array<[number, number]>;
+    tiles?: Array<[number, number]>;
+  } | null;
 }
 
 export class WorldView {
@@ -318,11 +327,22 @@ export class WorldView {
         }
       }
     }
-    this.hover = tiles;
+    // the economy's validator (when attached) decides: it knows about
+    // buildings, plazas, roads, boats-on-water and the facing it would pick
+    let shown = tiles;
+    let aux: Array<[number, number]> = [];
+    if (this.placing.preview) {
+      const res = this.placing.preview(tiles);
+      if (res) {
+        valid = res.ok;
+        aux = res.aux;
+        if (res.tiles) shown = res.tiles;
+      }
+    }
+    this.hover = shown;
     this.hoverValid = valid;
-    this.highlight.show(tiles, valid);
+    this.highlight.show(shown, valid, aux);
   }
-
   /** SkyNerd's resize: dpr-aware framebuffer match, depth recreated on change. */
   private resize(): void {
     const dpr = window.devicePixelRatio || 1;
@@ -380,9 +400,10 @@ export class WorldView {
   beginPlacement(
     kind: BuildingKind,
     rot: number,
-    onPlace: Placement["onPlace"]
+    onPlace: Placement["onPlace"],
+    preview?: Placement["preview"]
   ): void {
-    this.placing = { kind, rot, onPlace };
+    this.placing = { kind, rot, onPlace, preview };
     this.hover = null;
     this.highlight.show(null, false);
     this.canvas.classList.add("placing");

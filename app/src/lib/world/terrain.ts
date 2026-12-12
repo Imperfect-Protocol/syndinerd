@@ -93,7 +93,7 @@ export class TerrainField {
   heightAt(x: number, y: number): number {
     let h = 0.55 * this.low(x, y) + 0.3 * this.mid(x, y) + 0.15 * this.fine(x, y);
     for (const f of this.flats) {
-      if (x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.d) {
+      if (x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.d) {
         h = Math.min(h, f.z);
       }
     }

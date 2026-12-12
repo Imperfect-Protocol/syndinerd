@@ -11,7 +11,7 @@ import type {
 } from "imperfect-graphics";
 import { TERRAIN_WGSL } from "./terrain-wgsl";
 
-const MAX_TILES = 96;
+const MAX_TILES = 192;
 
 const HIGHLIGHT_WGSL = /* wgsl */ `
 struct VOut {
@@ -41,7 +41,12 @@ fn highlightVs(@builtin(vertex_index) vi : u32,
 fn highlightFs(out : VOut) -> @location(0) vec4<f32> {
   let edge = min(min(out.uv.x, 1.0 - out.uv.x), min(out.uv.y, 1.0 - out.uv.y));
   let border = 1.0 - smoothstep(0.03, 0.10, edge);
-  let tint = select(vec3<f32>(0.95, 0.28, 0.22), vec3<f32>(0.25, 0.95, 0.45), out.valid > 0.5);
+  // mode 0 = red (blocked), 1 = green (fits), 2 = dark green (plaza/road claim)
+  let tint = select(
+    select(vec3<f32>(0.95, 0.28, 0.22), vec3<f32>(0.10, 0.52, 0.22), out.valid > 1.5),
+    vec3<f32>(0.25, 0.95, 0.45),
+    out.valid > 0.5 && out.valid < 1.5
+  );
   return vec4<f32>(tint, 0.16 + 0.34 * border);
 }
 `;
@@ -83,8 +88,10 @@ export class HighlightClump extends RenderClump {
     this.instances = GpuBuffer.create(gpu, MAX_TILES * 16, BUF.VERTEX | BUF.COPY_DST);
   }
 
-  /** Show these tiles (global tile coordinates) in green or red; null hides. */
-  show(tiles: Array<[number, number]> | null, valid: boolean): void {
+  /** Show these tiles (global tile coordinates) — footprint tiles green
+   *  or red, then the aux tiles (plaza + road claim) in dark green;
+   *  null hides everything. */
+  show(tiles: Array<[number, number]> | null, valid: boolean, aux: Array<[number, number]> = []): void {
     if (!tiles || tiles.length === 0) {
       this.count = 0;
       return;
@@ -96,6 +103,15 @@ export class HighlightClump extends RenderClump {
       this.data[o] = x;
       this.data[o + 1] = y;
       this.data[o + 2] = valid ? 1 : 0;
+      this.data[o + 3] = 0;
+      n++;
+    }
+    for (const [x, y] of aux) {
+      if (n >= MAX_TILES) break;
+      const o = n * 4;
+      this.data[o] = x;
+      this.data[o + 1] = y;
+      this.data[o + 2] = 2;
       this.data[o + 3] = 0;
       n++;
     }

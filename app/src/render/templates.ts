@@ -147,6 +147,18 @@ export const TEMPLATES: Record<BuildingKind, BuildingTemplate> = {
     boxes: boxes([[0.25, 0.25, 1.5, 1.5, 0, 0.7, [0.5, 0.45, 0.4]]]),
     wedges: wedges([[0.15, 0.15, 1.7, 1.7, 0.7, 0.4, [0.35, 0.36, 0.38]]]),
   },
+  car_park: {
+    w: 2,
+    d: 2,
+    boxes: boxes([
+      [0, 0, 2, 2, 0, 0.06, [0.34, 0.35, 0.37]], // the asphalt pad
+      [0.3, 0.25, 0.08, 1.3, 0.06, 0.02, WHITE], // stall lines
+      [0.8, 0.25, 0.08, 1.3, 0.06, 0.02, WHITE],
+      [1.3, 0.25, 0.08, 1.3, 0.06, 0.02, WHITE],
+      [1.55, 1.5, 0.4, 0.45, 0.06, 0.5, GREY_WALL], // the pay booth
+    ]),
+    wedges: wedges([]),
+  },
   dock: {
     w: 1,
     d: 1,
@@ -246,14 +258,16 @@ export function expandBuildings(
     // rw tiles anchored at i is centred at i + rw/2
     const cx = originI + b.i + rw / 2;
     const cy = originJ + b.j + rh / 2;
-    // seat the whole building on the highest ground its footprint covers
+    // seat the whole building on the ground its footprint covers —
+    // sampled at TILE CENTRES, which always lie strictly inside the
+    // heightmap cuts, so a cut building seats exactly on its concrete
     let lift = 0;
     if (liftAt) {
       const x0 = originI + b.i;
       const y0 = originJ + b.j;
-      for (let k = 0; k <= 2; k++) {
-        for (let m = 0; m <= 2; m++) {
-          lift = Math.max(lift, liftAt(x0 + (rw * k) / 2, y0 + (rh * m) / 2));
+      for (let tj = 0; tj < rh; tj++) {
+        for (let ti = 0; ti < rw; ti++) {
+          lift = Math.max(lift, liftAt(x0 + ti + 0.5, y0 + tj + 0.5));
         }
       }
     }
