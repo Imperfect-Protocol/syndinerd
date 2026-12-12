@@ -56,6 +56,18 @@ export interface Region {
   heights: Float32Array;
 }
 
+/** A heightmap cut: inside the patch rectangle the field height is
+ *  min(procedural noise, z). Buildings and their plazas cut the terrain
+ *  this way; roads just drape on whatever surface is there. */
+export interface FlatPatch {
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  /** The field height (0..1) everything in the patch is clamped down to. */
+  z: number;
+}
+
 /**
  * The infinite terrain: pure functions of a global tile coordinate.
  * The field is a sum of unbounded value noises; classification is the
@@ -67,6 +79,8 @@ export class TerrainField {
   private readonly mid: (x: number, y: number) => number;
   private readonly fine: (x: number, y: number) => number;
   private readonly ore: (x: number, y: number) => number;
+  /** Building cuts, clamped in heightAt (see FlatPatch). */
+  flats: FlatPatch[] = [];
 
   constructor(readonly seed: number) {
     this.low = tileNoise2D(seed + 101, WORLD_SIZE / 5);
@@ -77,7 +91,13 @@ export class TerrainField {
 
   /** The continuous height, 0..1, at a global tile coordinate. */
   heightAt(x: number, y: number): number {
-    return 0.55 * this.low(x, y) + 0.3 * this.mid(x, y) + 0.15 * this.fine(x, y);
+    let h = 0.55 * this.low(x, y) + 0.3 * this.mid(x, y) + 0.15 * this.fine(x, y);
+    for (const f of this.flats) {
+      if (x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.d) {
+        h = Math.min(h, f.z);
+      }
+    }
+    return h;
   }
 
   isWater(x: number, y: number): boolean {

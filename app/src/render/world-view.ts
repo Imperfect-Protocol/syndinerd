@@ -21,6 +21,7 @@ import type {
 } from "imperfect-graphics";
 import type { Terrain } from "@/lib/world/terrain";
 import { TerrainField, WORLD_SIZE, elevationOf } from "@/lib/world/terrain";
+import type { FlatPatch } from "@/lib/world/terrain";
 import { GroundClump, GROUND_RADIUS } from "./ground-clump";
 import { HighlightClump } from "./highlight-clump";
 import { BoxClump } from "./box-clump";
@@ -60,7 +61,10 @@ export class WorldView {
   private readonly iso = new IsoCamera();
   private readonly scene = new Scene();
   private readonly frameUniform: GpuBuffer;
+  private readonly flatsUniform: GpuBuffer;
   private readonly field: TerrainField;
+  /** Building cuts — clamped into field.heightAt and uploaded to the GPU. */
+  private flats: FlatPatch[] = [];
   private readonly ground: GroundClump;
   private readonly boxes: BoxClump;
   private readonly wedges: WedgeClump;
@@ -91,9 +95,11 @@ export class WorldView {
     founded: boolean,
     group0: WgpuBindGroup,
     group0Layout: WgpuBindGroupLayout,
-    frameUniform: GpuBuffer
+    frameUniform: GpuBuffer,
+    flatsUniform: GpuBuffer
   ) {
     this.frameUniform = frameUniform;
+    this.flatsUniform = flatsUniform;
     void this.gpu.device.lost.then(() => {
       this.lost = true;
     });
@@ -151,6 +157,8 @@ export class WorldView {
     });
     WorldView.upload(gpu, noiseTexture, WorldView.noiseData(), 256 * 4, 256, 256);
 
+    const flatsUniform = GpuBuffer.create(gpu, 1040, BUF.UNIFORM | BUF.COPY_DST);
+
     const group0Layout = dev.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: allStages, buffer: { type: "uniform" } },
@@ -158,6 +166,7 @@ export class WorldView {
         { binding: 2, visibility: allStages, texture: { sampleType: "uint" } },
         { binding: 3, visibility: STAGE.FRAGMENT, texture: { sampleType: "float" } },
         { binding: 4, visibility: STAGE.FRAGMENT, sampler: { type: "filtering" } },
+        { binding: 5, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
       ],
     });
     const group0 = dev.createBindGroup({
@@ -168,11 +177,12 @@ export class WorldView {
         { binding: 2, resource: biomeTexture.createView() },
         { binding: 3, resource: noiseTexture.createView() },
         { binding: 4, resource: dev.createSampler({ addressModeU: "repeat", addressModeV: "repeat" }) },
+        { binding: 5, resource: { buffer: flatsUniform.raw } },
       ],
     });
 
     return new WorldView(gpu, canvas, context, format,
-      terrain, founded, group0, group0Layout, frameUniform);
+      terrain, founded, group0, group0Layout, frameUniform, flatsUniform);
   }
 
   private static upload(
@@ -334,6 +344,19 @@ export class WorldView {
 
   get ready(): boolean {
     return !this.lost;
+  }
+
+  /** Upload the buildings' heightmap cuts (see FlatPatch in terrain.ts). */
+  setFlats(flats: FlatPatch[]): void {
+    this.flats = flats;
+    this.field.flats = flats;   // building seating follows the cuts
+    const data = new Float32Array(65 * 4);
+    data[0] = Math.min(flats.length, 32);
+    flats.slice(0, 32).forEach((f, i) => {
+      data.set([f.x, f.y, f.w, f.d], (1 + 2 * i) * 4);
+      data.set([f.z, 0, 0, 0], (2 + 2 * i) * 4);
+    });
+    this.gpu.queue.writeBuffer(this.flatsUniform.raw, 0, data);
   }
 
   setBuildings(buildings: BuildingRef[]): void {

@@ -12,7 +12,8 @@ const WELCOME: ChatMessage = {
   text:
     `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
     `Founding a city costs **1,000 credits** of your **${STARTING_CREDITS.toLocaleString("en-US")}**. ` +
-    `Say \`build a city\` (or \`build city hall facing north\`) and point at the ground: hover to preview the footprint, then click to found it. ` +
+    `Say \`build a city\` and point at the ground: hover to preview the footprint, then click to found it. ` +
+    `Every work rises the same way — \`build a house\` and click the map, or name an exact spot: \`build a house at 5,5\` (1,1 is the plot's north-east corner; the first number counts west from the east edge, the second south from the north edge). ` +
     `Raise houses, docks, boats and markets — and advance the days until the city turns a profit. ` +
     `Impatient? Say \`build a random city\`. Ask \`what can I build?\` for the full catalogue.`,
 };
@@ -86,7 +87,7 @@ export default function Page() {
 
   const placeCity = useCallback(
     (globalI: number, globalJ: number, claimI: number, claimJ: number) => {
-      const result = god.foundAt(claimI, claimJ, globalI - claimI, globalJ - claimJ);
+      const result = god.placeAt(claimI, claimJ, globalI - claimI, globalJ - claimJ);
       setSnapshot(god.snapshot());
       if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
       setMessages((prev) => [...prev, { role: "god", text: result.reply }]);
@@ -110,6 +111,7 @@ export default function Page() {
         terrain={god.terrain}
         founded={snapshot.founded}
         buildings={snapshot.buildings}
+        flats={snapshot.flats}
         tilesVersion={tilesVersion}
         onPlace={placeCity}
       />

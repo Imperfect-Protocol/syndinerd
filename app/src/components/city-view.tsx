@@ -4,11 +4,13 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import { WorldView } from "@/render/world-view";
 import { Terrain } from "@/lib/world/terrain";
 import { Building, BuildingKind } from "@/lib/economy/god";
+import type { FlatPatch } from "@/lib/world/terrain";
 
 interface Props {
   terrain: Terrain;
   founded: boolean;
   buildings: Building[];
+  flats: FlatPatch[];
   tilesVersion: number;
   onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
 }
@@ -20,7 +22,7 @@ export interface CityViewHandle {
 }
 
 const CityView = forwardRef<CityViewHandle, Props>(function CityView(
-  { terrain, founded, buildings, tilesVersion, onPlace },
+  { terrain, founded, buildings, flats, tilesVersion, onPlace },
   ref
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -35,6 +37,8 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   foundedRef.current = founded;
   const buildingsRef = useRef(buildings);
   buildingsRef.current = buildings;
+  const flatsRef = useRef(flats);
+  flatsRef.current = flats;
   const onPlaceRef = useRef(onPlace);
   onPlaceRef.current = onPlace;
 
@@ -75,6 +79,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
           return;
         }
         viewRef.current = result;
+        result.setFlats(flatsRef.current);
         result.setBuildings(buildingsRef.current);
         observer = new ResizeObserver(() => result.render(performance.now()));
         observer.observe(canvas);
@@ -92,6 +97,10 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       viewRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    viewRef.current?.setFlats(flats);
+  }, [flats]);
 
   useEffect(() => {
     viewRef.current?.setBuildings(buildings);

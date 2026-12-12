@@ -49,13 +49,32 @@ fn worldSeed() -> i32 {
   return i32(textureLoad(biomeTex, vec2<i32>(0, 0), 0).r);
 }
 
+// Building cuts, uploaded by WorldView.setFlats: element 0 counts the
+// patches; patch i is flats[1+2i] = (x, y, w, d) and flats[2+2i] = (z,...).
+// Inside a patch the field is min(noise, z) — the terrain is cut to fit
+// the buildings, exactly like TerrainField.heightAt on the CPU.
+@group(0) @binding(5) var<uniform> flats : array<vec4<f32>, 65>;
+
+fn flatClamp(hIn : f32, p : vec2<f32>) -> f32 {
+  var h = hIn;
+  let count = i32(flats[0].x);
+  for (var i = 0; i < count; i++) {
+    let a = flats[1 + 2 * i];
+    let b = flats[2 + 2 * i];
+    if (p.x >= a.x && p.x < a.x + a.z && p.y >= a.y && p.y < a.y + a.w) {
+      h = min(h, b.x);
+    }
+  }
+  return h;
+}
+
 // the continuous field height, 0..1 (below SEA is water); named apart
 // from WGSL_COMMON's texture-reading heightAt.
 fn fieldHeight(p : vec2<f32>) -> f32 {
   let s = worldSeed();
-  return 0.55 * value2(p, 9.6, s + 101)
+  return flatClamp(0.55 * value2(p, 9.6, s + 101)
        + 0.30 * value2(p, 4.3636363, s + 202)
-       + 0.15 * value2(p, 2.0869565, s + 303);
+       + 0.15 * value2(p, 2.0869565, s + 303), p);
 }
 
 // the drawn elevation in tiles: water is the z=0 plane, land rises gently
