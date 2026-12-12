@@ -5,17 +5,44 @@ import CityView from "@/components/city-view";
 import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
-import { EconomyState, God, STARTING_CREDITS } from "@/lib/economy/god";
+import { EconomyState, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
+import { rotatedFootprint } from "@/render/templates";
 
-const WELCOME: ChatMessage = {
-  role: "god",
+/** Hover validation + claim preview for a placement session: the
+ *  footprint shows green where it fits and red where it does not (water
+ *  for boats, overlaps and too-close plazas/roads included), and the
+ *  tiles the concrete plaza + road strip would take show in dark
+ *  green. With auto facing, the preview picks the same road-facing rot
+ *  the click placement will. */
+function placementPreview(god: God, kind: BuildingKind, rotRequest: number, autoFacing: boolean) {
+  return (tiles: Array<[number, number]>) => {
+    const [gi, gj] = tiles[0];
+    const oI = god.terrain.originI;
+    const oJ = god.terrain.originJ;
+    const i = gi - oI;
+    const j = gj - oJ;
+    const rot = autoFacing ? god.facingFor(kind, i, j, rotRequest) : rotRequest;
+    const res = god.previewPlacement(kind, rot, i, j);
+    const [rw, rh] = rotatedFootprint(kind, rot);
+    const footprint: Array<[number, number]> = [];
+    for (let y = 0; y < rh; y++) {
+      for (let x = 0; x < rw; x++) footprint.push([gi + x, gj + y]);
+    }
+    const globalise = (ts: Array<[number, number]>) =>
+      ts.map(([x, y]) => [x + oI, y + oJ] as [number, number]);
+    return { ok: res.ok, aux: [...globalise(res.plaza), ...globalise(res.road)], tiles: footprint };
+  };
+}
+
+const WELCOME: ChatMessage = {  role: "god",
   text:
     `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
-    `Founding a city costs **1,000 credits** of your **${STARTING_CREDITS.toLocaleString("en-US")}**. ` +
-    `Say \`build a city\` and point at the ground: hover to preview the footprint, then click to found it. ` +
+    `Raising the Town Hall costs **1,000 credits** of your **${STARTING_CREDITS.toLocaleString("en-US")}**. ` +
+    `Say \`build town hall\` and point at the ground: hover to preview the footprint, then click to found it. ` +
     `Every work rises the same way — \`build a house\` and click the map, or name an exact spot: \`build a house at 5,5\` (1,1 is the plot's north-east corner; the first number counts west from the east edge, the second south from the north edge). ` +
-    `Raise houses, docks, boats and markets — and advance the days until the city turns a profit. ` +
-    `Impatient? Say \`build a random city\`. Ask \`what can I build?\` for the full catalogue.`,
+    `Buildings face the nearest road, and the preview shows the plaza and road they will claim. ` +
+    `Raise houses, docks, boats, markets and car parks — and advance the days until the town turns a profit. ` +
+    `Impatient? Say \`build a random town\`. Ask \`what can I build?\` for the full catalogue.`,
 };
 
 export default function Page() {
@@ -51,7 +78,18 @@ export default function Page() {
       setSnapshot(god.snapshot());
       if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
       if (result.effects.select) {
-        cityRef.current?.beginPlacement(result.effects.select.kind, result.effects.select.rot);
+        // the economy-side preview (plaza/road claim, per-building rules)
+        // only makes sense once the town exists — founding keeps the
+        // renderer's own check because the claim still follows the camera
+        const preview = god.state.founded
+          ? placementPreview(
+              god,
+              result.effects.select.kind,
+              result.effects.select.rot,
+              result.effects.select.autoFacing === true
+            )
+          : undefined;
+        cityRef.current?.beginPlacement(result.effects.select.kind, result.effects.select.rot, preview);
       }
 
       const localMessage: ChatMessage = { role: "god", text: result.reply };

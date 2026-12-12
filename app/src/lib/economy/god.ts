@@ -77,7 +77,7 @@ export interface GodResult {
     tilesChanged?: boolean;
     creditsChanged?: boolean;
     /** The player must click a spot to place this building. */
-    select?: { kind: BuildingKind; rot: number };
+    select?: { kind: BuildingKind; rot: number; autoFacing?: boolean };
   };
 }
 
@@ -288,7 +288,7 @@ export class God {
     this.state.pending = { kind: "place", rot, cost: asset.cost, asset: asset.kind };
     return this.say(
       `Point at the ground for the **${asset.label}**${rot >= 0 ? `, facing ${facingName(rot)}` : " — it will face the nearest road"}: hover to preview the footprint, then click to raise it for **${fmt(asset.cost)} credits**. For an exact spot, \`build ${asset.label.toLowerCase()} at 5,5\` (1,1 is the plot's north-east corner).`,
-      { select: { kind: asset.kind, rot: rot < 0 ? 0 : rot } }
+      { select: { kind: asset.kind, rot: rot < 0 ? 0 : rot, autoFacing: rot < 0 } }
     );
   }
 
