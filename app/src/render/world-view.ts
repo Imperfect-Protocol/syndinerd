@@ -87,6 +87,10 @@ export class WorldView {
   private cityOrigin: { i: number; j: number } | null = null;
   private buildingRefs: BuildingRef[] = [];
   private placing: Placement | null = null;
+  /** Hover balloon: the app inspects the building under a tile and
+   *  positions its own balloon. Set by CityView; called on every
+   *  pointer move when no placement is active. */
+  onInspect: ((gI: number, gJ: number, clientX: number, clientY: number) => void) | null = null;
   private hover: Array<[number, number]> | null = null;
   private hoverValid = false;
   /** Anchor tile of the last computed preview — the placement preview is
@@ -257,6 +261,7 @@ export class WorldView {
         this.dragMoved = true;
         this.previewAnchor = null;
         if (this.placing) this.highlight.show(null, false);
+        else this.onInspect?.(-1, -1, -1, -1); // dragging: hide the balloon
       }
       this.dragX = event.clientX;
       this.dragY = event.clientY;
@@ -268,6 +273,10 @@ export class WorldView {
       return;
     }
     if (this.placing) this.previewAt(event.clientX, event.clientY);
+    else if (this.onInspect && !this.dragMoved) {
+      const [gx, gy] = this.groundAt(event.clientX, event.clientY);
+      this.onInspect(Math.floor(gx), Math.floor(gy), event.clientX, event.clientY);
+    }
   };
 
   private onPointerEnd = (event: PointerEvent): void => {
@@ -295,6 +304,7 @@ export class WorldView {
       this.previewAnchor = null;
       this.highlight.show(null, false);
     }
+    this.onInspect?.(-1, -1, -1, -1);
   };
 
   /** The claim window's global origin: the view centre while unclaimed,

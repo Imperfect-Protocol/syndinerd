@@ -150,6 +150,7 @@ export default function Page() {
         flats={snapshot.flats}
         tilesVersion={tilesVersion}
         onPlace={placeCity}
+        inspect={(gi, gj) => god.inspectAt(gi, gj)}
       />
       <Navbar
         credits={snapshot.credits}

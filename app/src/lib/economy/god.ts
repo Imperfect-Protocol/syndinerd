@@ -31,18 +31,31 @@ export interface AssetSpec {
   people?: number;
   /** The town may hold one of these per this many people. */
   peoplePer?: number;
+  /** Days of construction before the work functions. */
+  buildDays: number;
+  /** Fish a completed boat lands per day. */
+  catch?: number;
+  /** Fish a completed market can sell per day. */
+  sells?: number;
+  /** Fish a completed yard stores. */
+  stores?: number;
 }
 
 export const ASSETS: Record<BuildingKind, AssetSpec> = {
-  town_hall: { kind: "town_hall", label: "Town Hall", cost: 2_000, upkeep: 5, requires: [], needsWater: false, provides: 4, description: "The civic centre. Unlocks the rest of the town." },
-  house: { kind: "house", label: "Private House", cost: 500, upkeep: 2, requires: ["town_hall"], needsWater: false, provides: 8, description: "Homes for eight settlers." },
-  dock: { kind: "dock", label: "Dock", cost: 800, upkeep: 4, requires: ["town_hall"], needsWater: true, people: 2, peoplePer: 12, description: "Must touch the water, road side on dry land. Berths for 4 boats." },
-  fishboat: { kind: "fishboat", label: "Fishing Boat", cost: 1_200, upkeep: 5, requires: ["dock"], needsWater: true, people: 4, description: "Fishes the waters near its dock (within 5 tiles of it). Max 4 per dock." },
-  market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, people: 12, peoplePer: 120, description: "Sells the catch to settlers and traders." },
-  church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 8, peoplePer: 36, description: "Raises the settlement's appeal." },
-  yard: { kind: "yard", label: "Yard", cost: 600, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 2, peoplePer: 12, description: "Storage yard. +10% market revenue per yard." },
-  car_park: { kind: "car_park", label: "Car Park", cost: 300, upkeep: 1, requires: ["town_hall"], needsWater: false, people: 1, peoplePer: 12, description: "Paved parking by the road. The carts finally have somewhere to go." },
+  town_hall: { kind: "town_hall", label: "Town Hall", cost: 2_000, upkeep: 5, requires: [], needsWater: false, provides: 4, buildDays: 7, description: "The civic centre. Unlocks the rest of the town." },
+  house: { kind: "house", label: "Private House", cost: 500, upkeep: 2, requires: ["town_hall"], needsWater: false, provides: 8, buildDays: 2, description: "Homes for eight settlers." },
+  dock: { kind: "dock", label: "Dock", cost: 800, upkeep: 4, requires: ["town_hall"], needsWater: true, people: 2, peoplePer: 12, buildDays: 1, description: "Must touch the water, road side on dry land. Berths for 4 boats." },
+  fishboat: { kind: "fishboat", label: "Fishing Boat", cost: 1_200, upkeep: 5, requires: ["dock"], needsWater: true, people: 4, buildDays: 3, catch: 24, description: "Lands 24 fish a day near its dock (within 5 tiles of it). Max 4 per dock." },
+  market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, people: 12, peoplePer: 120, buildDays: 14, sells: 12, description: "Sells up to 12 fish a day. Needs a dock and a yard connected by road, or there are no sales." },
+  church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 8, peoplePer: 36, buildDays: 20, description: "Raises the settlement's appeal." },
+  yard: { kind: "yard", label: "Yard", cost: 600, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 2, peoplePer: 12, buildDays: 5, stores: 50, description: "Stores up to 50 fish. +10% market revenue per yard." },
+  car_park: { kind: "car_park", label: "Car Park", cost: 300, upkeep: 1, requires: ["town_hall"], needsWater: false, people: 1, peoplePer: 12, buildDays: 2, description: "Paved parking by the road. The carts finally have somewhere to go." },
 };
+
+/** The fish price, and how often a settler buys one (one fish every
+ *  DEMAND_DAYS days per housed settler). */
+export const FISH_PRICE = 1;
+export const DEMAND_DAYS = 2;
 
 export interface Building {
   id: number;
@@ -82,6 +95,17 @@ export interface EconomyState {
   /** Heightmap cuts: inside a patch the terrain is min(noise, z). */
   flats: FlatPatch[];
   pending: PendingProposal | null;
+  /** The settler ledger: each person's home, job and road commute, in
+   *  squares. Recomputed by recomputePeople() whenever the town changes. */
+  people: PersonLedger[];
+}
+
+/** One settler's tie to the town: home building id, job building id and
+ *  the road squares between home and workplace. */
+export interface PersonLedger {
+  home: number;
+  job: number;
+  commute: number;
 }
 
 export interface GodResult {
@@ -117,6 +141,8 @@ export class God {
   private readonly occ: Uint8Array;
   /** Per-tile plaza concrete: 1 where a front plaza is sacred ground. */
   private readonly plazaBits: Uint8Array;
+  /** Per-tile building ids for O(1) hover lookups (0 = empty). */
+  private readonly bids: Int32Array;
 
   constructor(state?: Partial<EconomyState>) {
     const seed = state?.seed ?? (Math.floor(Math.random() * 0x7fffffff) | 1);
@@ -133,62 +159,201 @@ export class God {
       plazas: state?.plazas ?? [],
       flats: state?.flats ?? [],
       pending: state?.pending ?? null,
+      people: state?.people ?? [],
     };
     // The tile bitmaps: per-tile facts stamped when a thing is placed,
     // read per tile by placement — the object lists stay the record but
     // are never scanned during placement or pathfinding.
     this.occ = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
     this.plazaBits = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
+    this.bids = new Int32Array(WORLD_SIZE * WORLD_SIZE);
     for (const idx of this.state.plazas) this.plazaBits[idx] = 1;
-    for (const b of this.state.buildings) this.stampFootprint(b);
-  }
+    for (const b of this.state.buildings) this.stampFootprint(b);  }
 
   /** Stamp (or clear) a building's footprint tiles in the occupancy
    *  bitmap. */
-  private stampFootprint(b: { kind: BuildingKind; i: number; j: number; rot: number }): void {
+  private stampFootprint(b: { id: number; kind: BuildingKind; i: number; j: number; rot: number }): void {
     const [rw, rh] = rotatedFootprint(b.kind, b.rot);
     const size = WORLD_SIZE;
     for (let y = b.j; y < b.j + rh; y++) {
       for (let x = b.i; x < b.i + rw; x++) {
         if (x < 0 || y < 0 || x >= size || y >= size) continue;
         this.occ[y * size + x] = 1;
+        if (b.id >= 1) this.bids[y * size + x] = b.id;
       }
     }
   }
 
-  private unstampFootprint(b: { kind: BuildingKind; i: number; j: number; rot: number }): void {
+  private unstampFootprint(b: { id: number; kind: BuildingKind; i: number; j: number; rot: number }): void {
     const [rw, rh] = rotatedFootprint(b.kind, b.rot);
     const size = WORLD_SIZE;
     for (let y = b.j; y < b.j + rh; y++) {
       for (let x = b.i; x < b.i + rw; x++) {
         if (x < 0 || y < 0 || x >= size || y >= size) continue;
         this.occ[y * size + x] = 0;
+        if (this.bids[y * size + x] === b.id) this.bids[y * size + x] = 0;
       }
     }
   }
 
-  /** People the town provides: the Town Hall 4, each house 8. */
+  /** Settlers the town houses: only COMPLETE works house people — a
+   *  house under construction is bones and concrete, not homes. */
   population(): number {
-    return this.state.buildings.reduce((sum, b) => sum + (ASSETS[b.kind].provides ?? 0), 0);
+    return this.state.buildings.reduce((sum, b) => sum + (this.isComplete(b) ? ASSETS[b.kind].provides ?? 0 : 0), 0);
   }
 
-  /** People currently employed by the town's works: church 8, market 12,
-   *  yard 2, dock 2, car park 1, each boat 4. Never above population —
-   *  placement refuses to over-employ. */
+  /** People currently employed by the town's COMPLETE works: church 8,
+   *  market 12, yard 2, dock 2, car park 1, each boat 4. Never above
+   *  population — placement refuses to over-employ. */
   employed(): number {
+    return this.state.buildings.reduce((sum, b) => sum + (this.isComplete(b) ? ASSETS[b.kind].people ?? 0 : 0), 0);
+  }
+
+  /** A work under construction houses nobody and employs nobody yet —
+   *  it completes once day placedDay + buildDays is reached. */
+  private isComplete(b: Building): boolean {
+    return this.state.day >= b.placedDay + ASSETS[b.kind].buildDays;
+  }
+
+  /** Jobs already claimed, including works still under construction —
+   *  a rising church reserves its eight jobs on the day it is placed,
+   *  so the town can never drift into over-employment at completion. */
+  private committed(): number {
     return this.state.buildings.reduce((sum, b) => sum + (ASSETS[b.kind].people ?? 0), 0);
   }
 
+  /** Road squares between two buildings' road strips — a breadth-first
+   *  walk over ROAD tiles only (a tile bitmap, not the object list).
+   *  Falls back to the straight Chebyshev distance when the network
+   *  does not connect them. Boats travel to their dock. */
+  private roadDistance(a: Building, b: Building): number {
+    const size = WORLD_SIZE;
+    const start = this.roadStripTiles(a).filter(([x, y]) =>
+      x >= 0 && y >= 0 && x < size && y < size && this.terrain.tiles[y * size + x] === TILE.ROAD);
+    if (!start.length) return this.chebyshev(a, b);
+    const goals = new Set(this.roadStripTiles(b).map(([x, y]) => y * size + x));
+    const seen = new Set<number>(start.map(([x, y]) => y * size + x));
+    let frontier: Array<[number, number]> = start;
+    let depth = 0;
+    while (frontier.length && depth < 256) {
+      const next: Array<[number, number]> = [];
+      for (const [x, y] of frontier) {
+        if (goals.has(y * size + x)) return depth; // the goal strip itself is road
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const idx = ny * size + nx;
+          if (seen.has(idx)) continue;
+          seen.add(idx);
+          if (this.terrain.tiles[idx] !== TILE.ROAD) continue;
+          next.push([nx, ny]);
+        }
+      }
+      frontier = next;
+      depth += 1;
+    }
+    return this.chebyshev(a, b);
+  }
+
+  private chebyshev(a: Building, b: Building): number {
+    return Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j));
+  }
+
+  /** Rebuild the settler ledger: every housed settler gets a job (works
+   *  in placement order, jobs filled first-come) and a commute measured
+   *  in road squares. Called whenever the town changes. */
+  private recomputePeople(): void {
+    const people: PersonLedger[] = [];
+    const homes = this.state.buildings
+      .filter((b) => this.isComplete(b) && (ASSETS[b.kind].provides ?? 0) > 0)
+      .sort((x, y) => x.id - y.id);
+    const jobs = this.state.buildings
+      .filter((b) => this.isComplete(b) && (ASSETS[b.kind].people ?? 0) > 0)
+      .sort((x, y) => x.id - y.id);
+    const vacant = new Map<number, number>(homes.map((h) => [h.id, ASSETS[h.kind].provides ?? 0]));
+    for (const job of jobs) {
+      const workplace = job.kind === "fishboat"
+        ? this.state.buildings.find((d) => d.id === job.dockId) ?? job
+        : job;
+      for (let k = 0; k < (ASSETS[job.kind].people ?? 0); k++) {
+        const home = homes.find((h) => (vacant.get(h.id) ?? 0) > 0);
+        if (!home) break; // more jobs than homes — the rest stay unhoused
+        vacant.set(home.id, (vacant.get(home.id) ?? 0) - 1);
+        people.push({ home: home.id, job: job.id, commute: this.roadDistance(home, workplace) });
+      }
+    }
+    this.state.people = people;
+  }
+
   snapshot(): EconomySnapshot {
+    this.recomputePeople();
     return {
       ...this.state,
       population: this.population(),
       employed: this.employed(),
-      buildings: this.state.buildings.map((b) => ({ ...b })),
+      buildings: this.state.buildings.map((b) => ({
+        ...b,
+        complete: this.isComplete(b),
+        progress: Math.max(0, Math.min(1, (this.state.day - b.placedDay) / ASSETS[b.kind].buildDays)),
+      })),
       concrete: [...this.state.concrete],
       plazas: [...this.state.plazas],
       flats: this.state.flats.map((f) => ({ ...f })),
     };
+  }
+
+  /** The numbers a hover balloon shows for the building under a global
+   *  tile — O(1) bitmap hit, then composed from the one building. */
+  inspectAt(gI: number, gJ: number): string | null {
+    const size = WORLD_SIZE;
+    const oI = this.terrain.originI;
+    const oJ = this.terrain.originJ;
+    const x = gI - oI;
+    const y = gJ - oJ;
+    if (x < 0 || y < 0 || x >= size || y >= size) return null;
+    const id = this.bids[y * size + x];
+    if (!id) return null;
+    const b = this.state.buildings.find((q) => q.id === id);
+    if (!b) return null;
+    const a = ASSETS[b.kind];
+    const lines: string[] = [a.label];
+    if (!this.isComplete(b)) {
+      lines.push(`building — ${b.placedDay + a.buildDays - this.state.day} day(s) left`);
+    }
+    lines.push(`upkeep ${a.upkeep} credits/day`);
+    if (a.provides) {
+      const residents = this.state.people.filter((p) => p.home === b.id).length;
+      lines.push(`houses ${residents}/${a.provides} settlers`);
+    }
+    if (a.people) {
+      const workers = this.state.people.filter((p) => p.job === b.id).length;
+      lines.push(this.isComplete(b) ? `${workers}/${a.people} at work` : `${a.people} jobs when done`);
+      if (this.isComplete(b)) {
+        const commutes = this.state.people.filter((p) => p.job === b.id);
+        const cost = commutes.reduce((sum, p) => sum + 2 * p.commute, 0);
+        lines.push(`commutes ${cost} credits/day`);
+      }
+    }
+    if (b.kind === "fishboat") lines.push(`lands ${a.catch} fish/day`);
+    if (b.kind === "yard") {
+      const yards = this.state.buildings.filter((q) => q.kind === "yard" && this.isComplete(q)).length;
+      lines.push(`stores up to ${yards * (a.stores ?? 0)} fish (town holds ${this.state.fish})`);
+    }
+    if (b.kind === "market") {
+      if (!this.isComplete(b)) {
+        lines.push(`sells ${a.sells} fish/day when done`);
+      } else {
+        const s = this.marketSupply().get(b.id);
+        if (s?.dock && s.yard) {
+          lines.push(`supplied — dock ${s.dockDist} squares, yard ${s.yardDist} squares`);
+          lines.push(`sells up to ${a.sells} fish/day at ${FISH_PRICE} credit each`);
+        } else {
+          lines.push("UNSUPPLIED — no dock or no yard by road: no sales, only upkeep");
+        }
+      }
+    }
+    return lines.join("\n");
   }
 
   handle(rawText: string): GodResult {
@@ -374,7 +539,7 @@ export class God {
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
-      `The **${asset.label}** rises at ${a},${b} — the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury.`,
+      `The **${asset.label}** rises at ${a},${b} — the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury. It will stand complete in ${asset.buildDays} day(s).`,
       { placed: building, tilesChanged: true, creditsChanged: true }
     );
   }
@@ -401,7 +566,7 @@ export class God {
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
-      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury.`,
+      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury. It will stand complete in ${asset.buildDays} day(s).`,
       { placed: building, tilesChanged: true, creditsChanged: true }
     );
   }
@@ -421,7 +586,7 @@ export class God {
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
-      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury.`,
+      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury. It will stand complete in ${asset.buildDays} day(s).`,
       { placed: building, tilesChanged: true, creditsChanged: true }
     );
   }
@@ -490,7 +655,7 @@ export class God {
     const missing = asset.requires.filter((r) => !this.has(r)).map((r) => ASSETS[r].label);
     const prereq = missing.length ? ` It requires ${missing.join(" and ")} first.` : "";
     return this.say(
-      `A **${asset.label}** costs **${fmt(asset.cost)} credits**, with ${asset.upkeep} credits/day upkeep.${prereq} Treasury: ${fmt(this.state.credits)}.`
+      `A **${asset.label}** costs **${fmt(asset.cost)} credits**, with ${asset.upkeep} credits/day upkeep and ${asset.buildDays} day(s) to raise.${prereq} Treasury: ${fmt(this.state.credits)}.`
     );
   }
 
@@ -562,29 +727,108 @@ export class God {
     );
   }
 
+  /** Which markets are supplied: each complete market (in placement
+   *  order) claims the nearest complete dock and the nearest complete
+   *  yard by road distance — each dock and yard serves one market only.
+   *  A market without either connection has no sales, only upkeep. */
+  private marketSupply(): Map<number, { dock: Building | null; yard: Building | null; dockDist: number; yardDist: number }> {
+    const supply = new Map<number, { dock: Building | null; yard: Building | null; dockDist: number; yardDist: number }>();
+    const markets = this.state.buildings.filter((b) => b.kind === "market" && this.isComplete(b)).sort((x, y) => x.id - y.id);
+    const docks = this.state.buildings.filter((b) => b.kind === "dock" && this.isComplete(b)).sort((x, y) => x.id - y.id);
+    const yards = this.state.buildings.filter((b) => b.kind === "yard" && this.isComplete(b)).sort((x, y) => x.id - y.id);
+    const usedDocks = new Set<number>();
+    const usedYards = new Set<number>();
+    for (const m of markets) {
+      let dock: Building | null = null;
+      let dockDist = Infinity;
+      let yard: Building | null = null;
+      let yardDist = Infinity;
+      for (const d of docks) {
+        if (usedDocks.has(d.id)) continue;
+        const dist = this.roadDistance(m, d);
+        if (dist < dockDist) { dockDist = dist; dock = d; }
+      }
+      for (const y of yards) {
+        if (usedYards.has(y.id)) continue;
+        const dist = this.roadDistance(m, y);
+        if (dist < yardDist) { yardDist = dist; yard = y; }
+      }
+      if (dock) usedDocks.add(dock.id);
+      if (yard) usedYards.add(yard.id);
+      supply.set(m.id, { dock, yard, dockDist, yardDist });
+    }
+    return supply;
+  }
+
   private advanceDay(): GodResult {
     this.state.day += 1;
-    const boats = this.count("fishboat");
-    const caught = boats * 24;
+
+    // works that finished overnight
+    const finished = this.state.buildings.filter((b) => b.placedDay + ASSETS[b.kind].buildDays === this.state.day);
+    this.recomputePeople();
+    const supply = this.marketSupply();
+
+    // the catch: complete boats only
+    const boats = this.state.buildings.filter((b) => b.kind === "fishboat" && this.isComplete(b));
+    const caught = boats.length * (ASSETS.fishboat.catch ?? 0);
     this.state.fish += caught;
-    const yards = this.count("yard");
-    const marketBonus = 1 + 0.1 * yards;
-    const sold = this.has("market") ? this.state.fish : 0;
+
+    // demand: each housed settler buys one fish every DEMAND_DAYS days
+    const demand = Math.floor(this.population() / DEMAND_DAYS);
+    const supplied = [...supply.values()].filter((s) => s.dock && s.yard).length;
+    const sellCapacity = supplied * (ASSETS.market.sells ?? 0);
+    const sold = Math.min(demand, sellCapacity, this.state.fish);
     this.state.fish -= sold;
-    const revenue = Math.round(sold * 8 * marketBonus);
+    const revenue = sold * FISH_PRICE;
+
+    // the surplus waits in the yards — what does not fit rots on the quay
+    const stores = this.state.buildings.filter((b) => b.kind === "yard" && this.isComplete(b)).length
+      * (ASSETS.yard.stores ?? 0);
+    const kept = Math.min(this.state.fish, stores);
+    const rotted = this.state.fish - kept;
+    this.state.fish = kept;
+
+    // transport: every road square is kept at a credit a day; hauling the
+    // catch and the goods along dock→market and yard→market costs a
+    // credit a square; every worker's commute costs two a square
+    let roads = 0;
+    for (let idx = 0; idx < WORLD_SIZE * WORLD_SIZE; idx++) {
+      if (this.terrain.tiles[idx] === TILE.ROAD) roads += 1;
+    }
+    const roadCost = roads;
+    let haulCost = 0;
+    for (const s of supply.values()) {
+      if (s.dock && s.yard) haulCost += s.dockDist + s.yardDist;
+    }
+    const commuteCost = this.state.people.reduce((sum, p) => sum + 2 * p.commute, 0);
+    const transport = roadCost + haulCost + commuteCost;
+
     const upkeep = this.state.buildings.reduce((sum, b) => sum + ASSETS[b.kind].upkeep, 0);
-    this.state.credits += revenue - upkeep;
+    this.state.credits += revenue - upkeep - transport;
+
     const parts: string[] = [];
-    parts.push(boats ? `The boats landed ${caught} fish.` : "No boats sailed, so no fish were landed.");
-    if (sold) parts.push(`The market sold ${sold} fish for ${fmt(revenue)} credits${yards ? ` (yards +${Math.round((marketBonus - 1) * 100)}%)` : ""}.`);
-    else if (caught) parts.push("The catch rots in storage until a market exists.");
-    parts.push(`Upkeep claimed ${fmt(upkeep)} credits.`);
-    const net = revenue - upkeep;
+    if (finished.length) {
+      parts.push(`Finished: ${finished.map((b) => `the ${ASSETS[b.kind].label}`).join(", ")}.`);
+    }
+    parts.push(boats.length ? `The boats landed ${caught} fish.` : "No boats sailed, so no fish were landed.");
+    if (sold > 0) {
+      parts.push(`The settlers bought ${sold} fish for ${fmt(revenue)} credits (demand ${demand}, the markets can sell ${sellCapacity} a day).`);
+    } else if (supplied === 0 && this.count("market") > 0) {
+      parts.push("No market has both a dock and a yard reached by road — nothing was sold, only upkeep was paid.");
+    } else if (this.count("market") > 0) {
+      parts.push(`No buyers today — the settlers demand ${demand} fish a day.`);
+    }
+    if (this.state.fish > 0 || rotted > 0) {
+      parts.push(kept > 0
+        ? `The yards store ${this.state.fish} fish${rotted > 0 ? `; ${rotted} rotted for lack of space` : ""}.`
+        : `${rotted > 0 ? `${rotted} fish rotted` : `${this.state.fish} fish spoil`} — no yard stores the surplus.`);
+    }
+    parts.push(`Upkeep claimed ${fmt(upkeep)} credits. Haulage and commutes claimed ${fmt(transport)} — ${roads} road squares, ${fmt(haulCost)} to the markets, ${fmt(commuteCost)} in commutes.`);
+    const net = revenue - upkeep - transport;
     return this.say(
       `**Day ${this.state.day}.** ${parts.join(" ")} Net ${net >= 0 ? "+" : ""}${fmt(net)} credits. Treasury: **${fmt(this.state.credits)}**. ${this.nextGoal()}`
     );
   }
-
   private status(): GodResult {
     const counts = Object.values(ASSETS)
       .map((a) => ({ a, n: this.count(a.kind) }))
@@ -592,8 +836,24 @@ export class God {
     const inventory = counts.length
       ? counts.map((c) => `${c.n} ${c.a.label}${c.n > 1 ? "s" : ""}`).join(", ")
       : "nothing yet";
+    let roads = 0;
+    for (let idx = 0; idx < WORLD_SIZE * WORLD_SIZE; idx++) {
+      if (this.terrain.tiles[idx] === TILE.ROAD) roads += 1;
+    }
+    this.recomputePeople();
+    const supply = this.marketSupply();
+    const supplied = [...supply.values()].filter((s) => s.dock && s.yard).length;
+    const haulCost = [...supply.values()].reduce((sum, s) => sum + (s.dock && s.yard ? s.dockDist + s.yardDist : 0), 0);
+    const commuteCost = this.state.people.reduce((sum, p) => sum + 2 * p.commute, 0);
+    const stores = this.state.buildings.filter((b) => b.kind === "yard" && this.isComplete(b)).length * (ASSETS.yard.stores ?? 0);
+    const demand = Math.floor(this.population() / DEMAND_DAYS);
+    const unsupplied = [...supply.values()].filter((s) => !s.dock || !s.yard).length;
     return this.say(
-      `**Day ${this.state.day}.** Treasury **${fmt(this.state.credits)}** credits. The town employs **${this.employed()} of ${this.population()} people**. Fish in storage: ${this.state.fish}. The town holds: ${inventory}. ${this.nextGoal()}`
+      `**Day ${this.state.day}.** Treasury **${fmt(this.state.credits)}** credits. The town employs **${this.employed()} of ${this.population()} people**. ` +
+      `The settlers demand ${demand} fish a day at ${FISH_PRICE} credit each; the yards hold ${this.state.fish} of ${stores} fish. ` +
+      `The roads run ${roads} squares; haulage ${fmt(haulCost)} and commutes ${fmt(commuteCost)} credits a day.` +
+      (unsupplied ? ` **${unsupplied} market(s) stand unsupplied** — no sales there.` : "") +
+      ` The town holds: ${inventory}. ${this.nextGoal()}`
     );
   }
 
@@ -727,7 +987,7 @@ export class God {
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
-      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury.`,
+      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury. It will stand complete in ${asset.buildDays} day(s).`,
       { placed: building, tilesChanged: true, creditsChanged: true }
     );
   }
@@ -737,9 +997,9 @@ export class God {
     if (missing.length) return `${asset.label} requires ${missing.join(" and ")} first.`;
     const need = asset.people ?? 0;
     const people = this.population();
-    const working = this.employed();
+    const working = this.committed();
     if (need > 0 && working + need > people)
-      return `The ${asset.label} employs **${need} people**, but only ${people - working} of the town's ${people} are free (${working} already employed). Build houses — each houses 8.`;
+      return `The ${asset.label} employs **${need} people**, but only ${people - working} of the town's ${people} are free (${working} already working or reserved). Build houses — each houses 8.`;
     const per = asset.peoplePer ?? 0;
     if (per > 0) {
       // the requirement gates the FIRST one; every further one needs

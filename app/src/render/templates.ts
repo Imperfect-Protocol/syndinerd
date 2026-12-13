@@ -199,6 +199,10 @@ export interface BuildingRef {
   i: number;
   j: number;
   rot: number;
+  /** Derived by the God's snapshot: a work under construction is a
+   *  building site of small concrete boxes until its day arrives. */
+  complete?: boolean;
+  progress?: number;
 }
 
 const MAX_BOX_INSTANCES = 2048;
@@ -270,6 +274,21 @@ export function expandBuildings(
           lift = Math.max(lift, liftAt(x0 + ti + 0.5, y0 + tj + 0.5));
         }
       }
+    }
+    if (b.complete === false) {
+      // a building site: a concrete pad and a few small boxes, taller as
+      // the work advances, until the real thing rises
+      const p = Math.max(0, Math.min(1, b.progress ?? 0));
+      writeInstance(boxData, boxCount++, cx, cy, rot, lift, 0, 0, rw * 0.86, rh * 0.86, 0.06, [0.72, 0.73, 0.75]);
+      writeInstance(boxData, boxCount++, cx, cy, rot, lift, -rw * 0.22, -rh * 0.22, 0.5, 0.5, 0.12 + 0.55 * p, [0.66, 0.67, 0.70]);
+      writeInstance(boxData, boxCount++, cx, cy, rot, lift, rw * 0.24, rh * 0.20, 0.4, 0.4, 0.10 + 0.40 * p, [0.76, 0.77, 0.79]);
+      if (p > 0.33) {
+        writeInstance(boxData, boxCount++, cx, cy, rot, lift, rw * 0.22, -rh * 0.24, 0.34, 0.34, 0.10 + 0.30 * p, [0.70, 0.71, 0.73]);
+      }
+      if (p > 0.66) {
+        writeInstance(boxData, boxCount++, cx, cy, rot, lift, -rw * 0.24, rh * 0.24, 0.30, 0.30, 0.08 + 0.28 * p, [0.80, 0.81, 0.83]);
+      }
+      continue;
     }
     for (const p of t.boxes) {
       if (boxCount >= MAX_BOX_INSTANCES) break;

@@ -13,6 +13,9 @@ interface Props {
   flats: FlatPatch[];
   tilesVersion: number;
   onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
+  /** The numbers shown in a hover balloon: given a global tile, the
+   *  economy answers with the building's lines (or null for empty ground). */
+  inspect?: (globalI: number, globalJ: number) => string | null;
 }
 
 export interface PlacementPreview {
@@ -28,12 +31,16 @@ export interface CityViewHandle {
 }
 
 const CityView = forwardRef<CityViewHandle, Props>(function CityView(
-  { terrain, founded, buildings, flats, tilesVersion, onPlace },
+  { terrain, founded, buildings, flats, tilesVersion, onPlace, inspect },
   ref
 ) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef<WorldView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The hover balloon: the building's numbers, following the cursor. */
+  const [balloon, setBalloon] = useState<{ text: string; x: number; y: number } | null>(null);
+  const inspectRef = useRef(inspect);
+  inspectRef.current = inspect;
   /** Bumped once the GPU view exists — the sync effects below depend on
    *  it, so a founding that races GPU start-up is re-applied. */
   const [viewReady, setViewReady] = useState(0);
@@ -89,6 +96,11 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
         }
         viewRef.current = result;
         setViewReady((v) => v + 1); // the sync effects below now have a view
+        result.onInspect = (gI, gJ, cx, cy) => {
+          if (gI < 0 || !inspectRef.current) { setBalloon(null); return; }
+          const text = inspectRef.current(gI, gJ);
+          setBalloon(text ? { text, x: cx, y: cy } : null);
+        };
         observer = new ResizeObserver(() => result.render(performance.now()));
         observer.observe(canvas);
         raf = requestAnimationFrame(loop);
@@ -122,6 +134,11 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   return (
     <>
       <canvas ref={canvasRef} className="world-canvas" />
+      {balloon && (
+        <div className="building-balloon" style={{ left: balloon.x + 16, top: balloon.y + 16 }}>
+          {balloon.text}
+        </div>
+      )}
       {error && (
         <div className="world-fallback">
           <div>

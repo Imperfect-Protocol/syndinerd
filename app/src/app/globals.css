@@ -34,6 +34,29 @@ html, body {
 }
 .world-canvas.dragging { cursor: grabbing; }
 .world-canvas.placing { cursor: crosshair; }
+
+/* ---------- the hover balloon: a building's numbers ---------- */
+.building-balloon {
+  position: fixed;
+  z-index: 40;
+  max-width: 260px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 200, 160, 0.45);
+  background: rgba(12, 20, 16, 0.92);
+  color: #d7efe2;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-line;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+@media (prefers-color-scheme: light) {
+  .building-balloon {
+    background: rgba(246, 250, 247, 0.95);
+    color: #1a2b22;
+    border-color: rgba(30, 120, 80, 0.35);
+  }
+}
 .world-fallback {
   position: fixed;
   inset: 0;
