@@ -214,3 +214,13 @@ Rebalanced the town economy for a 40-square average commute: fish now sell at 4 
 - **Details:** [docs/balloon-chat-theme.md](docs/balloon-chat-theme.md)
 
 The building hover balloon now uses the chat console's glass theme: `var(--glass)` background (`rgba(14,18,24,0.72)`), `var(--glass-border)` edge, `var(--text)` white text, `backdrop-filter: blur(14px)` and a 10px radius; its numerals are wrapped by `BalloonNumbers` in `city-view.tsx` and coloured `var(--gold)`, the console's `<strong>` accent. Its old green-black palette and the app's only light-mode override are gone; `tsc --noEmit` and `next build` are clean.
+
+## hover-balloon-after-drag
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/hover-balloon-after-drag.md](docs/hover-balloon-after-drag.md)
+
+`WorldView.onPointerEnd` now clears `dragMoved`, so hover picking (pointer cursor + balloon) resumes on the first pointer move after a map drag instead of waiting for another click to reset the flag. Verified in-browser after a synthetic drag; `tsc --noEmit` clean.

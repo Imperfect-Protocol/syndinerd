@@ -326,6 +326,8 @@ export class WorldView {
       this.highlight.show(null, false);
       onPlace(anchor[0], anchor[1], ci, cj);
     }
+    // The drag is over: hover picking may resume on the next move.
+    this.dragMoved = false;
   };
 
   private onPointerLeave = (): void => {
