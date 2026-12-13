@@ -194,7 +194,18 @@ export function rotatedFootprint(kind: BuildingKind, rot: number): [number, numb
   return rot % 2 === 0 ? [w, d] : [d, w];
 }
 
+/** The template's full height (top of its highest part, in tiles above its
+ *  base) — the extrusion depth the indexmap hover ray-tests against. */
+export function templateHeight(kind: BuildingKind): number {
+  const t = TEMPLATES[kind];
+  let h = 0;
+  for (const p of t.boxes) h = Math.max(h, p.zBase + p.h);
+  for (const p of t.wedges) h = Math.max(h, p.zBase + p.h);
+  return h;
+}
+
 export interface BuildingRef {
+  id?: number;
   kind: string;
   i: number;
   j: number;
@@ -209,15 +220,16 @@ const MAX_BOX_INSTANCES = 2048;
 const MAX_WEDGE_INSTANCES = 1024;
 
 /** Instance: v0=(centerX, centerY, rot, zBase) v1=(relX, relY, sizeX, sizeY)
- *  v2=(height, r, g, b) — rel is the part centre relative to the
- *  footprint centre in the CANONICAL orientation. */
+ *  v2=(height, r, g, b) v3=(buildingId, -, -, -) — rel is the part centre
+ *  relative to the footprint centre in the CANONICAL orientation. The id
+ *  rides every instance so the GPU picking pass can name the building. */
 function writeInstance(
   data: Float32Array, n: number,
   cx: number, cy: number, rot: number, zBase: number,
   relX: number, relY: number, sx: number, sy: number,
-  h: number, color: [number, number, number]
+  h: number, color: [number, number, number], id = 0
 ): void {
-  const o = n * 12;
+  const o = n * 16;
   data[o] = cx;
   data[o + 1] = cy;
   data[o + 2] = rot;
@@ -230,6 +242,7 @@ function writeInstance(
   data[o + 9] = color[0];
   data[o + 10] = color[1];
   data[o + 11] = color[2];
+  data[o + 12] = id;
 }
 
 /** Flatten every building's canonical parts into rotated GPU instances.
@@ -248,8 +261,8 @@ export function expandBuildings(
   wedgeData: Float32Array;
   wedgeCount: number;
 } {
-  const boxData = new Float32Array(MAX_BOX_INSTANCES * 12);
-  const wedgeData = new Float32Array(MAX_WEDGE_INSTANCES * 12);
+  const boxData = new Float32Array(MAX_BOX_INSTANCES * 16);
+  const wedgeData = new Float32Array(MAX_WEDGE_INSTANCES * 16);
   let boxCount = 0;
   let wedgeCount = 0;
   for (const b of buildings) {
@@ -279,26 +292,26 @@ export function expandBuildings(
       // a building site: a concrete pad and a few small boxes, taller as
       // the work advances, until the real thing rises
       const p = Math.max(0, Math.min(1, b.progress ?? 0));
-      writeInstance(boxData, boxCount++, cx, cy, rot, lift, 0, 0, rw * 0.86, rh * 0.86, 0.06, [0.72, 0.73, 0.75]);
-      writeInstance(boxData, boxCount++, cx, cy, rot, lift, -rw * 0.22, -rh * 0.22, 0.5, 0.5, 0.12 + 0.55 * p, [0.66, 0.67, 0.70]);
-      writeInstance(boxData, boxCount++, cx, cy, rot, lift, rw * 0.24, rh * 0.20, 0.4, 0.4, 0.10 + 0.40 * p, [0.76, 0.77, 0.79]);
+      writeInstance(boxData, boxCount++, cx, cy, rot, lift, 0, 0, rw * 0.86, rh * 0.86, 0.06, [0.72, 0.73, 0.75], b.id ?? 0);
+      writeInstance(boxData, boxCount++, cx, cy, rot, lift, -rw * 0.22, -rh * 0.22, 0.5, 0.5, 0.12 + 0.55 * p, [0.66, 0.67, 0.70], b.id ?? 0);
+      writeInstance(boxData, boxCount++, cx, cy, rot, lift, rw * 0.24, rh * 0.20, 0.4, 0.4, 0.10 + 0.40 * p, [0.76, 0.77, 0.79], b.id ?? 0);
       if (p > 0.33) {
-        writeInstance(boxData, boxCount++, cx, cy, rot, lift, rw * 0.22, -rh * 0.24, 0.34, 0.34, 0.10 + 0.30 * p, [0.70, 0.71, 0.73]);
+        writeInstance(boxData, boxCount++, cx, cy, rot, lift, rw * 0.22, -rh * 0.24, 0.34, 0.34, 0.10 + 0.30 * p, [0.70, 0.71, 0.73], b.id ?? 0);
       }
       if (p > 0.66) {
-        writeInstance(boxData, boxCount++, cx, cy, rot, lift, -rw * 0.24, rh * 0.24, 0.30, 0.30, 0.08 + 0.28 * p, [0.80, 0.81, 0.83]);
+        writeInstance(boxData, boxCount++, cx, cy, rot, lift, -rw * 0.24, rh * 0.24, 0.30, 0.30, 0.08 + 0.28 * p, [0.80, 0.81, 0.83], b.id ?? 0);
       }
       continue;
     }
     for (const p of t.boxes) {
       if (boxCount >= MAX_BOX_INSTANCES) break;
       writeInstance(boxData, boxCount++, cx, cy, rot, p.zBase + lift,
-        p.x + p.w / 2 - t.w / 2, p.y + p.d / 2 - t.d / 2, p.w, p.d, p.h, p.color);
+        p.x + p.w / 2 - t.w / 2, p.y + p.d / 2 - t.d / 2, p.w, p.d, p.h, p.color, b.id ?? 0);
     }
     for (const p of t.wedges) {
       if (wedgeCount >= MAX_WEDGE_INSTANCES) break;
       writeInstance(wedgeData, wedgeCount++, cx, cy, rot, p.zBase + lift,
-        p.x + p.w / 2 - t.w / 2, p.y + p.d / 2 - t.d / 2, p.w, p.d, p.h, p.color);
+        p.x + p.w / 2 - t.w / 2, p.y + p.d / 2 - t.d / 2, p.w, p.d, p.h, p.color, b.id ?? 0);
     }
   }
   return { boxData, boxCount, wedgeData, wedgeCount };

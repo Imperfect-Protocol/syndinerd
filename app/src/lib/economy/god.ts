@@ -304,16 +304,33 @@ export class God {
   }
 
   /** The numbers a hover balloon shows for the building under a global
-   *  tile — O(1) bitmap hit, then composed from the one building. */
+   *  tile — O(1) bitmap hit, then composed from the one building. The
+   *  cursor usually rests on a roof, so the exact tile misses: a small
+   *  neighbourhood is probed and the nearest building wins. */
   inspectAt(gI: number, gJ: number): string | null {
     const size = WORLD_SIZE;
     const oI = this.terrain.originI;
     const oJ = this.terrain.originJ;
-    const x = gI - oI;
-    const y = gJ - oJ;
-    if (x < 0 || y < 0 || x >= size || y >= size) return null;
-    const id = this.bids[y * size + x];
+    let id = 0;
+    let bestD = Infinity;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = gI - oI + dx;
+        const y = gJ - oJ + dy;
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        const hit = this.bids[y * size + x];
+        if (!hit) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; id = hit; }
+      }
+    }
     if (!id) return null;
+    return this.inspectById(id);
+  }
+
+  /** The hover balloon's numbers for one object id — what the indexmap
+   *  hover picking resolves before asking. */
+  inspectById(id: number): string | null {
     const b = this.state.buildings.find((q) => q.id === id);
     if (!b) return null;
     const a = ASSETS[b.kind];
@@ -721,8 +738,11 @@ export class God {
       return this.say("The random founding found no room and no coin — nothing was raised. Advance the days and try again.");
 
     lines.push(`**${fmt(spent)} credits** spent in all, ${fmt(this.state.credits)} remain in the treasury.`);
+    const rising = this.state.buildings.filter((b) => !this.isComplete(b)).length;
     return this.say(
-      `So it is written — a town raised in one breath: ${lines.slice(0, -1).join(", ")}. ${lines[lines.length - 1]} \`advance day\` and watch the ledger move.`,
+      `So it is written — a town raised in one breath: ${lines.slice(0, -1).join(", ")}. ${lines[lines.length - 1]} ` +
+      (rising ? `The works are rising — ${rising} site(s) stand under construction, and nothing employing can be hired until the Town Hall stands. ` : "") +
+      `\`advance day\` and watch the ledger move.`,
       effects
     );
   }
@@ -811,10 +831,21 @@ export class God {
       parts.push(`Finished: ${finished.map((b) => `the ${ASSETS[b.kind].label}`).join(", ")}.`);
     }
     parts.push(boats.length ? `The boats landed ${caught} fish.` : "No boats sailed, so no fish were landed.");
+    const unsuppliedWhy = [...supply.entries()]
+      .filter(([, s]) => !s.dock || !s.yard)
+      .map(([id, s]) => {
+        const m = this.state.buildings.find((b) => b.id === id);
+        const missing = !s.dock && !s.yard ? "no dock and no yard" : !s.dock ? "no dock" : "no yard";
+        return m ? `the ${ASSETS[m.kind].label} lacks ${missing} by road` : "";
+      })
+      .filter(Boolean);
+    if (unsuppliedWhy.length) {
+      parts.push(`${unsuppliedWhy.join("; ")} — no sales there, only upkeep.`);
+    }
     if (sold > 0) {
       parts.push(`The settlers bought ${sold} fish for ${fmt(revenue)} credits (demand ${demand}, the markets can sell ${sellCapacity} a day).`);
     } else if (supplied === 0 && this.count("market") > 0) {
-      parts.push("No market has both a dock and a yard reached by road — nothing was sold, only upkeep was paid.");
+      parts.push(unsuppliedWhy.length ? `Nothing was sold: ${unsuppliedWhy.join("; ")}.` : "Nothing was sold.");
     } else if (this.count("market") > 0) {
       parts.push(`No buyers today — the settlers demand ${demand} fish a day.`);
     }

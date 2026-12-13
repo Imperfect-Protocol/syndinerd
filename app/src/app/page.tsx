@@ -7,6 +7,7 @@ import Navbar from "@/components/navbar";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
 import { EconomyState, EconomySnapshot, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/render/templates";
+import { DEBUG_MAPS } from "@/render/world-view";
 
 /** Hover validation + claim preview for a placement session: the
  *  footprint shows green where it fits and red where it does not (water
@@ -72,6 +73,27 @@ export default function Page() {
       setBusy(true);
       cityRef.current?.cancelPlacement();
       setMessages((prev) => [...prev, { role: "player", text }]);
+
+      // /show <map> — debug terrain overlays, handled entirely in the
+      // renderer (never touches the economy or the LLM voice). Bare /show
+      // lists the maps; any other name gets a generated colour map.
+      const show = text.match(/^\/show(?:\s+(\S+))?\s*$/i);
+      if (show) {
+        const name = (show[1] ?? "").toLowerCase();
+        if (!name) {
+          setMessages((prev) => [...prev, { role: "god", text:
+            `Maps to show: ${Object.keys(DEBUG_MAPS).join(", ")} — or any other name for a generated colour map. Say \`/show composite\` for normal rendering.` }]);
+        } else {
+          const known = Object.keys(DEBUG_MAPS).includes(name);
+          cityRef.current?.setDebugMap(name);
+          setMessages((prev) => [...prev, { role: "god", text:
+            known
+              ? `The ground now shows the ${name} debug map. Say \`/show composite\` to return to normal.`
+              : `No built-in map named "${name}" — showing a generated colour map for it. Say \`/show composite\` to return to normal.` }]);
+        }
+        setBusy(false);
+        return;
+      }
 
       // 1. Deterministic ledger: the fact, computed locally. The LLM never touches credits.
       const result = god.handle(text);
@@ -150,7 +172,7 @@ export default function Page() {
         flats={snapshot.flats}
         tilesVersion={tilesVersion}
         onPlace={placeCity}
-        inspect={(gi, gj) => god.inspectAt(gi, gj)}
+        inspect={(objectId) => god.inspectById(objectId)}
       />
       <Navbar
         credits={snapshot.credits}

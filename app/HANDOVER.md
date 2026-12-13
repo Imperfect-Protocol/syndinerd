@@ -6,11 +6,12 @@ A fullscreen isometric flat-world city app ("Artificial God" chat builder):
 
 - **App**: `imperfect-labs/syndinerd/app` — Next.js 15 + TypeScript, port 3100.
   `npm install && npm run dev`. `?demo=1` pre-founds a city (populated screenshot state).
-- **Graphics library**: `ImperfectProtocol/imperfect-graphics` — a VERBATIM copy of
+- **Graphics library**: `syndinerd/imperfect-graphics` (git submodule of the
+  imperfect-graphics repo) — a VERBATIM copy of
   `skynerd_genesis/src/pipeline/*` (scene graph, KernelQueue, GpuBuffer, FrameRecord,
   SkyClump, terrain/flora kernels, WGSL law) plus two additions: `scene/iso-camera.ts`
   (IsoCamera, orthographic, Z-up) and `geometries/box.ts`. Consumed by the app via
-  `package.json` → `"imperfect-graphics": "file:../../../imperfect-graphics"`.
+  `package.json` → `"imperfect-graphics": "file:../imperfect-graphics"`.
   NEVER touch `skynerd_genesis` itself. Library import specifiers were de-extensioned
   (`.js` → none) for bundler resolution.
 - **World**: flat 48×48 tiles on the XY plane (Z-up!), tile ids from

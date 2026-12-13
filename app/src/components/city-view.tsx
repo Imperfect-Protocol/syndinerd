@@ -13,9 +13,10 @@ interface Props {
   flats: FlatPatch[];
   tilesVersion: number;
   onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
-  /** The numbers shown in a hover balloon: given a global tile, the
-   *  economy answers with the building's lines (or null for empty ground). */
-  inspect?: (globalI: number, globalJ: number) => string | null;
+  /** The numbers shown in a hover balloon: given the object id the index
+   *  map resolved under the cursor, the economy answers with that
+   *  building's lines (or null). */
+  inspect?: (objectId: number) => string | null;
 }
 
 export interface PlacementPreview {
@@ -28,6 +29,9 @@ export interface CityViewHandle {
   centre(): void;
   beginPlacement(kind: BuildingKind, rot: number, preview?: (tiles: Array<[number, number]>) => PlacementPreview | null): void;
   cancelPlacement(): void;
+  /** Switch the ground shader to a /show debug map ("composite" or any key
+   *  of DEBUG_MAPS). Unknown names fall back to a hash color. */
+  setDebugMap(name: string): void;
 }
 
 const CityView = forwardRef<CityViewHandle, Props>(function CityView(
@@ -70,6 +74,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     beginPlacement: (kind, rot, preview) =>
       viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
+    setDebugMap: (name) => viewRef.current?.setDebugMap(name),
   }), []);
 
   useEffect(() => {
@@ -96,9 +101,9 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
         }
         viewRef.current = result;
         setViewReady((v) => v + 1); // the sync effects below now have a view
-        result.onInspect = (gI, gJ, cx, cy) => {
-          if (gI < 0 || !inspectRef.current) { setBalloon(null); return; }
-          const text = inspectRef.current(gI, gJ);
+        result.onInspect = (objectId, cx, cy) => {
+          if (objectId < 1 || !inspectRef.current) { setBalloon(null); return; }
+          const text = inspectRef.current(objectId);
           setBalloon(text ? { text, x: cx, y: cy } : null);
         };
         observer = new ResizeObserver(() => result.render(performance.now()));

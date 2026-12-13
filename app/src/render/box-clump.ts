@@ -30,6 +30,7 @@ struct BOut {
   @builtin(position) clip : vec4<f32>,
   @location(0) normal : vec3<f32>,
   @location(1) @interpolate(flat) color : vec3<f32>,
+  @location(2) @interpolate(flat) pick : f32,
 };
 
 ${ROT2}
@@ -38,7 +39,8 @@ ${ROT2}
 fn boxVs(@builtin(vertex_index) vi : u32,
          @location(0) v0 : vec4<f32>, // centerX, centerY, rot, zBase
          @location(1) v1 : vec4<f32>, // relX, relY, sizeX, sizeY
-         @location(2) v2 : vec4<f32>  // height, r, g, b
+         @location(2) v2 : vec4<f32>, // height, r, g, b
+         @location(3) v3 : vec4<f32>  // buildingId, -, -, -
 ) -> BOut {
   var cubeP = array<vec3<f32>, 36>(
     vec3<f32>(0.5, -0.5, -0.5), vec3<f32>(0.5, 0.5, -0.5), vec3<f32>(0.5, 0.5, 0.5),
@@ -84,6 +86,7 @@ fn boxVs(@builtin(vertex_index) vi : u32,
   out.clip = frame.viewProj * vec4<f32>(world, 1.0);
   out.normal = vec3<f32>(nr.x, nr.y, n.z);
   out.color = v2.yzw * (1.0 + (jitter - 0.5) * 0.12);
+  out.pick = v3.x;
   return out;
 }
 
@@ -94,12 +97,24 @@ fn boxFs(out : BOut) -> @location(0) vec4<f32> {
   let shade = (0.78 + 0.22 * ndl) / flat;
   return vec4<f32>(out.color * shade, 1.0);
 }
+
+// the picking pass: the building's id in R (low byte) and G (high byte)
+@fragment
+fn boxPickFs(out : BOut) -> @location(0) vec4<f32> {
+  let id = max(out.pick, 0.0);
+  return vec4<f32>(
+    (id % 256.0 + 0.5) / 255.0,
+    (floor(id / 256.0) + 0.5) / 255.0,
+    0.0, 1.0
+  );
+}
 `;
 
 const MAX_INSTANCES = 2048;
 
 export class BoxClump extends RenderClump {
   private readonly pipeline: WgpuRenderPipeline;
+  private readonly pickPipeline: WgpuRenderPipeline;
   private readonly instances: GpuBuffer;
   private count = 0;
 
@@ -117,10 +132,11 @@ export class BoxClump extends RenderClump {
       vertex: {
         module, entryPoint: "boxVs",
         buffers: [
-          { arrayStride: 48, stepMode: "instance", attributes: [
+          { arrayStride: 64, stepMode: "instance", attributes: [
             { shaderLocation: 0, offset: 0, format: "float32x4" },
             { shaderLocation: 1, offset: 16, format: "float32x4" },
             { shaderLocation: 2, offset: 32, format: "float32x4" },
+            { shaderLocation: 3, offset: 48, format: "float32x4" },
           ] },
         ],
       },
@@ -132,7 +148,25 @@ export class BoxClump extends RenderClump {
         depthCompare: "less",
       },
     });
-    this.instances = GpuBuffer.create(gpu, MAX_INSTANCES * 48, BUF.VERTEX | BUF.COPY_DST);
+    this.pickPipeline = dev.createRenderPipeline({
+      layout: dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] }),
+      vertex: { module, entryPoint: "boxVs", buffers: [
+        { arrayStride: 64, stepMode: "instance", attributes: [
+          { shaderLocation: 0, offset: 0, format: "float32x4" },
+          { shaderLocation: 1, offset: 16, format: "float32x4" },
+          { shaderLocation: 2, offset: 32, format: "float32x4" },
+          { shaderLocation: 3, offset: 48, format: "float32x4" },
+        ] },
+      ] },
+      fragment: { module, entryPoint: "boxPickFs", targets: [{ format: "rgba8unorm" }] },
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: {
+        format: "depth24plus",
+        depthWriteEnabled: true,
+        depthCompare: "less",
+      },
+    });
+    this.instances = GpuBuffer.create(gpu, MAX_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
   }
 
   setInstances(data: Float32Array, count: number): void {
@@ -149,6 +183,15 @@ export class BoxClump extends RenderClump {
   override drawPass(pass: WgpuRenderPassEncoder): void {
     if (this.count === 0) return;
     pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setVertexBuffer(0, this.instances.raw);
+    pass.draw(36, this.count);
+  }
+
+  /** The picking pass: same instances, id colours instead of shading. */
+  drawPick(pass: WgpuRenderPassEncoder): void {
+    if (this.count === 0) return;
+    pass.setPipeline(this.pickPipeline);
     pass.setBindGroup(0, this.group0);
     pass.setVertexBuffer(0, this.instances.raw);
     pass.draw(36, this.count);

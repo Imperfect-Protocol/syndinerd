@@ -14,8 +14,11 @@ One canonical template per building kind (house 3×2, town hall 7×3, church 5×
 
 - **Who:** Big Pickle (opencode)
 - **Started:** 2026-12-12
-- **Status:** In progress
+- **Status:** Done
+- **Completed:** 2026-12-13
 - **Details:** [docs/surrounding-big-tiles.md](docs/surrounding-big-tiles.md)
+
+The fixed 3×3 big-tile field was superseded mid-task: the world is now one endless smooth height field with low relief, drawn as continuous ground (not tiles), with a bright 48×48 claim window and antialiased green grid at screen centre that follows panning until founding and then locks. City founding places the hall by hover/click with the orientation read from the command.
 
 
 
@@ -151,3 +154,33 @@ The user reported the placement algorithm kept running in the background after a
 - **Details:** [docs/roadside-placement-and-preview.md](docs/roadside-placement-and-preview.md)
 
 The framerate collapsed after ~9 houses + town hall. Root cause: not a timer — the terrain shader looped over every flat patch (one per road tile) per vertex and per pixel each frame. Rebuilt per the user's design: FOUR composed sources — procedural terrain (water vs land) plus three 48×48 base-elevation bitmaps (buildings, roads, boats; boats' layer reserved), baked once per terrain change in setFlats, read in O(1) by the shader as min(terrain, buildings, roads, boats). Placement likewise no longer iterates game objects: God stamps per-tile occupancy and plaza bitmaps when a thing is placed, and spotInvalid/planRoad/findSpot/layPlaza read bitmaps only (occupiedTiles deleted). Verified bitmap-vs-object-list equality over 11,520 tiles on 5 seeds, a 16-building town in 23ms, and clean headless WebGPU renders (after fixing a sentinel fill that rendered the plot as water, and a demo-founding race against GPU start-up that left buildings at the wrong origin).
+
+## building-time-and-ledger
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-13)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/building-time-and-ledger.md](docs/building-time-and-ledger.md)
+
+Time dependency of everything: each work takes its build days (hall 7, church 20, house 2, dock 1, boat 3, yard 5, market 14; car park assumed 2) and renders as a building site of small concrete boxes until done — housing nobody, employing nobody, selling nothing. A per-person ledger records home, job and road commute; the daily tick charges road maintenance (1/square), haulage (1/square dock→market and yard→market) and commutes (2/square/worker). Fish economy: boats land 24/day, settlers demand one fish per 2 days at 1 credit, markets sell up to 12/day, surplus waits in yards (50 each) or rots; markets claim the nearest free dock and yard — an unsupplied market has no sales, only upkeep. Hover balloon shows a building's numbers via an O(1) per-tile building-id bitmap. Scenario-tested end to end; server rebuilt on :3100.
+
+## show-debug-maps
+
+- **Who:** Muse Ember (opencode)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/show-debug-maps.md](docs/show-debug-maps.md)
+
+`/show <map>` console commands in `page.tsx` (intercepted before God/LLM; bare `/show` lists maps) switch the ground shader via `frame.extras.w` (`FrameRecord.setDebugMap`, `WorldView.debugIndexFor`): indexmap = vibrant hashed tile colours, watermap = blue water / dark grey land, buildingsmap = bright grey on the buildings flats layer, roadsmap = dark grey on the roads flats layer / bright grey elsewhere, heightmap = hipsometric ramp, any other name = generated colour from its name hash (100 + hash % 9000) with per-tile shade. In any non-composite mode only the ground draws — sky, buildings, highlight hidden via new `RenderClump.visible` in imperfect-graphics Scene, city/grid overlays via `GroundClump.overlaysVisible`. `/show composite` restores normal rendering. Verified per map in-browser on :3100 with zero WebGPU warnings; `tsc --noEmit` clean in app and library.
+
+## indexmap-hover-picking
+
+- **Who:** Muse Ember (opencode)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/indexmap-hover-picking.md](docs/indexmap-hover-picking.md)
+
+Composite-mode hover now detects buildings by checking the index map: `WorldView.pickObject` ray-tests the orthographic view ray against each building's index footprint box (rotated footprint extruded by `templateHeight`, seated on its ground lift) and resolves the nearest object id; `CityView`/`page.tsx` pass that id to the new `God.inspectById` for the balloon. The old ±2 ground-tile neighbourhood probe in `inspectAt` is no longer used for hover. Verified in-browser: scanning the cursor over the demo town resolves Town Hall and Private House balloons with correct numbers, empty ground shows none; `tsc --noEmit` clean.

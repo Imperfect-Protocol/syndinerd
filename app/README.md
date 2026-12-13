@@ -46,6 +46,28 @@ what can I build?                     → full catalogue
 
 Start: **10,000 credits**. Founding a city: **1,000**.
 
+## The ledger
+
+Every work takes time to raise and renders as a building site of small
+concrete boxes until complete. Build days: Town Hall 7, Church 20,
+Market 14, Yard 5, Fishing Boat 3, House 2, Car Park 2, Dock 1.
+
+Each day the ledger moves:
+
+- **upkeep** per work (unchanged);
+- **road maintenance** — 1 credit per road square;
+- **haulage** — 1 credit per road square of each supplied market's
+  dock→market and yard→market route;
+- **commutes** — 2 credits per road square per worker per day; the God
+  keeps a per-person ledger (home, job, commute in road squares);
+- **fish** — a boat lands 24 fish a day; each settler buys one fish
+  every 2 days at 1 credit; a market sells up to 12 fish a day; the
+  surplus waits in the yards (50 fish each) or rots.
+
+Each market claims the nearest free dock and yard by road distance —
+a market with neither connection has no sales, only upkeep. Hover a
+building for its numbers.
+
 ## Architecture
 
 ```

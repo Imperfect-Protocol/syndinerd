@@ -157,7 +157,6 @@ in BITMAPS, computed once per terrain change and read in O(1):
 
 Placement also stopped iterating game objects, per the user's rule
 "once placed, add to game objects but update bitmaps":
-
 - `God` keeps two per-tile bitmaps — occupancy (footprints of every
   building and boat) and plaza concrete — stamped when a thing is
   placed (`stampFootprint`), never scanned from the lists. The preview

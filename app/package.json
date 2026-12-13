@@ -12,7 +12,7 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "imperfect-graphics": "file:../../../imperfect-graphics",
+    "imperfect-graphics": "file:../imperfect-graphics",
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

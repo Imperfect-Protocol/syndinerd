@@ -29,6 +29,7 @@ struct WOut {
   @builtin(position) clip : vec4<f32>,
   @location(0) normal : vec3<f32>,
   @location(1) @interpolate(flat) color : vec3<f32>,
+  @location(2) @interpolate(flat) pick : f32,
 };
 
 ${ROT2}
@@ -37,7 +38,8 @@ ${ROT2}
 fn wedgeVs(@builtin(vertex_index) vi : u32,
            @location(0) v0 : vec4<f32>, // centerX, centerY, rot, zBase
            @location(1) v1 : vec4<f32>, // relX, relY, sizeX, sizeY
-           @location(2) v2 : vec4<f32>  // height, r, g, b
+           @location(2) v2 : vec4<f32>, // height, r, g, b
+           @location(3) v3 : vec4<f32>  // buildingId, -, -, -
 ) -> WOut {
   var wedgeP = array<vec3<f32>, 18>(
     // right slope (y = -0.5 side)
@@ -74,6 +76,7 @@ fn wedgeVs(@builtin(vertex_index) vi : u32,
   out.clip = frame.viewProj * vec4<f32>(world, 1.0);
   out.normal = vec3<f32>(nr.x, nr.y, n.z);
   out.color = v2.yzw;
+  out.pick = v3.x;
   return out;
 }
 
@@ -84,12 +87,24 @@ fn wedgeFs(out : WOut) -> @location(0) vec4<f32> {
   let shade = (0.78 + 0.22 * ndl) / flat;
   return vec4<f32>(out.color * shade, 1.0);
 }
+
+// the picking pass: the building's id in R (low byte) and G (high byte)
+@fragment
+fn wedgePickFs(out : WOut) -> @location(0) vec4<f32> {
+  let id = max(out.pick, 0.0);
+  return vec4<f32>(
+    (id % 256.0 + 0.5) / 255.0,
+    (floor(id / 256.0) + 0.5) / 255.0,
+    0.0, 1.0
+  );
+}
 `;
 
 const MAX_INSTANCES = 1024;
 
 export class WedgeClump extends RenderClump {
   private readonly pipeline: WgpuRenderPipeline;
+  private readonly pickPipeline: WgpuRenderPipeline;
   private readonly instances: GpuBuffer;
   private count = 0;
 
@@ -107,10 +122,11 @@ export class WedgeClump extends RenderClump {
       vertex: {
         module, entryPoint: "wedgeVs",
         buffers: [
-          { arrayStride: 48, stepMode: "instance", attributes: [
+          { arrayStride: 64, stepMode: "instance", attributes: [
             { shaderLocation: 0, offset: 0, format: "float32x4" },
             { shaderLocation: 1, offset: 16, format: "float32x4" },
             { shaderLocation: 2, offset: 32, format: "float32x4" },
+            { shaderLocation: 3, offset: 48, format: "float32x4" },
           ] },
         ],
       },
@@ -122,7 +138,25 @@ export class WedgeClump extends RenderClump {
         depthCompare: "less",
       },
     });
-    this.instances = GpuBuffer.create(gpu, MAX_INSTANCES * 48, BUF.VERTEX | BUF.COPY_DST);
+    this.pickPipeline = dev.createRenderPipeline({
+      layout: dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] }),
+      vertex: { module, entryPoint: "wedgeVs", buffers: [
+        { arrayStride: 64, stepMode: "instance", attributes: [
+          { shaderLocation: 0, offset: 0, format: "float32x4" },
+          { shaderLocation: 1, offset: 16, format: "float32x4" },
+          { shaderLocation: 2, offset: 32, format: "float32x4" },
+          { shaderLocation: 3, offset: 48, format: "float32x4" },
+        ] },
+      ] },
+      fragment: { module, entryPoint: "wedgePickFs", targets: [{ format: "rgba8unorm" }] },
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: {
+        format: "depth24plus",
+        depthWriteEnabled: true,
+        depthCompare: "less",
+      },
+    });
+    this.instances = GpuBuffer.create(gpu, MAX_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
   }
 
   setInstances(data: Float32Array, count: number): void {
@@ -139,6 +173,15 @@ export class WedgeClump extends RenderClump {
   override drawPass(pass: WgpuRenderPassEncoder): void {
     if (this.count === 0) return;
     pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setVertexBuffer(0, this.instances.raw);
+    pass.draw(18, this.count);
+  }
+
+  /** The picking pass: same instances, id colours instead of shading. */
+  drawPick(pass: WgpuRenderPassEncoder): void {
+    if (this.count === 0) return;
+    pass.setPipeline(this.pickPipeline);
     pass.setBindGroup(0, this.group0);
     pass.setVertexBuffer(0, this.instances.raw);
     pass.draw(18, this.count);

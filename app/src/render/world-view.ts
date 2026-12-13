@@ -25,8 +25,29 @@ import { GroundClump, GROUND_RADIUS } from "./ground-clump";
 import { HighlightClump } from "./highlight-clump";
 import { BoxClump } from "./box-clump";
 import { WedgeClump } from "./wedge-clump";
-import { expandBuildings, rotatedFootprint, type BuildingRef } from "./templates";
+import { expandBuildings, rotatedFootprint, templateHeight, type BuildingRef } from "./templates";
 import type { BuildingKind } from "@/lib/economy/god";
+
+/** Debug map name -> index carried in frame.extras.w by the /show command.
+ *  Any other name is encoded as 100 + hash(name) % 9000 so the shader can
+ *  give it its own generated colour. */
+export const DEBUG_MAPS: Record<string, number> = {
+  composite: 0,
+  indexmap: 1,
+  watermap: 2,
+  buildingsmap: 3,
+  roadsmap: 4,
+  heightmap: 5,
+};
+
+export function debugIndexFor(name: string): number {
+  const key = name.trim().toLowerCase();
+  const known = DEBUG_MAPS[key];
+  if (known !== undefined) return known;
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return 100 + (h % 9000);
+}
 
 /** Periodic value noise for the variation texture (the renderer's own
  *  vnoise scheme, fed by the library's hash01v). */
@@ -70,6 +91,7 @@ export class WorldView {
   private readonly scene = new Scene();
   private readonly frameUniform: GpuBuffer;
   private readonly flatsUniform: GpuBuffer;
+  private readonly sky: SkyClump;
   private readonly field: TerrainField;
   /** Building cuts — clamped into field.heightAt and uploaded to the GPU. */
   private flats: FlatPatch[] = [];
@@ -87,12 +109,16 @@ export class WorldView {
   private cityOrigin: { i: number; j: number } | null = null;
   private buildingRefs: BuildingRef[] = [];
   private placing: Placement | null = null;
-  /** Hover balloon: the app inspects the building under a tile and
-   *  positions its own balloon. Set by CityView; called on every
-   *  pointer move when no placement is active. */
-  onInspect: ((gI: number, gJ: number, clientX: number, clientY: number) => void) | null = null;
+  /** Hover balloon: called on every pointer move when no placement is
+   *  active, with the object id under the cursor resolved from the index
+   *  data (0 = no object). Set by CityView, which positions its balloon. */
+  onInspect: ((objectId: number, clientX: number, clientY: number) => void) | null = null;
   private hover: Array<[number, number]> | null = null;
   private hoverValid = false;
+  /** /show <map> debug overlay: "composite" (normal) or one of the named
+   *  debug maps. Reflected into frame.extras.w so the ground shader can
+   *  read it. */
+  private debugMap = "composite";
   /** Anchor tile of the last computed preview — the placement preview is
    *  computed once per square and only recomputed when the cursor moves
    *  onto a different square. */
@@ -126,7 +152,8 @@ export class WorldView {
     canvas.addEventListener("pointercancel", this.onPointerEnd);
     canvas.addEventListener("pointerleave", this.onPointerLeave);
     this.scene.setLights([Light.sun()]);
-    this.scene.addClump(new SkyClump(gpu, format, group0, group0Layout));
+    this.sky = new SkyClump(gpu, format, group0, group0Layout);
+    this.scene.addClump(this.sky);
     this.field = new TerrainField(terrain.seed);
     this.ground = new GroundClump(gpu, format, group0, group0Layout);
     this.scene.addClump(this.ground);
@@ -261,7 +288,8 @@ export class WorldView {
         this.dragMoved = true;
         this.previewAnchor = null;
         if (this.placing) this.highlight.show(null, false);
-        else this.onInspect?.(-1, -1, -1, -1); // dragging: hide the balloon
+        else this.onInspect?.(0, -1, -1); // dragging: hide the balloon
+        this.canvas.classList.remove("hover-object");
       }
       this.dragX = event.clientX;
       this.dragY = event.clientY;
@@ -274,8 +302,10 @@ export class WorldView {
     }
     if (this.placing) this.previewAt(event.clientX, event.clientY);
     else if (this.onInspect && !this.dragMoved) {
-      const [gx, gy] = this.groundAt(event.clientX, event.clientY);
-      this.onInspect(Math.floor(gx), Math.floor(gy), event.clientX, event.clientY);
+      // hover picking checks the index map: the object id under the cursor
+      const objectId = this.pickObject(event.clientX, event.clientY);
+      this.canvas.classList.toggle("hover-object", objectId > 0);
+      this.onInspect(objectId, event.clientX, event.clientY);
     }
   };
 
@@ -304,7 +334,8 @@ export class WorldView {
       this.previewAnchor = null;
       this.highlight.show(null, false);
     }
-    this.onInspect?.(-1, -1, -1, -1);
+    this.canvas.classList.remove("hover-object");
+    this.onInspect?.(0, -1, -1);
   };
 
   /** The claim window's global origin: the view centre while unclaimed,
@@ -324,6 +355,63 @@ export class WorldView {
     const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     const sy = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
     return this.iso.unproject(sx, sy, 36 * this.zoom, rect.width / Math.max(1, rect.height));
+  }
+
+  /** The object id under a CSS pixel, checked against the index map: the
+   *  same per-building footprints `/show indexmap` colours, extruded by
+   *  each building's height (seated on its ground lift, like the meshes),
+   *  ray-tested with the orthographic view ray. Roofs and walls count, not
+   *  just footprint ground. 0 when no object is under the cursor. */
+  private pickObject(clientX: number, clientY: number): number {
+    if (this.buildingRefs.length === 0) return 0;
+    const [gx, gy] = this.groundAt(clientX, clientY);
+    const fwd = this.iso.axes.fwd;
+    const dx = -fwd[0];
+    const dy = -fwd[1];
+    const dz = -fwd[2];
+    if (dz < 1e-6) return 0;
+    const originI = this.cityOrigin?.i ?? 0;
+    const originJ = this.cityOrigin?.j ?? 0;
+    const axis = (g: number, lo: number, hi: number, d: number): [number, number] | null => {
+      if (Math.abs(d) < 1e-9) return g >= lo && g <= hi ? [-Infinity, Infinity] : null;
+      const a = (lo - g) / d;
+      const c = (hi - g) / d;
+      return a < c ? [a, c] : [c, a];
+    };
+    let bestId = 0;
+    let bestLambda = Infinity;
+    for (const b of this.buildingRefs) {
+      const id = b.id ?? 0;
+      if (id < 1) continue;
+      const kind = b.kind as BuildingKind;
+      const [rw, rh] = rotatedFootprint(kind, b.rot);
+      const x0 = originI + b.i;
+      const y0 = originJ + b.j;
+      // seat on the highest ground under the footprint, as expandBuildings does
+      let lift = 0;
+      for (let k = 0; k <= 2; k++) {
+        for (let m = 0; m <= 2; m++) {
+          lift = Math.max(lift, elevationOf(this.field.heightAt(x0 + (rw * k) / 2, y0 + (rh * m) / 2)));
+        }
+      }
+      const full = templateHeight(kind);
+      const height = b.complete === false
+        ? 0.25 + 0.55 * Math.max(0, Math.min(1, b.progress ?? 0))
+        : full;
+      const ixv = axis(gx, x0, x0 + rw, dx);
+      if (!ixv) continue;
+      const iyv = axis(gy, y0, y0 + rh, dy);
+      if (!iyv) continue;
+      const izv = axis(0, lift, lift + height, dz);
+      if (!izv) continue;
+      const lo = Math.max(ixv[0], iyv[0], izv[0], 0);
+      const hi = Math.min(ixv[1], iyv[1], izv[1]);
+      if (lo <= hi && lo < bestLambda) {
+        bestLambda = lo;
+        bestId = id;
+      }
+    }
+    return bestId;
   }
 
   /** Highlight the footprint under the cursor and remember whether it fits.
@@ -433,6 +521,7 @@ export class WorldView {
       expandBuildings(buildings, originI, originJ, liftAt);
     this.boxes.setInstances(boxData, boxCount);
     this.wedges.setInstances(wedgeData, wedgeCount);
+    this.ground.setObjects(buildings, originI, originJ);
   }
 
   /** Adopt the economy's terrain window; a founded city pins the claim. */
@@ -452,6 +541,7 @@ export class WorldView {
     this.previewAnchor = null;
     this.hover = null;
     this.highlight.show(null, false);
+    this.canvas.classList.remove("hover-object");
     this.canvas.classList.add("placing");
   }
 
@@ -461,6 +551,25 @@ export class WorldView {
     this.hover = null;
     this.highlight.show(null, false);
     this.canvas.classList.remove("placing");
+  }
+
+  /** Switch the ground shader to a debug map: "composite" (normal), any
+   *  key of DEBUG_MAPS, or any other name (generated colour in the shader).
+   *  In a debug mode only the ground map is drawn — sky, buildings, the
+   *  city/grid overlays and the placement highlight are hidden. */
+  setDebugMap(name: string): void {
+    this.debugMap = name.trim().toLowerCase();
+    const debug = debugIndexFor(this.debugMap) !== 0;
+    this.sky.visible = !debug;
+    this.boxes.visible = !debug;
+    this.wedges.visible = !debug;
+    this.highlight.visible = !debug;
+    this.ground.overlaysVisible = !debug;
+    this.ground.setDebugIndex(debugIndexFor(this.debugMap));
+  }
+
+  getDebugMap(): string {
+    return this.debugMap;
   }
 
   /** Re-focus the camera on the city (or the world origin). */
@@ -504,6 +613,7 @@ export class WorldView {
     this.record.setFog(this.mood.fog, this.mood.brightness);
     this.record.setSunTint(this.mood.disc, this.mood.ambient);
     this.record.setExtras(0, 1.0, 0);
+    this.record.setDebugMap(debugIndexFor(this.debugMap));
     this.record.setGrade([255, 255, 255], GROUND_GRADE);
     this.gpu.queue.writeBuffer(this.frameUniform.raw, 0, this.record.data);
 

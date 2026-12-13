@@ -29,6 +29,8 @@ import type {
 } from "imperfect-graphics";
 import { TILE, WORLD_SIZE } from "@/lib/world/terrain";
 import { TERRAIN_WGSL } from "./terrain-wgsl";
+import { rotatedFootprint, type BuildingRef } from "./templates";
+import type { BuildingKind } from "@/lib/economy/god";
 
 /** Half the ground mesh, in tiles — covers the view at maximum zoom. */
 export const GROUND_RADIUS = 208;
@@ -99,20 +101,111 @@ fn inClaim(p : vec2<f32>) -> bool {
       && p.y >= o.y && p.y < o.y + ${WORLD_SIZE}.0;
 }
 
+// --- debug maps (/show <map>) ------------------------------------------
+
+// the debug-map index from frame.extras.w: 0 = composite (normal)
+fn debugIdx() -> f32 {
+  return frame.extras.w;
+}
+
+// --- the debug fragment: one map only, no shading, no claim dim --------
 @fragment
 fn groundFs(in : VOut) -> @location(0) vec4<f32> {
   let h = fieldHeight(in.world);
-  var c = terrainColour(in.world, h);
+  let idx = debugIdx();
 
-  // the one sun's relief, normalised so flat ground keeps its palette
+  // indexmap: buildingsmap by object id — roads dark grey, everything
+  // else 50% grey; the buildings are the draped id quads drawn by indexFs
+  if (idx == 1.0) {
+    let o = flats[0].xy;
+    let lx = in.world.x - o.x;
+    let ly = in.world.y - o.y;
+    var isRoad = false;
+    if (lx >= 0.0 && ly >= 0.0 && lx < ${WORLD_SIZE}.0 && ly < ${WORLD_SIZE}.0) {
+      let ix = i32(lx);
+      let iy = i32(ly);
+      let q = 1 + 576 + 12 * iy + ix / 4;
+      let c = ix % 4;
+      isRoad = flats[q][c] < 100000.0;
+    }
+    let col = select(vec3<f32>(0.5, 0.5, 0.5), vec3<f32>(0.18, 0.18, 0.18), isRoad);
+    return vec4<f32>(col, 1.0);
+  }
+
+  // watermap: blue for water, dark grey for land
+  if (idx == 2.0) {
+    let c = select(vec3<f32>(0.22, 0.22, 0.22), vec3<f32>(0.30, 0.60, 0.95), h < SEA);
+    return vec4<f32>(c, 1.0);
+  }
+
+  // buildingsmap: bright grey where the buildings flats layer (0) is cut
+  // (footprints + front plaza strips), dark grey elsewhere
+  if (idx == 3.0) {
+    let o = flats[0].xy;
+    let lx = in.world.x - o.x;
+    let ly = in.world.y - o.y;
+    var built = false;
+    if (lx >= 0.0 && ly >= 0.0 && lx < ${WORLD_SIZE}.0 && ly < ${WORLD_SIZE}.0) {
+      let ix = i32(lx);
+      let iy = i32(ly);
+      let q = 1 + 12 * iy + ix / 4;
+      let c = ix % 4;
+      built = flats[q][c] < 1e5;
+    }
+    let col = select(vec3<f32>(0.22, 0.22, 0.22), vec3<f32>(0.88, 0.88, 0.88), built);
+    return vec4<f32>(col, 1.0);
+  }
+
+  // roadsmap: dark grey where the roads flats layer (1) is cut, bright grey elsewhere
+  if (idx == 4.0) {
+    let o = flats[0].xy;
+    let lx = in.world.x - o.x;
+    let ly = in.world.y - o.y;
+    var isRoad = false;
+    if (lx >= 0.0 && ly >= 0.0 && lx < ${WORLD_SIZE}.0 && ly < ${WORLD_SIZE}.0) {
+      let ix = i32(lx);
+      let iy = i32(ly);
+      let q = 1 + 576 + 12 * iy + ix / 4;
+      let c = ix % 4;
+      isRoad = flats[q][c] < 1e5;
+    }
+    let col = select(vec3<f32>(0.78, 0.78, 0.78), vec3<f32>(0.18, 0.18, 0.18), isRoad);
+    return vec4<f32>(col, 1.0);
+  }
+
+  // heightmap: hipsometric ramp — dark blue, azure, green, yellow, red, dark red
+  if (idx == 5.0) {
+    let t = clamp((h - 0.05) / 0.65, 0.0, 1.0);
+    var c = mix(vec3<f32>(0.05, 0.08, 0.25), vec3<f32>(0.15, 0.45, 0.85), smoothstep(0.0, 0.25, t));
+    c = mix(c, vec3<f32>(0.20, 0.55, 0.25), smoothstep(0.25, 0.45, t));
+    c = mix(c, vec3<f32>(0.90, 0.78, 0.25), smoothstep(0.45, 0.65, t));
+    c = mix(c, vec3<f32>(0.75, 0.20, 0.15), smoothstep(0.65, 0.85, t));
+    c = mix(c, vec3<f32>(0.45, 0.08, 0.10), smoothstep(0.85, 1.0, t));
+    return vec4<f32>(c, 1.0);
+  }
+
+  // any other /show name (encoded >= 100 by WorldView): a generated colour
+  // from the name's hash, with a per-tile shade wobble so tiles read apart
+  if (idx >= 6.0) {
+    let seed = i32(idx);
+    let base = vec3<f32>(
+      0.25 + 0.65 * hash01(seed, 101),
+      0.25 + 0.65 * hash01(seed, 202),
+      0.25 + 0.65 * hash01(seed, 303));
+    let ix = i32(floor(in.world.x));
+    let iy = i32(floor(in.world.y));
+    let shade = 0.82 + 0.36 * hash01(ix + seed, iy - seed);
+    return vec4<f32>(base * shade, 1.0);
+  }
+
+  // composite: normal rendering
+  var n = terrainColour(in.world, h);
   let sun = normalize(frame.sunDir.xyz);
   let lit = SHADE_AMBIENT + SHADE_SUN * max(dot(normalize(in.normal), sun), 0.0);
   let flat = SHADE_AMBIENT + SHADE_SUN * max(sun.z, 0.0);
-  c *= lit / max(flat, 1e-4);
-
-  // the claim is the bright, worked land; the rest is context at half light
+  n *= lit / max(flat, 1e-4);
   let dim = select(0.5, 1.0, inClaim(in.world));
-  return vec4<f32>(c * dim, 1.0);
+  return vec4<f32>(n * dim, 1.0);
 }
 
 // --- the city's edits, one draped quad per concrete/road tile ----------
@@ -135,6 +228,17 @@ fn cityFs(in : CityOut) -> @location(0) vec4<f32> {
   let concrete = vec3<f32>(0.82, 0.84, 0.88);
   let road = vec3<f32>(0.30, 0.31, 0.34);
   let c = mix(road, concrete, step(0.5, in.kind));
+  return vec4<f32>(c, 1.0);
+}
+
+// --- indexmap: one draped quad per object tile, coloured by object id --
+// (same vertex layout as the city overlay, inst.z = the building's id;
+// spectra repeat only after very many ids, which is fine for a debug map)
+@fragment
+fn indexFs(in : CityOut) -> @location(0) vec4<f32> {
+  let id = i32(in.kind + 0.5);
+  let hue = hash01(id, 777);
+  let c = 0.62 + 0.48 * cos(6.2831853 * (hue + vec3<f32>(0.0, 0.33, 0.67)));
   return vec4<f32>(c, 1.0);
 }
 
@@ -196,6 +300,7 @@ const QUAD = new Float32Array([
 export class GroundClump extends RenderClump {
   private readonly groundPipeline: WgpuRenderPipeline;
   private readonly cityPipeline: WgpuRenderPipeline;
+  private readonly indexPipeline: WgpuRenderPipeline;
   private readonly gridPipeline: WgpuRenderPipeline;
   private readonly groundVerts: GpuBuffer;
   private readonly groundIndices: GpuBuffer;
@@ -206,6 +311,15 @@ export class GroundClump extends RenderClump {
   private cityCount = 0;
   private cityTiles: Uint8Array | null = null;
   private cityOrigin = { i: 0, j: 0 };
+  /** City/grid overlays draw only in composite mode; a /show debug map
+   *  renders the ground alone. */
+  overlaysVisible = true;
+  /** The active /show debug index (frame.extras.w): 1 = indexmap draws the
+   *  object-id quads instead of the city/grid overlays. */
+  private debugIndex = 0;
+  private readonly indexVerts: GpuBuffer;
+  private readonly indexData = new Float32Array(MAX_CITY * 4);
+  private indexCount = 0;
 
   constructor(
     private readonly gpu: GpuDevice,
@@ -242,6 +356,15 @@ export class GroundClump extends RenderClump {
       fragment: { module, entryPoint: "cityFs", targets: [{ format: canvasFormat }] },
       depthStencil: depth,
     });
+    this.indexPipeline = dev.createRenderPipeline({
+      ...base,
+      vertex: {
+        module, entryPoint: "cityVs",
+        buffers: [{ arrayStride: 16, stepMode: "instance", attributes: [{ shaderLocation: 0, offset: 0, format: "float32x4" }] }],
+      },
+      fragment: { module, entryPoint: "indexFs", targets: [{ format: canvasFormat }] },
+      depthStencil: depth,
+    });
     this.gridPipeline = dev.createRenderPipeline({
       ...base,
       vertex: { module, entryPoint: "gridVs", buffers: [posBuffer] },
@@ -265,6 +388,39 @@ export class GroundClump extends RenderClump {
     this.gridVerts = GpuBuffer.seeded(gpu, grid.verts, BUF.VERTEX);
     this.gridIndices = GpuBuffer.seeded(gpu, grid.indices, BUF.INDEX);
     this.cityVerts = GpuBuffer.create(gpu, MAX_CITY * 16, BUF.VERTEX | BUF.COPY_DST);
+    this.indexVerts = GpuBuffer.create(gpu, MAX_CITY * 16, BUF.VERTEX | BUF.COPY_DST);
+  }
+
+  /** The active /show debug index; 1 (indexmap) swaps the city/grid
+   *  overlays for the object-id quads. */
+  setDebugIndex(index: number): void {
+    this.debugIndex = index;
+  }
+
+  /** The objects for the indexmap: one quad per footprint tile of every
+   *  building, inst.z = its object id. Rebuilt whenever buildings change. */
+  setObjects(buildings: BuildingRef[], originI: number, originJ: number): void {
+    let n = 0;
+    for (const b of buildings) {
+      const id = b.id ?? 0;
+      if (id < 1) continue;
+      const [rw, rh] = rotatedFootprint(b.kind as BuildingKind, b.rot);
+      for (let y = 0; y < rh; y++) {
+        for (let x = 0; x < rw; x++) {
+          if (n >= MAX_CITY) break;
+          const o = n * 4;
+          this.indexData[o] = originI + b.i + x;
+          this.indexData[o + 1] = originJ + b.j + y;
+          this.indexData[o + 2] = id;
+          this.indexData[o + 3] = 0;
+          n++;
+        }
+      }
+    }
+    this.indexCount = n;
+    if (n > 0) {
+      this.gpu.queue.writeBuffer(this.indexVerts.raw, 0, this.indexData.subarray(0, n * 4));
+    }
   }
 
   /** The founded plot: its edited tiles become flat overlays. */
@@ -320,6 +476,17 @@ export class GroundClump extends RenderClump {
     pass.setPipeline(this.groundPipeline);
     pass.drawIndexed(GROUND_CELLS * GROUND_CELLS * 6);
 
+    // indexmap: object-id quads over the grey ground, nothing else
+    if (this.debugIndex === 1) {
+      if (this.indexCount > 0) {
+        pass.setVertexBuffer(0, this.indexVerts.raw);
+        pass.setPipeline(this.indexPipeline);
+        pass.draw(6, this.indexCount);
+      }
+      return;
+    }
+
+    if (!this.overlaysVisible) return;
     if (this.cityCount > 0) {
       pass.setVertexBuffer(0, this.cityVerts.raw);
       pass.setPipeline(this.cityPipeline);

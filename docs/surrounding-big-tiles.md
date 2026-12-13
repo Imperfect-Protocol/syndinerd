@@ -2,74 +2,91 @@
 
 ## Goal
 
-Render the eight big world tiles surrounding the playable one, so the world
-does not float in an empty background. Surrounding big tiles: **no green
-grid**, colour **multiplied by 0.5**.
+The original request was to draw the eight 48×48 "big tiles" surrounding the
+playable one (continuous terrain, no green grid, 50% brightness) so the world
+did not float in an empty background.
 
-A "big tile" is one 48×48 chunk of small tiles (`WORLD_SIZE` × `WORLD_SIZE`).
-The playable world is the centre big tile; the eight around it form a 3×3
-field.
+While working, the goal changed materially and the final requirement superseded
+the fixed 3×3 field: the terrain must be **simply infinite** in every
+direction, drawn as the smooth SkyNERD height field with **low relief** rather
+than square tiles, with the **48×48 grid drawn on top** and a bright claim
+window at screen centre. This document records what was actually delivered.
 
-## Current behaviour
+## Delivered behaviour
 
-- `src/lib/world/terrain.ts` generates a single 48×48 `Terrain` and the god
-  owns it. The island generator sinks its own borders into water and pushes
-  the eastern strip below sea level.
-- `src/render/tile-clump.ts` uploads exactly 48×48 instances, draws the flat
-  tile colour for all of them, then draws the additively blended green grid
-  over the same range.
-- `src/render/world-view.ts` passes the centre `Terrain` to `TileClump` and
-  updates it when the god changes tiles (concrete plazas).
-- Beyond ±24 world units there is nothing but the sky clear colour.
-
-## Expected result
-
-- The renderer draws a 3×3 field of 48×48 big tiles (20,736 small tiles).
-- The centre big tile keeps the current terrain character, the green grid,
-  full brightness, and all gameplay updates.
-- The eight surrounding big tiles show continuing terrain, **without the
-  grid**, at **50% brightness** (tile colour × 0.5).
-- Panning and zooming out reveals the surroundings; at default zoom they fill
-  the margins behind the city.
+- **Endless ground.** One continuous height field sampled over unbounded global
+  tile coordinates. Panning or zooming out never reaches an edge, a chunk
+  border, or a refill; there is no island frame baked into the field.
+- **Low relief, not flat.** Land rises gently out of a flat sea plane
+  (`RELIEF = 4` tiles at full height). Water stays at `z = 0`; sand, grass and
+  gravel are painted per pixel and shaded by the scene's one sun using the
+  field's normal.
+- **Claim window.** The 48×48 plot at screen centre is drawn full brightness
+  with an antialiased green hairline grid; everything outside it is multiplied
+  by 0.5 and has no grid. Before founding it follows the camera
+  (`round(focus) - 24`); after founding it locks to the city plot.
+- **Navigation.** Drag pans (the world slides under the fixed eye), wheel
+  zooms, and the navbar **⌖ CENTRE** button returns to the origin.
+- **Founding by pointing.** `build town hall` (or any work) enters placement:
+  the cursor becomes a crosshair, hovering previews the rotated footprint in
+  green (valid) or red (invalid), and clicking founds/raises it at that spot.
+  `build town hall facing north` (north/east/south/west) chooses the template
+  orientation; the canonical front is +Y, so north = rot 2, east = 3, south =
+  0, west = 1. `build a random town` still auto-founds, so `?demo=1` needs no
+  click.
 
 ## Design
 
-The terrain is **one continuous field sampled over global tile coordinates**,
-in the same spirit as SkyNERD's single `heightAt`: unchanged by which big
-tile a point falls in. There are no per-chunk islands and no chunk-edge
-borders. The playable centre big tile is an island *within* that field — its
-east coast and coastal frame are smooth height features that start inside
-the playable tile and fade back into the open field across the neighbouring
-chunks. The water and land therefore run straight through the ±24 big-tile
-boundaries, and the seams cannot show.
+- `app/src/lib/world/terrain.ts` — `TerrainField` is the unbounded law
+  (`heightAt`, `isWater`, `region`); `Terrain` keeps the economy's local 48×48
+  `tiles`/`heights` plus `originI`/`originJ` mapping local → global.
+  `elevationOf(height)` is the shared low-relief remap.
+- `app/src/render/terrain-wgsl.ts` — the GPU twin: `fieldHeight` uses the same
+  lattice hash and octave weights as the CPU, seeded by one u32 texel in the
+  biome texture; `surfaceZ` and `groundNormal` define the drawn relief.
+  `flatClamp` composes the building/road/boat elevation bitmaps (binding 5,
+  added by `heightmap-cuts`) so cuts under works match the CPU exactly.
+- `app/src/render/ground-clump.ts` — a static tessellated mesh
+  (`GROUND_RADIUS = 208` tiles) whose integer window origin snaps to whole
+  tiles and rides `frame.params.xw`, so it follows the camera without swimming.
+  Three draws share the clump: the ground palette, the city's concrete/road
+  tiles draped on the surface, and the claim grid draped at the claim origin
+  (`frame.params.yz`) with screen-space antialiasing (`fwidth`).
+- `app/src/render/world-view.ts` — `claim()` chooses the plot origin, picking
+  uses `IsoCamera.unproject`, placement owns hover/click and reports the found
+  spot; buildings are lifted onto the field with `elevationOf`.
+- `app/src/render/templates.ts` — `expandBuildings(buildings, originI,
+  originJ, liftAt)` seats each rotated building on the highest ground under its
+  footprint.
+- `app/src/render/highlight-clump.ts` — draped footprint preview quads.
+- `app/src/lib/economy/god.ts` — `beginFound` returns an `effects.select`
+  placement request, `foundAt` regenerates the plot at the clicked origin and
+  validates dry land; the facing parser lives here.
+- `app/src/app/page.tsx`, `app/src/components/city-view.tsx` — connect the
+  selection effect to `WorldView.beginPlacement` and the reported spot back to
+  `god.foundAt`.
 
-The terrain generator builds the whole 3×3 field (`generateWorldField`) from
-one noise field at the same frequency per small tile, then `generateTerrain`
-extracts the centre chunk for the economy exactly as before. The playable
-island keeps its water frame and east coast; the surrounding land and sea
-simply continue outside it.
+The old fixed 3×3 instanced tile renderer (`tile-clump.ts`) was removed; the
+continuous ground replaced both it and the per-tile square look.
 
-Rendering darkens everything outside the centre big tile. The check is the
-fragment's world position against the centre half-size (24 units), so no
-per-instance flag is needed. Grid instances are ordered centre-first so the
-grid pipeline can draw only the first 48×48 instances.
+## Verification
 
-## Files
+- `tsc --noEmit` clean in `app`.
+- Dev server on `:3100`: `?demo=1` loads with a 2000×1400 WebGPU canvas and no
+  console/WebGPU errors. The demo founds a town (1 Town Hall, 1 Private House,
+  8,452 credits left of 10,000; the works stand as construction sites).
+- Frame pixel check: the claim centre reads brighter than the margin
+  (mean luminance 79 vs 57), the green grid/land band is present
+  (~34% green pixels), and water occupies ~9%.
+- Earlier pass verified interactively: drag pans and the claim follows, hover
+  highlights the footprint, click founds and the credits deduct, after which
+  the claim locks. FPS numbers are unreliable in the in-app WebKit browser
+  (rAF is throttled for this host regardless of canvas contents), so
+  correctness was checked from frame contents instead.
 
-- `app/src/lib/world/terrain.ts` — `seed` on `Terrain`, `generateWorldField`,
-  centre-chunk extraction in `generateTerrain`; island coast/frame as smooth
-  field features that continue past the big-tile edge.
-- `app/src/lib/world/rng.ts` — `tileNoise2D`, unbounded lattice noise on world
-  tile coordinates.
-- `app/src/render/tile-clump.ts` — 3×3 instance buffer, centre-first order,
-  grid limited to the centre range, 50% darkening in the tile shader.
-- `app/src/render/world-view.ts` — generate the field from `terrain.seed` and
-  hand it to `TileClump`; gameplay tile updates still address the centre.
+## Follow-ups
 
-## Constraints
-
-- The economy (`God`, `isWater`, `isBuildable`, concrete plazas) still sees a
-  48×48 `Terrain`; no gameplay coordinates change.
-- The existing grid appearance on the playable tile is unchanged.
-- No npm commands without approval; verify with `tsc --noEmit` and the running
-  dev server.
+- `heightmap-cuts` — buildings/roads cut the terrain to a terrace.
+- `click-and-coordinate-placement` — every work uses the same pointer flow, and
+  `at a,b` gives an exact spot.
+- `elevation-bitmaps` — the cut/plaza data is baked into three 48×48 bitmaps.
