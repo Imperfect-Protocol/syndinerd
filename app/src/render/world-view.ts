@@ -20,8 +20,8 @@ import type {
   WgpuTextureView, WgpuBindGroup, WgpuBindGroupLayout,
 } from "imperfect-graphics";
 import type { Terrain } from "@/lib/world/terrain";
-import { FLATS_CAPACITY, TerrainField, WORLD_SIZE, elevationOf } from "@/lib/world/terrain";
-import type { FlatPatch } from "@/lib/world/terrain";import { GroundClump, GROUND_RADIUS } from "./ground-clump";
+import { TerrainField, WORLD_SIZE, elevationOf, type FlatPatch } from "@/lib/world/terrain";
+import { GroundClump, GROUND_RADIUS } from "./ground-clump";
 import { HighlightClump } from "./highlight-clump";
 import { BoxClump } from "./box-clump";
 import { WedgeClump } from "./wedge-clump";
@@ -89,6 +89,10 @@ export class WorldView {
   private placing: Placement | null = null;
   private hover: Array<[number, number]> | null = null;
   private hoverValid = false;
+  /** Anchor tile of the last computed preview — the placement preview is
+   *  computed once per square and only recomputed when the cursor moves
+   *  onto a different square. */
+  private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
   private dragX = 0;
   private dragY = 0;
@@ -165,7 +169,7 @@ export class WorldView {
     });
     WorldView.upload(gpu, noiseTexture, WorldView.noiseData(), 256 * 4, 256, 256);
 
-    const flatsUniform = GpuBuffer.create(gpu, (1 + 2 * FLATS_CAPACITY) * 16, BUF.UNIFORM | BUF.COPY_DST);
+    const flatsUniform = GpuBuffer.create(gpu, (1 + 3 * 12 * WORLD_SIZE) * 16, BUF.UNIFORM | BUF.COPY_DST);
 
     const group0Layout = dev.createBindGroupLayout({
       entries: [
@@ -251,6 +255,7 @@ export class WorldView {
       const dy = event.clientY - this.dragY;
       if (!this.dragMoved && Math.abs(dx) + Math.abs(dy) > 4) {
         this.dragMoved = true;
+        this.previewAnchor = null;
         if (this.placing) this.highlight.show(null, false);
       }
       this.dragX = event.clientX;
@@ -272,13 +277,22 @@ export class WorldView {
     if (this.placing && !this.dragMoved && this.hover && this.hoverValid) {
       const [ci, cj] = this.claim();
       const anchor = this.hover[0];
-      this.placing.onPlace(anchor[0], anchor[1], ci, cj);
+      const { onPlace } = this.placing;
+      // the placement is done — stop previewing. The road/terrain plan
+      // for that building is already laid; nothing keeps running.
+      this.placing = null;
+      this.previewAnchor = null;
+      this.hover = null;
+      this.hoverValid = false;
+      this.highlight.show(null, false);
+      onPlace(anchor[0], anchor[1], ci, cj);
     }
   };
 
   private onPointerLeave = (): void => {
     if (this.placing) {
       this.hover = null;
+      this.previewAnchor = null;
       this.highlight.show(null, false);
     }
   };
@@ -302,13 +316,17 @@ export class WorldView {
     return this.iso.unproject(sx, sy, 36 * this.zoom, rect.width / Math.max(1, rect.height));
   }
 
-  /** Highlight the footprint under the cursor and remember whether it fits. */
+  /** Highlight the footprint under the cursor and remember whether it fits.
+   *  Computed once per square: moving the cursor within the same square
+   *  recomputes nothing. */
   private previewAt(clientX: number, clientY: number): void {
     if (!this.placing) return;
     const [x, y] = this.groundAt(clientX, clientY);
     const [rw, rh] = rotatedFootprint(this.placing.kind, this.placing.rot);
     const ax = Math.floor(x) - Math.floor((rw - 1) / 2);
     const ay = Math.floor(y) - Math.floor((rh - 1) / 2);
+    if (this.previewAnchor && this.previewAnchor[0] === ax && this.previewAnchor[1] === ay) return;
+    this.previewAnchor = [ax, ay];
     const [ci, cj] = this.claim();
 
     const tiles: Array<[number, number]> = [];
@@ -365,16 +383,34 @@ export class WorldView {
     return !this.lost;
   }
 
-  /** Upload the buildings' heightmap cuts (see FlatPatch in terrain.ts). */
-  setFlats(flats: FlatPatch[]): void {
+  /** Upload the cuts as FOUR bitmaps the shader composes: the procedural
+   *  terrain (water vs land, computed in the shader) plus one
+   *  base-elevation bitmap per layer — buildings, roads, boats — baked
+   *  once here, whenever the terrain changes. Nothing recomputes per
+   *  frame (see terrain-wgsl.ts). */
+  setFlats(flats: FlatPatch[], originI = 0, originJ = 0): void {
     this.flats = flats;
     this.field.flats = flats;   // building seating follows the cuts
-    const data = new Float32Array((1 + 2 * FLATS_CAPACITY) * 4);
-    data[0] = Math.min(flats.length, FLATS_CAPACITY);
-    flats.slice(0, FLATS_CAPACITY).forEach((f, i) => {
-      data.set([f.x, f.y, f.w, f.d], (1 + 2 * i) * 4);
-      data.set([f.z, 0, 0, 0], (2 + 2 * i) * 4);
-    });
+    const row = 12;             // four tiles per vec4, 48 tiles per row
+    const layer = row * WORLD_SIZE;
+    const data = new Float32Array((1 + 3 * layer) * 4);
+    for (let k = 4; k < data.length; k++) data[k] = 1e6; // no cut
+    data[0] = originI;
+    data[1] = originJ;
+    const base = { building: 1, road: 1 + layer, boat: 1 + 2 * layer };
+    for (const f of flats) {
+      const off = base[f.layer ?? "building"];
+      const x0 = Math.max(0, f.x - originI);
+      const y0 = Math.max(0, f.y - originJ);
+      const x1 = Math.min(WORLD_SIZE - 1, f.x - originI + f.w - 1);
+      const y1 = Math.min(WORLD_SIZE - 1, f.y - originJ + f.d - 1);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const k = (off + row * y + (x >> 2)) * 4 + (x & 3);
+          if (f.z < data[k]) data[k] = f.z;
+        }
+      }
+    }
     this.gpu.queue.writeBuffer(this.flatsUniform.raw, 0, data);
   }
 
@@ -403,6 +439,7 @@ export class WorldView {
     preview?: Placement["preview"]
   ): void {
     this.placing = { kind, rot, onPlace, preview };
+    this.previewAnchor = null;
     this.hover = null;
     this.highlight.show(null, false);
     this.canvas.classList.add("placing");
@@ -410,6 +447,7 @@ export class WorldView {
 
   cancelPlacement(): void {
     this.placing = null;
+    this.previewAnchor = null;
     this.hover = null;
     this.highlight.show(null, false);
     this.canvas.classList.remove("placing");

@@ -70,6 +70,8 @@ export interface FlatPatch {
   d: number;
   /** The field height (0..1) everything in the patch is clamped down to. */
   z: number;
+  /** Which base-elevation bitmap the cut belongs to (default building). */
+  layer?: "building" | "road" | "boat";
 }
 
 /**

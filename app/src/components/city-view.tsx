@@ -34,6 +34,9 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef<WorldView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Bumped once the GPU view exists — the sync effects below depend on
+   *  it, so a founding that races GPU start-up is re-applied. */
+  const [viewReady, setViewReady] = useState(0);
 
   // latest props for the async GPU start-up and pointer callbacks (the
   // create effect's closure must not go stale)
@@ -85,8 +88,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
           return;
         }
         viewRef.current = result;
-        result.setFlats(flatsRef.current);
-        result.setBuildings(buildingsRef.current);
+        setViewReady((v) => v + 1); // the sync effects below now have a view
         observer = new ResizeObserver(() => result.render(performance.now()));
         observer.observe(canvas);
         raf = requestAnimationFrame(loop);
@@ -105,17 +107,17 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   }, []);
 
   useEffect(() => {
-    viewRef.current?.setFlats(flats);
-  }, [flats]);
+    viewRef.current?.setFlats(flats, terrain.originI, terrain.originJ);
+  }, [flats, terrain, viewReady]);
 
   useEffect(() => {
     viewRef.current?.setBuildings(buildings);
-  }, [buildings]);
+  }, [buildings, viewReady]);
 
   // founding moves the terrain window; every tile edit replaces the plot.
   useEffect(() => {
     viewRef.current?.setTerrain(terrain, founded);
-  }, [terrain, founded, tilesVersion]);
+  }, [terrain, founded, tilesVersion, viewReady]);
 
   return (
     <>

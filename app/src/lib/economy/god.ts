@@ -113,6 +113,10 @@ function normalize(text: string): string {
 export class God {
   terrain: Terrain;
   state: EconomyState;
+  /** Per-tile occupancy: 1 where a building's or boat's footprint stands. */
+  private readonly occ: Uint8Array;
+  /** Per-tile plaza concrete: 1 where a front plaza is sacred ground. */
+  private readonly plazaBits: Uint8Array;
 
   constructor(state?: Partial<EconomyState>) {
     const seed = state?.seed ?? (Math.floor(Math.random() * 0x7fffffff) | 1);
@@ -130,6 +134,37 @@ export class God {
       flats: state?.flats ?? [],
       pending: state?.pending ?? null,
     };
+    // The tile bitmaps: per-tile facts stamped when a thing is placed,
+    // read per tile by placement — the object lists stay the record but
+    // are never scanned during placement or pathfinding.
+    this.occ = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
+    this.plazaBits = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
+    for (const idx of this.state.plazas) this.plazaBits[idx] = 1;
+    for (const b of this.state.buildings) this.stampFootprint(b);
+  }
+
+  /** Stamp (or clear) a building's footprint tiles in the occupancy
+   *  bitmap. */
+  private stampFootprint(b: { kind: BuildingKind; i: number; j: number; rot: number }): void {
+    const [rw, rh] = rotatedFootprint(b.kind, b.rot);
+    const size = WORLD_SIZE;
+    for (let y = b.j; y < b.j + rh; y++) {
+      for (let x = b.i; x < b.i + rw; x++) {
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        this.occ[y * size + x] = 1;
+      }
+    }
+  }
+
+  private unstampFootprint(b: { kind: BuildingKind; i: number; j: number; rot: number }): void {
+    const [rw, rh] = rotatedFootprint(b.kind, b.rot);
+    const size = WORLD_SIZE;
+    for (let y = b.j; y < b.j + rh; y++) {
+      for (let x = b.i; x < b.i + rw; x++) {
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        this.occ[y * size + x] = 0;
+      }
+    }
   }
 
   /** People the town provides: the Town Hall 4, each house 8. */
@@ -226,6 +261,7 @@ export class God {
     this.terrain = terrain;
     const hall: Building = { id: this.state.nextId++, kind: "town_hall", i, j, rot, placedDay: this.state.day };
     this.state.buildings.push(hall);
+    this.stampFootprint(hall);
     this.layPlaza(hall);
     this.layRoad(hall);
     return this.say(
@@ -268,6 +304,7 @@ export class God {
     this.terrain = terrain;
     const hall: Building = this.newBuilding("town_hall", i, j, rot);
     this.state.buildings.push(hall);
+    this.stampFootprint(hall);
     this.layPlaza(hall);
     this.layRoad(hall);
     return this.say(
@@ -333,6 +370,7 @@ export class God {
     this.state.credits -= asset.cost;
     const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, rot);
     this.state.buildings.push(building);
+      this.stampFootprint(building);
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
@@ -359,6 +397,7 @@ export class God {
     this.state.credits -= asset.cost;
     const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, spot.rot);
     this.state.buildings.push(building);
+      this.stampFootprint(building);
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
@@ -378,6 +417,7 @@ export class God {
     this.state.pending = null;
     const building: Building = this.newBuilding(asset.kind, i, j, rot);
     this.state.buildings.push(building);
+      this.stampFootprint(building);
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
@@ -394,8 +434,6 @@ export class God {
     const onWater = asset.kind === "fishboat";
     const size = this.terrain.size;
     const [rw, rh] = rotatedFootprint(asset.kind, spot.rot);
-    const occupied = this.occupiedTiles(this.state.buildings);
-    const plazas = new Set(this.state.plazas);
 
     const tiles: Array<[number, number]> = [];
     for (let y = spot.j; y < spot.j + rh; y++) {
@@ -419,9 +457,9 @@ export class God {
       const idx = y * size + x;
       const t = this.terrain.tiles[idx];
       if (onWater) {
-        if (occupied.has(idx) || t !== TILE.WATER)
+        if (this.occ[idx] === 1 || t !== TILE.WATER)
           return "The boat needs free open water under every tile of it. Point at the sea.";
-      } else if (occupied.has(idx) || plazas.has(idx) || t === TILE.ROAD || !isBuildable(this.terrain, x, y)) {
+      } else if (this.occ[idx] === 1 || this.plazaBits[idx] === 1 || t === TILE.ROAD || !isBuildable(this.terrain, x, y)) {
         return "That ground is taken — a building, a plaza or a road stands there, or it is water.";
       }
       if (
@@ -476,6 +514,7 @@ export class God {
       this.state.founded = true;
       const hall: Building = this.newBuilding("town_hall", spot.i, spot.j, spot.rot);
       this.state.buildings.push(hall);
+    this.stampFootprint(hall);
       this.layPlaza(hall);
       this.layRoad(hall);
       effects.tilesChanged = true;
@@ -505,6 +544,7 @@ export class God {
       spent += asset.cost;
       const building: Building = this.newBuilding(kind, spot.i, spot.j, spot.rot);
       this.state.buildings.push(building);
+      this.stampFootprint(building);
       this.layPlaza(building);
       this.layRoad(building);
       effects.tilesChanged = true;
@@ -683,6 +723,7 @@ export class God {
     this.state.credits -= pending.cost;
     const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, spot.rot);
     this.state.buildings.push(building);
+      this.stampFootprint(building);
     this.layPlaza(building);
     this.layRoad(building);
     return this.say(
@@ -730,7 +771,6 @@ export class God {
     if (building.kind === "fishboat") return;
     const [rw, rh] = rotatedFootprint(building.kind, building.rot);
     const [fx, fy] = frontOffset(building.rot);
-    const others = this.occupiedTiles(this.state.buildings.filter((b) => b.id !== building.id));
     const size = WORLD_SIZE;
     const inBounds = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size && y < size;
     const local = (x: number, y: number): number => y * size + x;
@@ -740,6 +780,7 @@ export class God {
       for (let x = building.i; x < building.i + rw; x++) footprint.push([x, y]);
     }
     const plaza = this.frontPlazaTiles(building);
+    const own = new Set<number>(footprint.map(([x, y]) => local(x, y)));
 
     // the terrace sits at the LOWEST height of the terrain fragment
     let base = Infinity;
@@ -749,16 +790,16 @@ export class God {
     // heightmap cuts in GLOBAL coords: the footprint and the plaza strip
     const oI = this.terrain.originI;
     const oJ = this.terrain.originJ;
-    this.state.flats.push({ x: oI + building.i, y: oJ + building.j, w: rw, d: rh, z: base });
+    this.state.flats.push({ x: oI + building.i, y: oJ + building.j, w: rw, d: rh, z: base, layer: "building" });
     if (fx !== 0) {
       this.state.flats.push({
         x: oI + (fx > 0 ? building.i + rw : building.i - 1),
-        y: oJ + building.j, w: 1, d: rh, z: base,
+        y: oJ + building.j, w: 1, d: rh, z: base, layer: "building",
       });
     } else {
       this.state.flats.push({
         x: oI + building.i,
-        y: oJ + (fy > 0 ? building.j + rh : building.j - 1), w: rw, d: 1, z: base,
+        y: oJ + (fy > 0 ? building.j + rh : building.j - 1), w: rw, d: 1, z: base, layer: "building",
       });
     }
 
@@ -772,7 +813,8 @@ export class God {
     const pave = (x: number, y: number): void => {
       if (!inBounds(x, y)) return;
       const idx = local(x, y);
-      if (this.terrain.tiles[idx] === TILE.WATER || others.has(idx)) return;
+      if (this.terrain.tiles[idx] === TILE.WATER) return;
+      if (this.occ[idx] === 1 && !own.has(idx)) return; // another's footprint
       this.terrain.tiles[idx] = TILE.CONCRETE;
       if (!this.state.concrete.includes(idx)) this.state.concrete.push(idx);
     };
@@ -783,7 +825,10 @@ export class God {
     for (const [x, y] of plaza) {
       if (!inBounds(x, y)) continue;
       const idx = local(x, y);
-      if (!this.state.plazas.includes(idx)) this.state.plazas.push(idx);
+      if (this.plazaBits[idx] !== 1) {
+        this.plazaBits[idx] = 1;
+        this.state.plazas.push(idx);
+      }
     }
   }
 
@@ -793,18 +838,25 @@ export class God {
    *  open land, preferring grass over sand and rock, never water. */
   /** Which tiles laying this building's road would paint: the 1-deep
    *  front strip plus, when the strip doesn't already touch the road
-   *  network, the Dijkstra connection path over open land. Pure — the
-   *  preview calls it with the candidate building pushed into the
-   *  roster and its plaza tiles passed as `extraPlazas`. */
+   *  network, a connection path planned the FAST way — the closest
+   *  road in a straight line, then axis-aligned L segments that split
+   *  before any obstacle (and split again, depth-limited), preferring
+   *  the shorter route. When no L route exists the planner falls back
+   *  to a breadth-first walk that takes the long way around. Pure —
+   *  the preview calls it with the candidate
+   *  building pushed into the roster and its plaza tiles passed as
+   *  `extraPlazas`. */
   private planRoad(building: Building, extraPlazas: number[] = []): Array<[number, number]> {
     if (building.kind === "fishboat") return [];
-    const occupied = this.occupiedTiles(this.state.buildings);
-    const plazas = new Set([...this.state.plazas, ...extraPlazas]);
+    // per-tile bitmaps + the candidate's own not-yet-laid plaza tiles —
+    // no scan of the object lists
+    const extra = new Set<number>(extraPlazas);
     const size = WORLD_SIZE;
     const canRoad = (x: number, y: number): boolean => {
       if (x < 0 || y < 0 || x >= size || y >= size) return false;
       const idx = y * size + x;
-      return !occupied.has(idx) && !plazas.has(idx) && this.terrain.tiles[idx] !== TILE.WATER;
+      return this.occ[idx] !== 1 && this.plazaBits[idx] !== 1 && !extra.has(idx)
+        && this.terrain.tiles[idx] !== TILE.WATER;
     };
 
     const strip = this.roadStripTiles(building);
@@ -829,103 +881,176 @@ export class God {
       }
       return false;
     };
-    const paintable = (x: number, y: number): boolean => {
-      if (!canRoad(x, y) || makesWide(x, y)) return false;
-      return true;
-    };
+    const paintable = (x: number, y: number): boolean => !canRoad(x, y) || makesWide(x, y) ? false : true;
     const mark = (x: number, y: number): void => { planned.add(y * size + x); };
 
-    // the network BEFORE this building's strip exists
-    const sources: number[] = [];
-    for (let idx = 0; idx < size * size; idx++) {
-      if (this.terrain.tiles[idx] === TILE.ROAD) sources.push(idx);
-    }
-    let touchesNetwork = false;
-    if (sources.length) {
-      for (const [x, y] of strip) {
-        for (let dy = -1; dy <= 1 && !touchesNetwork; dy++) {
-          for (let dx = -1; dx <= 1 && !touchesNetwork; dx++) {
-            const nx = x + dx;
-            const ny = y + dy;
-            if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-            if (this.terrain.tiles[ny * size + nx] === TILE.ROAD) touchesNetwork = true;
-          }
-        }
-      }
-    }
-
-    const painted: Array<[number, number]> = strip.filter(([x, y]) => {
-      if (!paintable(x, y)) return false;
-      mark(x, y);
-      return true;
-    });
-    if (!sources.length || touchesNetwork) return painted; // first road ever, or already joined
-
-    // carve a connecting path: Dijkstra from the whole road network,
-    // entering grass/concrete at cost 1, sand/coast 3, rock 4, roads 0.5
-    const total = size * size;
-    const dist = new Float64Array(total).fill(Infinity);
-    const prev = new Int32Array(total).fill(-1);
-    const visited = new Uint8Array(total);
-    const enterCost = (x: number, y: number): number => {
-      if (!paintable(x, y)) return Infinity;
-      switch (this.terrain.tiles[y * size + x]) {
-        case TILE.ROAD: return 0.5;
-        case TILE.CONCRETE: return 1;
-        case TILE.GRASS: return 1;
-        case TILE.SAND: return 3;
-        case TILE.COAST: return 3;
-        case TILE.GRAVEL: return 4;
-        default: return 2;
-      }
-    };
-    for (const idx of sources) dist[idx] = 0;
-    for (;;) {
-      let u = -1;
-      let du = Infinity;
-      for (let idx = 0; idx < total; idx++) {
-        if (!visited[idx] && dist[idx] < du) {
-          du = dist[idx];
-          u = idx;
-        }
-      }
-      if (u === -1) break;
-      visited[u] = 1;
-      const ux = u % size;
-      const uy = (u / size) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
-        const nx = ux + dx;
-        const ny = uy + dy;
-        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-        const c = enterCost(nx, ny);
-        if (c === Infinity) continue;
-        const v = ny * size + nx;
-        if (du + c < dist[v]) {
-          dist[v] = du + c;
-          prev[v] = u;
-        }
-      }
-    }
-    let target = -1;
-    let td = Infinity;
+    const painted: Array<[number, number]> = [];
     for (const [x, y] of strip) {
-      if (!canRoad(x, y)) continue;
-      const idx = y * size + x;
-      if (dist[idx] < td) {
-        td = dist[idx];
-        target = idx;
+      if (!paintable(x, y)) continue;
+      mark(x, y);
+      painted.push([x, y]);
+    }
+    if (!painted.length) return painted;
+
+    // the network BEFORE this connection exists
+    const roads: number[] = [];
+    for (let idx = 0; idx < size * size; idx++) {
+      if (this.terrain.tiles[idx] === TILE.ROAD) roads.push(idx);
+    }
+    if (!roads.length) return painted; // the first road ever
+
+    // does the strip already touch the network?
+    for (const [x, y] of painted) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as Array<[number, number]>) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+        if (this.terrain.tiles[ny * size + nx] === TILE.ROAD) return painted;
       }
     }
-    if (target === -1) return painted;
-    for (let cur = target; cur !== -1; cur = prev[cur]) {
-      const x = cur % size;
-      const y = (cur / size) | 0;
-      if (this.terrain.tiles[cur] !== TILE.ROAD && !makesWide(x, y)) {
-        painted.push([x, y]);
-        mark(x, y);
+
+    // the closest road in a straight line (Manhattan), and the painted
+    // strip tile to start from
+    let bestD = Infinity;
+    let tx = 0, ty = 0, sx = painted[0][0], sy = painted[0][1];
+    for (const idx of roads) {
+      const rx = idx % size;
+      const ry = (idx / size) | 0;
+      for (const [x, y] of painted) {
+        const d = Math.abs(rx - x) + Math.abs(ry - y);
+        if (d < bestD) {
+          bestD = d;
+          tx = rx;
+          ty = ry;
+          sx = x;
+          sy = y;
+        }
       }
+    }
+    if (bestD === 0) return painted;
+
+    const path = this.connectRoad(sx, sy, tx, ty, paintable, planned, 6) ?? this.bfsRoad(sx, sy, paintable, planned);
+    if (!path) return painted;
+    for (const [x, y] of path) {
+      if (planned.has(y * size + x)) continue;
+      mark(x, y);
+      painted.push([x, y]);
     }
     return painted;
+  }
+
+  /** Walk straight toward the target; when an obstacle blocks the way,
+   *  split BEFORE it and try the two L detours, keeping the shorter.
+   *  Reaching any road tile ends the connection. Pure. */
+  private connectRoad(
+    x1: number, y1: number, x2: number, y2: number,
+    paintable: (x: number, y: number) => boolean,
+    planned: Set<number>,
+    depth: number
+  ): Array<[number, number]> | null {
+    if (depth < 0) return null;
+    if (x1 === x2 && y1 === y2) return null;
+    const size = WORLD_SIZE;
+    if (x1 !== x2 && y1 !== y2) {
+      // not aligned: try the two L routes and keep the shorter
+      const a = this.connectRoadL(x1, y1, x1, y2, x2, y2, paintable, planned, depth);
+      const b = this.connectRoadL(x1, y1, x2, y1, x2, y2, paintable, planned, depth);
+      if (!a) return b;
+      if (!b) return a;
+      return a.length <= b.length ? a : b;
+    }
+    // aligned: walk the segment
+    const dx = Math.sign(x2 - x1);
+    const dy = Math.sign(y2 - y1);
+    const tiles: Array<[number, number]> = [];
+    let cx = x1;
+    let cy = y1;
+    for (;;) {
+      cx += dx;
+      cy += dy;
+      if (cx < 0 || cy < 0 || cx >= size || cy >= size) return null;
+      const idx = cy * size + cx;
+      if (this.terrain.tiles[idx] === TILE.ROAD) return tiles; // reached the network
+      if (!paintable(cx, cy)) {
+        // split before the obstacle and detour around it
+        if (depth === 0) return null;
+        const px = cx - dx;
+        const py = cy - dy;
+        if (px === x1 && py === y1) return null; // no progress possible
+        const a = this.connectRoadL(px, py, px, y2, x2, y2, paintable, planned, depth - 1);
+        const b = this.connectRoadL(px, py, x2, py, x2, y2, paintable, planned, depth - 1);
+        const best = !a ? b : !b ? a : a.length <= b.length ? a : b;
+        return best ? [...tiles, ...best] : null;
+      }
+      tiles.push([cx, cy]);
+      if (cx === x2 && cy === y2) return tiles;
+    }
+  }
+
+  /** An L route: first aligned leg to the corner, then the second leg. */
+  private connectRoadL(
+    x1: number, y1: number, cx: number, cy: number, x2: number, y2: number,
+    paintable: (x: number, y: number) => boolean,
+    planned: Set<number>,
+    depth: number
+  ): Array<[number, number]> | null {
+    if (depth < 0) return null;
+    const first = this.connectRoad(x1, y1, cx, cy, paintable, planned, depth);
+    if (!first) return null;
+    const second = this.connectRoad(cx, cy, x2, y2, paintable, planned, depth);
+    if (!second) return null;
+    return [...first, ...second];
+  }
+
+  /** When the L-split finds no route — the obstacle wraps too far around
+   *  for the depth budget — a plain breadth-first walk over paintable
+   *  ground to the nearest road tile finds the long way around, however
+   *  winding. Pure. */
+  private bfsRoad(
+    sx: number, sy: number,
+    paintable: (x: number, y: number) => boolean,
+    planned: Set<number>
+  ): Array<[number, number]> | null {
+    const size = WORLD_SIZE;
+    const start = sy * size + sx;
+    const prev = new Map<number, number>();
+    const seen = new Set<number>([start]);
+    let frontier = [start];
+    let goal = -1;
+    while (frontier.length && goal < 0) {
+      const next: number[] = [];
+      for (const cur of frontier) {
+        const cx = cur % size;
+        const cy = (cur / size) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+          const idx = ny * size + nx;
+          if (seen.has(idx)) continue;
+          if (this.terrain.tiles[idx] === TILE.ROAD) {
+            prev.set(idx, cur);
+            goal = idx;
+            break;
+          }
+          if (!paintable(nx, ny)) continue;
+          seen.add(idx);
+          prev.set(idx, cur);
+          next.push(idx);
+        }
+        if (goal >= 0) break;
+      }
+      frontier = next;
+    }
+    if (goal < 0) return null;
+    // reconstruct, excluding the start (already painted) and the goal
+    // road tile itself (it is already road)
+    const path: Array<[number, number]> = [];
+    for (let cur = prev.get(goal)!; cur !== start; cur = prev.get(cur)!) {
+      path.push([cur % size, (cur / size) | 0]);
+    }
+    path.reverse();
+    return path;
   }
 
   private layRoad(building: Building): void {
@@ -934,8 +1059,7 @@ export class God {
     const oI = this.terrain.originI;
     const oJ = this.terrain.originJ;
     const cut = new Set<number>();
-    for (const [x, y] of this.planRoad(building)) {
-      const idx = y * size + x;
+    for (const [x, y] of this.planRoad(building)) {      const idx = y * size + x;
       if (cut.has(idx)) continue;
       cut.add(idx);
       const wasRoad = this.terrain.tiles[idx] === TILE.ROAD;
@@ -966,7 +1090,7 @@ export class God {
       if (!Number.isFinite(z)) continue;
       if (wasRoad) continue; // it already carries its flat cut
       if (this.state.flats.length >= FLATS_CAPACITY) continue;
-      this.state.flats.push({ x: oI + x, y: oJ + y, w: 1, d: 1, z });
+      this.state.flats.push({ x: oI + x, y: oJ + y, w: 1, d: 1, z, layer: "road" });
       this.terrain.heights[idx] = Math.min(this.terrain.heights[idx], z);
     }
   }
@@ -1004,9 +1128,9 @@ export class God {
     return best;
   }
 
-  /** The rot whose front best faces a road — adjacent road wins, then
-   *  the nearest road; deterministic jitter breaks ties. Only rots
-   *  whose footprint AND plaza fit at the anchor are considered. */
+  /** The rot whose front faces the CLOSEST road in a straight line
+   *  (Chebyshev); deterministic jitter breaks ties. Only rots whose
+   *  footprint AND plaza fit at the anchor are considered. */
   private chooseFacing(
     kind: BuildingKind,
     anchorFor: (rot: number) => { i: number; j: number },
@@ -1050,12 +1174,14 @@ export class God {
     // temporarily, then let planRoad do the exact same maths as layRoad
     const b: Building = { id: -1, kind, i, j, rot, placedDay: 0 };
     this.state.buildings.push(b);
+    this.stampFootprint(b);
     const plaza = this.frontPlazaTiles(b);
     const size = WORLD_SIZE;
     const extraPlazas = plaza
       .filter(([x, y]) => x >= 0 && y >= 0 && x < size && y < size)
       .map(([x, y]) => y * size + x);
     const road = this.planRoad(b, extraPlazas);
+    this.unstampFootprint(b);
     this.state.buildings.pop();
     return { ok, plaza, road };
   }
@@ -1077,27 +1203,12 @@ export class God {
     return tiles;
   }
 
-  private occupiedTiles(buildings: Building[]): Set<number> {
-    const tiles = new Set<number>();
-    for (const b of buildings) {
-      const [rw, rh] = rotatedFootprint(b.kind, b.rot);
-      for (let y = b.j; y < b.j + rh; y++) {
-        for (let x = b.i; x < b.i + rw; x++) {
-          tiles.add(y * WORLD_SIZE + x);
-        }
-      }
-    }
-    return tiles;
-  }
-
   /** Find a free buildable spot whose whole rotated footprint fits,
    *  with the facing chosen deterministically among the ones that fit. */
   private findSpot(
     text: string,
     opts: { preferWater: boolean; preferEast: boolean; kind: BuildingKind; onWater?: boolean }
   ): { i: number; j: number; rot: number } | null {
-    const occupied = this.occupiedTiles(this.state.buildings);
-    const plazas = new Set(this.state.plazas);
     const wantsWater = opts.preferWater || /coast|shore|sea|water|harbour|harbor|beach/.test(text);
     const east = opts.preferEast || /east/.test(text);
     const west = /west/.test(text);
@@ -1144,7 +1255,7 @@ export class God {
             const t = this.terrain.tiles[idx];
             if (opts.onWater) {
               // a boat floats ON the water: every tile must be free sea
-              if (occupied.has(idx) || t !== TILE.WATER) {
+              if (this.occ[idx] === 1 || t !== TILE.WATER) {
                 fits = false;
                 break;
               }
@@ -1158,7 +1269,7 @@ export class God {
               // footprint or plaza: dry, unoccupied, off the plazas,
               // never sitting on a road
               if (
-                occupied.has(idx) || plazas.has(idx) || t === TILE.ROAD ||
+                this.occ[idx] === 1 || this.plazaBits[idx] === 1 || t === TILE.ROAD ||
                 !isBuildable(this.terrain, x, y)
               ) {
                 fits = false;

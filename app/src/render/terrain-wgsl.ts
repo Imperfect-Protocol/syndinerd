@@ -11,7 +11,7 @@
  * `RELIEF` tiles at full height and leaves water flat. The surface is still
  * sampled over an unbounded plane — panning never reaches an edge.
  */
-import { BEACH, FLATS_CAPACITY, RELIEF, SEA } from "@/lib/world/terrain";
+import { BEACH, RELIEF, SEA, WORLD_SIZE } from "@/lib/world/terrain";
 export const TERRAIN_WGSL = /* wgsl */ `
 const SEA   : f32 = ${SEA};
 const BEACH : f32 = ${BEACH};
@@ -48,20 +48,42 @@ fn worldSeed() -> i32 {
   return i32(textureLoad(biomeTex, vec2<i32>(0, 0), 0).r);
 }
 
-// Building cuts, uploaded by WorldView.setFlats: element 0 counts the
-// patches; patch i is flats[1+2i] = (x, y, w, d) and flats[2+2i] = (z,...).
-// Inside a patch the field is min(noise, z) — the terrain is cut to fit
-// the buildings, exactly like TerrainField.heightAt on the CPU.
-@group(0) @binding(5) var<uniform> flats : array<vec4<f32>, ${1 + 2 * FLATS_CAPACITY}>;
+// The height composes FOUR sources, one lookup each:
+//   1. the procedural terrain (water vs land — computed below from the
+//      noise, water lying flat at the sea plane);
+//   2. a BUILDINGS bitmap — base elevation of each building's terrace;
+//   3. a ROADS bitmap — base elevation of each road tile's bed;
+//   4. a BOATS bitmap — base elevation of each boat (reserved; boats
+//      ride the sea plane today).
+// The three bitmaps are 48×48, uploaded once by WorldView.setFlats
+// whenever the terrain changes — never per frame. Layer L's tile (ix, iy)
+// is component ix%4 of flats[1 + 576*L + 12*iy + ix/4]; element 0 is the
+// city plot's global origin; 1e6 means "no cut". The composed height is
+// min(terrain, buildings, roads, boats) at the tile under the point —
+// the same law TerrainField.heightAt computes on the CPU, in O(1).
+@group(0) @binding(5) var<uniform> flats : array<vec4<f32>, ${1 + 3 * 12 * WORLD_SIZE}>;
 
 fn flatClamp(hIn : f32, p : vec2<f32>) -> f32 {
   var h = hIn;
-  let count = i32(flats[0].x);
-  for (var i = 0; i < count; i++) {
-    let a = flats[1 + 2 * i];
-    let b = flats[2 + 2 * i];
-    if (p.x >= a.x && p.x <= a.x + a.z && p.y >= a.y && p.y <= a.y + a.w) {
-      h = min(h, b.x);
+  let o = flats[0].xy;
+  let lx = p.x - o.x;
+  let ly = p.y - o.y;
+  if (lx >= 0.0 && ly >= 0.0 && lx < ${WORLD_SIZE}.0 && ly < ${WORLD_SIZE}.0) {
+    let ix = i32(lx);
+    let iy = i32(ly);
+    // the mesh lattice sits on exact tile corners, and a cut square is
+    // closed — such a point also takes the cuts of the tiles behind it
+    for (var dy = 0; dy < 2; dy++) {
+      for (var dx = 0; dx < 2; dx++) {
+        if (dx == 1 && (fract(lx) != 0.0 || ix == 0)) { continue; }
+        if (dy == 1 && (fract(ly) != 0.0 || iy == 0)) { continue; }
+        let nx = ix - dx;
+        let ny = iy - dy;
+        let q = 1 + 12 * ny + nx / 4;
+        let c = nx % 4;
+        let cut = min(flats[q][c], min(flats[q + 576][c], flats[q + 1152][c]));
+        h = min(h, cut);
+      }
     }
   }
   return h;
