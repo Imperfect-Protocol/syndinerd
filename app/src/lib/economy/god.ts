@@ -25,17 +25,23 @@ export interface AssetSpec {
   requires: BuildingKind[];
   needsWater: boolean;
   description: string;
+  /** People this building houses (the Town Hall 4, each house 8). */
+  provides?: number;
+  /** People required before this may be built. */
+  people?: number;
+  /** The town may hold one of these per this many people. */
+  peoplePer?: number;
 }
 
 export const ASSETS: Record<BuildingKind, AssetSpec> = {
-  town_hall: { kind: "town_hall", label: "Town Hall", cost: 2_000, upkeep: 5, requires: [], needsWater: false, description: "The civic centre. Unlocks the rest of the town." },
-  house: { kind: "house", label: "Private House", cost: 500, upkeep: 2, requires: ["town_hall"], needsWater: false, description: "Homes for four settlers." },
-  dock: { kind: "dock", label: "Dock", cost: 800, upkeep: 4, requires: ["town_hall"], needsWater: true, description: "Must touch the water. Berths for boats." },
-  fishboat: { kind: "fishboat", label: "Fishing Boat", cost: 1_200, upkeep: 5, requires: ["dock"], needsWater: true, description: "Fishes the coastal waters when docked." },
-  market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, description: "Sells the catch to settlers and traders." },
-  church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, description: "Raises the settlement's appeal." },
-  yard: { kind: "yard", label: "Yard", cost: 600, upkeep: 3, requires: ["town_hall"], needsWater: false, description: "Storage yard. +10% market revenue per yard." },
-  car_park: { kind: "car_park", label: "Car Park", cost: 300, upkeep: 1, requires: ["town_hall"], needsWater: false, description: "Paved parking by the road. The carts finally have somewhere to go." },
+  town_hall: { kind: "town_hall", label: "Town Hall", cost: 2_000, upkeep: 5, requires: [], needsWater: false, provides: 4, description: "The civic centre. Unlocks the rest of the town." },
+  house: { kind: "house", label: "Private House", cost: 500, upkeep: 2, requires: ["town_hall"], needsWater: false, provides: 8, description: "Homes for eight settlers." },
+  dock: { kind: "dock", label: "Dock", cost: 800, upkeep: 4, requires: ["town_hall"], needsWater: true, people: 2, peoplePer: 12, description: "Must touch the water, road side on dry land. Berths for 4 boats." },
+  fishboat: { kind: "fishboat", label: "Fishing Boat", cost: 1_200, upkeep: 5, requires: ["dock"], needsWater: true, people: 4, description: "Fishes the waters near its dock (within 5 tiles of it). Max 4 per dock." },
+  market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, people: 12, peoplePer: 120, description: "Sells the catch to settlers and traders." },
+  church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 8, peoplePer: 36, description: "Raises the settlement's appeal." },
+  yard: { kind: "yard", label: "Yard", cost: 600, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 2, peoplePer: 12, description: "Storage yard. +10% market revenue per yard." },
+  car_park: { kind: "car_park", label: "Car Park", cost: 300, upkeep: 1, requires: ["town_hall"], needsWater: false, people: 1, peoplePer: 12, description: "Paved parking by the road. The carts finally have somewhere to go." },
 };
 
 export interface Building {
@@ -46,15 +52,23 @@ export interface Building {
   /** Canonical orientation: 0..3 quarter-turns over the vertical axis. */
   rot: number;
   placedDay: number;
+  /** For boats: the dock this boat is berthed at. */
+  dockId?: number;
 }
 
 export type PendingProposal =
   | { kind: "found"; rot: number; cost: number }
   | { kind: "place"; rot: number; cost: number; asset: BuildingKind };
 
+export interface EconomySnapshot extends EconomyState {
+  /** Derived: the Town Hall houses 4, each house 8. */
+  population: number;
+  /** Derived: people employed by the town's works (≤ population). */
+  employed: number;
+}
+
 export interface EconomyState {
-  seed: number;
-  credits: number;
+  seed: number;  credits: number;
   day: number;
   founded: boolean;
   fish: number;
@@ -118,10 +132,23 @@ export class God {
     };
   }
 
-  /** Deep-enough copy for React state: new arrays, new building objects. */
-  snapshot(): EconomyState {
+  /** People the town provides: the Town Hall 4, each house 8. */
+  population(): number {
+    return this.state.buildings.reduce((sum, b) => sum + (ASSETS[b.kind].provides ?? 0), 0);
+  }
+
+  /** People currently employed by the town's works: church 8, market 12,
+   *  yard 2, dock 2, car park 1, each boat 4. Never above population —
+   *  placement refuses to over-employ. */
+  employed(): number {
+    return this.state.buildings.reduce((sum, b) => sum + (ASSETS[b.kind].people ?? 0), 0);
+  }
+
+  snapshot(): EconomySnapshot {
     return {
       ...this.state,
+      population: this.population(),
+      employed: this.employed(),
       buildings: this.state.buildings.map((b) => ({ ...b })),
       concrete: [...this.state.concrete],
       plazas: [...this.state.plazas],
@@ -239,9 +266,7 @@ export class God {
     this.state.pending = null;
     this.state.founded = true;
     this.terrain = terrain;
-    const hall: Building = {
-      id: this.state.nextId++, kind: "town_hall", i, j, rot, placedDay: this.state.day,
-    };
+    const hall: Building = this.newBuilding("town_hall", i, j, rot);
     this.state.buildings.push(hall);
     this.layPlaza(hall);
     this.layRoad(hall);
@@ -306,7 +331,7 @@ export class God {
     const invalid = this.spotInvalid(asset, spot);
     if (invalid) return this.say(invalid);
     this.state.credits -= asset.cost;
-    const building: Building = { id: this.state.nextId++, kind: asset.kind, i: spot.i, j: spot.j, rot, placedDay: this.state.day };
+    const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, rot);
     this.state.buildings.push(building);
     this.layPlaza(building);
     this.layRoad(building);
@@ -329,8 +354,10 @@ export class God {
         ? "There is no open water left for the boat to float in."
         : `The ${asset.label} demands water within reach, and I find none free. Free the shoreline first.`);
     if (!spot) return this.say(`There is no free ground left for a ${asset.label}. The town is full.`);
+    const invalid = this.spotInvalid(asset, spot);
+    if (invalid) return this.say(invalid);
     this.state.credits -= asset.cost;
-    const building: Building = { id: this.state.nextId++, kind: asset.kind, i: spot.i, j: spot.j, rot: spot.rot, placedDay: this.state.day };
+    const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, spot.rot);
     this.state.buildings.push(building);
     this.layPlaza(building);
     this.layRoad(building);
@@ -349,7 +376,7 @@ export class God {
     if (invalid) return this.say(`${invalid} Point again — the ground is still yours to choose.`);
     this.state.credits -= pending.cost;
     this.state.pending = null;
-    const building: Building = { id: this.state.nextId++, kind: asset.kind, i, j, rot, placedDay: this.state.day };
+    const building: Building = this.newBuilding(asset.kind, i, j, rot);
     this.state.buildings.push(building);
     this.layPlaza(building);
     this.layRoad(building);
@@ -404,6 +431,18 @@ export class God {
     }
     if (asset.needsWater && !onWater && !waterNear)
       return `The ${asset.label} demands water within reach, and none touches that spot.`;
+    if (asset.kind === "dock") {
+      // the road side must be dry — the road may never run into the water
+      for (const [x, y] of this.roadStripTiles({ kind: asset.kind, i: spot.i, j: spot.j, rot: spot.rot })) {
+        if (x < 0 || y < 0 || x >= size || y >= size || this.terrain.tiles[y * size + x] === TILE.WATER)
+          return "The dock's road side must stand on dry land — it will face away from the water.";
+      }
+    }
+    if (onWater) {
+      // a boat moors on a dock's water body, within 5 tiles, berths free
+      if (!this.servingDock(spot.i, spot.j))
+        return "No dock serves this water — boats moor within 5 tiles of a dock on the same water, 4 boats to a dock.";
+    }
     return null;
   }
 
@@ -435,7 +474,7 @@ export class God {
       this.state.credits -= FOUNDING_COST;
       spent += FOUNDING_COST;
       this.state.founded = true;
-      const hall: Building = { id: this.state.nextId++, kind: "town_hall", i: spot.i, j: spot.j, rot: spot.rot, placedDay: this.state.day };
+      const hall: Building = this.newBuilding("town_hall", spot.i, spot.j, spot.rot);
       this.state.buildings.push(hall);
       this.layPlaza(hall);
       this.layRoad(hall);
@@ -461,9 +500,10 @@ export class God {
         onWater: kind === "fishboat",
       });
       if (!spot) continue;
+      if (this.spotInvalid(asset, spot)) continue;
       this.state.credits -= asset.cost;
       spent += asset.cost;
-      const building: Building = { id: this.state.nextId++, kind, i: spot.i, j: spot.j, rot: spot.rot, placedDay: this.state.day };
+      const building: Building = this.newBuilding(kind, spot.i, spot.j, spot.rot);
       this.state.buildings.push(building);
       this.layPlaza(building);
       this.layRoad(building);
@@ -513,13 +553,20 @@ export class God {
       ? counts.map((c) => `${c.n} ${c.a.label}${c.n > 1 ? "s" : ""}`).join(", ")
       : "nothing yet";
     return this.say(
-      `**Day ${this.state.day}.** Treasury **${fmt(this.state.credits)}** credits. Fish in storage: ${this.state.fish}. The town holds: ${inventory}. ${this.nextGoal()}`
+      `**Day ${this.state.day}.** Treasury **${fmt(this.state.credits)}** credits. The town employs **${this.employed()} of ${this.population()} people**. Fish in storage: ${this.state.fish}. The town holds: ${inventory}. ${this.nextGoal()}`
     );
   }
 
   private catalogue(): GodResult {
     const lines = Object.values(ASSETS)
-      .map((a) => `- **${a.label}** — ${fmt(a.cost)} credits, ${a.upkeep}/day upkeep. ${a.description}`)
+      .map((a) => {
+        const people = a.provides
+          ? `Houses **${a.provides} people**`
+          : a.people
+            ? `Needs ${a.people} people${a.peoplePer ? `, one per ${a.peoplePer}` : ""}`
+            : "";
+        return `- **${a.label}** — ${fmt(a.cost)} credits, ${a.upkeep}/day upkeep.${people ? ` ${people}.` : ""} ${a.description}`;
+      })
       .join("\n");
     return this.say(
       `These are the works I can raise:\n${lines}\n\nThe Town Hall itself costs ${fmt(FOUNDING_COST)} credits to found. Treasury: ${fmt(this.state.credits)}.`
@@ -537,9 +584,133 @@ export class God {
     return "Advance the days and watch the ledger grow.";
   }
 
-  private blockedReason(asset: AssetSpec): string | null {
+  /** The water body a dock opens (flood fill from its shore), as tile ids. */
+  private dockWaterBody(dock: Building): Set<number> {
+    const size = WORLD_SIZE;
+    const [rw, rh] = rotatedFootprint(dock.kind, dock.rot);
+    const seen = new Set<number>();
+    const stack: Array<[number, number]> = [];
+    for (let y = dock.j - 1; y <= dock.j + rh; y++) {
+      for (let x = dock.i - 1; x <= dock.i + rw; x++) {
+        if (x < 0 || y < 0 || x >= size || y >= size) continue;
+        if (x >= dock.i && x < dock.i + rw && y >= dock.j && y < dock.j + rh) continue;
+        if (this.terrain.tiles[y * size + x] !== TILE.WATER) continue;
+        const idx = y * size + x;
+        if (!seen.has(idx)) {
+          seen.add(idx);
+          stack.push([x, y]);
+        }
+      }
+    }
+    while (stack.length) {
+      const [x, y] = stack.pop()!;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+        const idx = ny * size + nx;
+        if (seen.has(idx) || this.terrain.tiles[idx] !== TILE.WATER) continue;
+        seen.add(idx);
+        stack.push([nx, ny]);
+      }
+    }
+    return seen;
+  }
+
+  /** The dock that would berth a boat at this tile: on the same water
+   *  body, within 5 tiles, and with a free berth (max 4 boats each). */
+  private servingDock(x: number, y: number): Building | null {
+    const size = WORLD_SIZE;
+    let best: Building | null = null;
+    let bestDist = Infinity;
+    for (const dock of this.state.buildings) {
+      if (dock.kind !== "dock") continue;
+      const berthed = this.state.buildings.filter((b) => b.kind === "fishboat" && b.dockId === dock.id).length;
+      if (berthed >= 4) continue;
+      const body = this.dockWaterBody(dock);
+      if (!body.has(y * size + x)) continue;
+      const [rw, rh] = rotatedFootprint(dock.kind, dock.rot);
+      let dist = Infinity;
+      for (let dy = 0; dy < rh; dy++)
+        for (let dx = 0; dx < rw; dx++)
+          dist = Math.min(dist, Math.max(Math.abs(x - (dock.i + dx)), Math.abs(y - (dock.j + dy))));
+      if (dist > 5 || dist >= bestDist) continue;
+      bestDist = dist;
+      best = dock;
+    }
+    return best;
+  }
+
+  /** A new building; boats remember the dock they berth at. */
+  private newBuilding(kind: BuildingKind, i: number, j: number, rot: number): Building {
+    const b: Building = { id: this.state.nextId++, kind, i, j, rot, placedDay: this.state.day };
+    if (kind === "fishboat") {
+      const dock = this.servingDock(i, j);
+      if (dock) b.dockId = dock.id;
+    }
+    return b;
+  }
+
+  /** The agent bridge can't click the map: resolve a waiting placement
+   *  the deterministic way — find the best free spot and build there,
+   *  under exactly the same rules. Returns null when nothing pends. */
+  autoPlacePending(): GodResult | null {
+    const pending = this.state.pending;
+    if (!pending) return null;
+    if (pending.kind === "found") {
+      // prefer the shore, but any dry ground will do
+      const spot =
+        this.findSpot("at the water's edge", { preferWater: true, preferEast: false, kind: "town_hall" }) ??
+        this.findSpot("", { preferWater: false, preferEast: false, kind: "town_hall" });
+      if (!spot) {
+        this.state.pending = null;
+        return this.say("No dry ground remains for a founding.");
+      }
+      // the agent doesn't mind a facing — use the one that fits the spot
+      return this.foundCity(this.terrain.originI, this.terrain.originJ, spot.i, spot.j, { ...pending, rot: spot.rot });
+    }
+    const asset = ASSETS[pending.asset];
+    const spot = this.findSpot(asset.needsWater ? "at the water's edge" : "", {
+      preferWater: asset.needsWater,
+      preferEast: false,
+      kind: asset.kind,
+      onWater: asset.kind === "fishboat",
+    });
+    this.state.pending = null;
+    if (!spot) return this.say(`No free ground left for a ${asset.label}.`);
+    const invalid = this.spotInvalid(asset, spot);
+    if (invalid) return this.say(invalid);
+    this.state.credits -= pending.cost;
+    const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, spot.rot);
+    this.state.buildings.push(building);
+    this.layPlaza(building);
+    this.layRoad(building);
+    return this.say(
+      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury.`,
+      { placed: building, tilesChanged: true, creditsChanged: true }
+    );
+  }
+
+  /** Prerequisites, people and per-population caps for an asset. */  private blockedReason(asset: AssetSpec): string | null {
     const missing = asset.requires.filter((r) => !this.has(r)).map((r) => ASSETS[r].label);
     if (missing.length) return `${asset.label} requires ${missing.join(" and ")} first.`;
+    const need = asset.people ?? 0;
+    const people = this.population();
+    const working = this.employed();
+    if (need > 0 && working + need > people)
+      return `The ${asset.label} employs **${need} people**, but only ${people - working} of the town's ${people} are free (${working} already employed). Build houses — each houses 8.`;
+    const per = asset.peoplePer ?? 0;
+    if (per > 0) {
+      // the requirement gates the FIRST one; every further one needs
+      // `per` more people ("max 1 per 120 people" = the 2nd market at
+      // 132 with a 12-people requirement, not at 120)
+      const allowed = 1 + Math.floor(Math.max(0, people - need) / per);
+      const have = this.count(asset.kind);
+      if (have >= allowed) {
+        const next = need + allowed * per;
+        return `The town of ${people} can support **${allowed} ${asset.label}${allowed === 1 ? "" : "s"}** — the next one at ${next} people. It already holds ${have}. Grow the town first.`;
+      }
+    }
     return null;
   }
 
@@ -620,22 +791,49 @@ export class God {
    *  connected to the road network: if the strip already touches a
    *  road, done — otherwise a path is carved to the nearest road over
    *  open land, preferring grass over sand and rock, never water. */
-  private layRoad(building: Building): void {
-    if (building.kind === "fishboat") return;
+  /** Which tiles laying this building's road would paint: the 1-deep
+   *  front strip plus, when the strip doesn't already touch the road
+   *  network, the Dijkstra connection path over open land. Pure — the
+   *  preview calls it with the candidate building pushed into the
+   *  roster and its plaza tiles passed as `extraPlazas`. */
+  private planRoad(building: Building, extraPlazas: number[] = []): Array<[number, number]> {
+    if (building.kind === "fishboat") return [];
     const occupied = this.occupiedTiles(this.state.buildings);
-    const plazas = new Set(this.state.plazas);
+    const plazas = new Set([...this.state.plazas, ...extraPlazas]);
     const size = WORLD_SIZE;
     const canRoad = (x: number, y: number): boolean => {
       if (x < 0 || y < 0 || x >= size || y >= size) return false;
       const idx = y * size + x;
       return !occupied.has(idx) && !plazas.has(idx) && this.terrain.tiles[idx] !== TILE.WATER;
     };
-    const paint = (x: number, y: number): void => {
-      if (!canRoad(x, y)) return;
-      this.terrain.tiles[y * size + x] = TILE.ROAD;
-    };
 
     const strip = this.roadStripTiles(building);
+
+    // a tile that would complete a 2x2 block of road makes a car park —
+    // refuse it (existing roads plus everything already planned count)
+    const planned = new Set<number>();
+    const makesWide = (x: number, y: number): boolean => {
+      for (const [ox, oy] of [[-1, 0], [0, 0], [-1, -1], [0, -1]] as Array<[number, number]>) {
+        let all = true;
+        for (let dy = 0; dy < 2 && all; dy++) {
+          for (let dx = 0; dx < 2 && all; dx++) {
+            const qx = x + ox + dx;
+            const qy = y + oy + dy;
+            if (qx === x && qy === y) continue;
+            if (qx < 0 || qy < 0 || qx >= size || qy >= size) { all = false; break; }
+            const idx = qy * size + qx;
+            if (this.terrain.tiles[idx] !== TILE.ROAD && !planned.has(idx)) all = false;
+          }
+        }
+        if (all) return true;
+      }
+      return false;
+    };
+    const paintable = (x: number, y: number): boolean => {
+      if (!canRoad(x, y) || makesWide(x, y)) return false;
+      return true;
+    };
+    const mark = (x: number, y: number): void => { planned.add(y * size + x); };
 
     // the network BEFORE this building's strip exists
     const sources: number[] = [];
@@ -656,8 +854,12 @@ export class God {
       }
     }
 
-    for (const [x, y] of strip) paint(x, y);
-    if (!sources.length || touchesNetwork) return; // first road ever, or already joined
+    const painted: Array<[number, number]> = strip.filter(([x, y]) => {
+      if (!paintable(x, y)) return false;
+      mark(x, y);
+      return true;
+    });
+    if (!sources.length || touchesNetwork) return painted; // first road ever, or already joined
 
     // carve a connecting path: Dijkstra from the whole road network,
     // entering grass/concrete at cost 1, sand/coast 3, rock 4, roads 0.5
@@ -666,7 +868,7 @@ export class God {
     const prev = new Int32Array(total).fill(-1);
     const visited = new Uint8Array(total);
     const enterCost = (x: number, y: number): number => {
-      if (!canRoad(x, y)) return Infinity;
+      if (!paintable(x, y)) return Infinity;
       switch (this.terrain.tiles[y * size + x]) {
         case TILE.ROAD: return 0.5;
         case TILE.CONCRETE: return 1;
@@ -714,11 +916,22 @@ export class God {
         target = idx;
       }
     }
-    if (target === -1) return;
+    if (target === -1) return painted;
     for (let cur = target; cur !== -1; cur = prev[cur]) {
       const x = cur % size;
       const y = (cur / size) | 0;
-      if (this.terrain.tiles[cur] !== TILE.ROAD) paint(x, y);
+      if (this.terrain.tiles[cur] !== TILE.ROAD && !makesWide(x, y)) {
+        painted.push([x, y]);
+        mark(x, y);
+      }
+    }
+    return painted;
+  }
+
+  private layRoad(building: Building): void {
+    if (building.kind === "fishboat") return;
+    for (const [x, y] of this.planRoad(building)) {
+      this.terrain.tiles[y * WORLD_SIZE + x] = TILE.ROAD;
     }
   }
 
@@ -795,11 +1008,20 @@ export class God {
   ): { ok: boolean; plaza: Array<[number, number]>; road: Array<[number, number]> } {
     const onWater = kind === "fishboat";
     const spot = { i, j, rot };
-    return {
-      ok: this.spotInvalid(ASSETS[kind], spot) === null,
-      plaza: onWater ? [] : this.frontPlazaTiles({ id: 0, kind, i, j, rot, placedDay: 0 }),
-      road: onWater ? [] : this.roadStripTiles({ kind, i, j, rot }),
-    };
+    const ok = this.spotInvalid(ASSETS[kind], spot) === null;
+    if (onWater || !ok) return { ok, plaza: [], road: [] };
+    // plan the road as if the building stood: push it (and its plaza)
+    // temporarily, then let planRoad do the exact same maths as layRoad
+    const b: Building = { id: -1, kind, i, j, rot, placedDay: 0 };
+    this.state.buildings.push(b);
+    const plaza = this.frontPlazaTiles(b);
+    const size = WORLD_SIZE;
+    const extraPlazas = plaza
+      .filter(([x, y]) => x >= 0 && y >= 0 && x < size && y < size)
+      .map(([x, y]) => y * size + x);
+    const road = this.planRoad(b, extraPlazas);
+    this.state.buildings.pop();
+    return { ok, plaza, road };
   }
 
   /** The front plaza's tiles: exactly 1 tile deep, exactly the front

@@ -87,7 +87,7 @@ export default function ChatConsole({ messages, open, busy, onToggle, onSend, su
           onChange={(e) => setDraft(e.target.value)}
           placeholder={messages.some((m) => m.role === "player")
             ? "Speak to the Artificial God…"
-            : "Say: build a city at the east coast"}
+            : "Say: build town hall"}
           aria-label="Message the Artificial God"
         />
         <button type="submit" disabled={busy || !draft.trim()}>

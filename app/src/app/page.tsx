@@ -5,7 +5,7 @@ import CityView from "@/components/city-view";
 import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
-import { EconomyState, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
+import { EconomyState, EconomySnapshot, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/render/templates";
 
 /** Hover validation + claim preview for a placement session: the
@@ -50,7 +50,7 @@ export default function Page() {
   if (!godRef.current) godRef.current = new God();
   const god = godRef.current;
 
-  const [snapshot, setSnapshot] = useState<EconomyState>(() => godRef.current!.snapshot());
+  const [snapshot, setSnapshot] = useState<EconomySnapshot>(() => godRef.current!.snapshot());
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -60,7 +60,7 @@ export default function Page() {
   // ?demo=1 — pre-found a small city so the world starts populated (judge shortcut).
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has("demo")) return;
-    for (const line of ["build a random city", "advance day"]) god.handle(line);
+    for (const line of ["build a random town", "advance day"]) god.handle(line);
     setSnapshot(god.snapshot());
     setTilesVersion((v) => v + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,14 +133,12 @@ export default function Page() {
     [god]
   );
 
-  const population = useMemo(
-    () => (snapshot.founded ? 4 : 0) + snapshot.buildings.filter((b) => b.kind === "house").length * 4,
-    [snapshot]
-  );
+  const population = snapshot.population;
+  const employed = snapshot.employed;
 
   const suggestions = snapshot.founded
     ? ["build house", "how much for a market?", "advance day", "status"]
-    : ["build a city", "build a random city", "what can I build?"];
+    : ["build town hall", "build a random town", "what can I build?"];
 
   return (
     <main>
@@ -157,6 +155,7 @@ export default function Page() {
         credits={snapshot.credits}
         day={snapshot.day}
         population={population}
+        employed={employed}
         onCentre={() => cityRef.current?.centre()}
       />
       <ChatConsole

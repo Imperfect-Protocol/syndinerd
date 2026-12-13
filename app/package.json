@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "next dev -p 3100",
     "build": "next build",
+    "bundle": "npx next-bundle",
+    "bundle-wasmer": "npm run bundle && cp wasmer.toml app.yaml .next-bundle/",
     "start": "next start -p 3100",
     "lint": "next lint"
   },
