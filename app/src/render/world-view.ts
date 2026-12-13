@@ -20,9 +20,8 @@ import type {
   WgpuTextureView, WgpuBindGroup, WgpuBindGroupLayout,
 } from "imperfect-graphics";
 import type { Terrain } from "@/lib/world/terrain";
-import { TerrainField, WORLD_SIZE, elevationOf } from "@/lib/world/terrain";
-import type { FlatPatch } from "@/lib/world/terrain";
-import { GroundClump, GROUND_RADIUS } from "./ground-clump";
+import { FLATS_CAPACITY, TerrainField, WORLD_SIZE, elevationOf } from "@/lib/world/terrain";
+import type { FlatPatch } from "@/lib/world/terrain";import { GroundClump, GROUND_RADIUS } from "./ground-clump";
 import { HighlightClump } from "./highlight-clump";
 import { BoxClump } from "./box-clump";
 import { WedgeClump } from "./wedge-clump";
@@ -166,7 +165,7 @@ export class WorldView {
     });
     WorldView.upload(gpu, noiseTexture, WorldView.noiseData(), 256 * 4, 256, 256);
 
-    const flatsUniform = GpuBuffer.create(gpu, 1040, BUF.UNIFORM | BUF.COPY_DST);
+    const flatsUniform = GpuBuffer.create(gpu, (1 + 2 * FLATS_CAPACITY) * 16, BUF.UNIFORM | BUF.COPY_DST);
 
     const group0Layout = dev.createBindGroupLayout({
       entries: [
@@ -370,9 +369,9 @@ export class WorldView {
   setFlats(flats: FlatPatch[]): void {
     this.flats = flats;
     this.field.flats = flats;   // building seating follows the cuts
-    const data = new Float32Array(65 * 4);
-    data[0] = Math.min(flats.length, 32);
-    flats.slice(0, 32).forEach((f, i) => {
+    const data = new Float32Array((1 + 2 * FLATS_CAPACITY) * 4);
+    data[0] = Math.min(flats.length, FLATS_CAPACITY);
+    flats.slice(0, FLATS_CAPACITY).forEach((f, i) => {
       data.set([f.x, f.y, f.w, f.d], (1 + 2 * i) * 4);
       data.set([f.z, 0, 0, 0], (2 + 2 * i) * 4);
     });

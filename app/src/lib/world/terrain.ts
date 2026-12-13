@@ -15,6 +15,10 @@ const DEFAULT_ORIGIN = -WORLD_SIZE / 2;
 export const SEA = 0.34;
 export const BEACH = 0.43;
 
+/** How many flat patches (building terraces + road tiles) the GPU
+ *  uniform can hold. The WGSL law sizes its array from this. */
+export const FLATS_CAPACITY = 512;
+
 /** How many tiles the highest land rises above the waterline. The world is
  *  drawn with real relief now, but deliberately LOW relief — the isometric
  *  view should read as gentle ground, not mountains. */

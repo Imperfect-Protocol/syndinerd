@@ -50,3 +50,16 @@
   blocked inland; overlap + too-close rejected by preview AND click alike;
   house next to a hand-laid road faces it (rot 2); no 2×2 road blocks after
   placements; car park builds, is concrete, has template.
+
+## Amendment (2026-12-13): level roads
+
+Roads are now cut into the terrain like buildings: every painted road tile
+gets its own 1×1 FlatPatch at the tile's lowest corner height — the surface
+never leans sideways, while tile-to-tile the road may still climb along its
+axis; junction/bend tiles are flat like every tile. A road tile touching a
+building's concrete is cut to that terrace's level, so road and building
+meet flush. The flats uniform was enlarged from 32 to 512 patches
+(`FLATS_CAPACITY` in terrain.ts, shared into the WGSL law and
+WorldView.setFlats); heightAt clamps the tile and its recorded elevation
+follows the cut. Cuts are applied in `layRoad` (deduped, capacity-guarded,
+skipping already-cut tiles).

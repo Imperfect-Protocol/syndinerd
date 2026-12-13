@@ -2,7 +2,7 @@
 // may phrase replies, but credits, placement and daily ledger are decided HERE,
 // never by the model. Runs identically in the browser and in the /api/god route.
 
-import { TILE, Terrain, generateTerrain, isBuildable, isWater, WORLD_SIZE, FlatPatch } from "@/lib/world/terrain";
+import { TILE, Terrain, generateTerrain, isBuildable, isWater, WORLD_SIZE, FlatPatch, FLATS_CAPACITY } from "@/lib/world/terrain";
 import { rotatedFootprint } from "@/render/templates";
 
 export const STARTING_CREDITS = 10_000;
@@ -930,8 +930,44 @@ export class God {
 
   private layRoad(building: Building): void {
     if (building.kind === "fishboat") return;
+    const size = WORLD_SIZE;
+    const oI = this.terrain.originI;
+    const oJ = this.terrain.originJ;
+    const cut = new Set<number>();
     for (const [x, y] of this.planRoad(building)) {
-      this.terrain.tiles[y * WORLD_SIZE + x] = TILE.ROAD;
+      const idx = y * size + x;
+      if (cut.has(idx)) continue;
+      cut.add(idx);
+      const wasRoad = this.terrain.tiles[idx] === TILE.ROAD;
+      this.terrain.tiles[idx] = TILE.ROAD;
+
+      // a road tile is LEVEL: cut it flat at its lowest corner, so it
+      // never leans sideways; tile-to-tile the road may still climb
+      // along its axis, and a junction tile is flat like every tile.
+      // A tile touching a building's concrete is cut to the terrace's
+      // level — road and building meet flush.
+      let z = Infinity;
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const cx = x + dx;
+          const cy = y + dy;
+          if (cx < 0 || cy < 0 || cx >= size || cy >= size) continue;
+          z = Math.min(z, this.terrain.heights[cy * size + cx]);
+        }
+      }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+        const nIdx = ny * size + nx;
+        if (this.terrain.tiles[nIdx] === TILE.CONCRETE)
+          z = Math.min(z, this.terrain.heights[nIdx]);
+      }
+      if (!Number.isFinite(z)) continue;
+      if (wasRoad) continue; // it already carries its flat cut
+      if (this.state.flats.length >= FLATS_CAPACITY) continue;
+      this.state.flats.push({ x: oI + x, y: oJ + y, w: 1, d: 1, z });
+      this.terrain.heights[idx] = Math.min(this.terrain.heights[idx], z);
     }
   }
 

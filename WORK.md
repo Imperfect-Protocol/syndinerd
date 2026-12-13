@@ -101,3 +101,13 @@ The Fetch.ai bridge (/api/god/agent) now auto-resolves pending placements determ
 - **Details:** [docs/people-and-harbours.md](docs/people-and-harbours.md)
 
 Population display is now "employed / total" (e.g. Pop 5 / 12). Every work employs its people cost (dock 2, market 12, church 8, yard 2, car park 1, boat 4); employment can never exceed the population, so a fully-staffed town must grow houses before hiring more works. People-cap rules unchanged (requirement gates the first, per-N the rest).
+
+## level-roads
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-13)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/roadside-placement-and-preview.md](docs/roadside-placement-and-preview.md)
+
+Roads are cut flat per tile (no sideways lean), may still climb along their axis, junction tiles are flat, and road tiles touching a building's concrete are cut to the terrace level. Flats uniform enlarged 32 → 512 patches.

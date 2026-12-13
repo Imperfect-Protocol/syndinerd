@@ -11,8 +11,7 @@
  * `RELIEF` tiles at full height and leaves water flat. The surface is still
  * sampled over an unbounded plane — panning never reaches an edge.
  */
-import { BEACH, RELIEF, SEA } from "@/lib/world/terrain";
-
+import { BEACH, FLATS_CAPACITY, RELIEF, SEA } from "@/lib/world/terrain";
 export const TERRAIN_WGSL = /* wgsl */ `
 const SEA   : f32 = ${SEA};
 const BEACH : f32 = ${BEACH};
@@ -53,7 +52,7 @@ fn worldSeed() -> i32 {
 // patches; patch i is flats[1+2i] = (x, y, w, d) and flats[2+2i] = (z,...).
 // Inside a patch the field is min(noise, z) — the terrain is cut to fit
 // the buildings, exactly like TerrainField.heightAt on the CPU.
-@group(0) @binding(5) var<uniform> flats : array<vec4<f32>, 65>;
+@group(0) @binding(5) var<uniform> flats : array<vec4<f32>, ${1 + 2 * FLATS_CAPACITY}>;
 
 fn flatClamp(hIn : f32, p : vec2<f32>) -> f32 {
   var h = hIn;
