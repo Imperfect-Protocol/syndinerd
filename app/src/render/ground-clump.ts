@@ -27,7 +27,7 @@ import type {
   WgpuBindGroup, WgpuBindGroupLayout,
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
-import { TILE, WORLD_SIZE } from "@/lib/world/terrain";
+import { NOISE_LAYERS, TILE, WORLD_SIZE } from "@/lib/world/terrain";
 import { TERRAIN_WGSL } from "./terrain-wgsl";
 import { rotatedFootprint, type BuildingRef } from "./templates";
 import type { BuildingKind } from "@/lib/economy/god";
@@ -82,7 +82,7 @@ fn terrainColour(p : vec2<f32>, h : f32) -> vec3<f32> {
   c = mix(c, grass, smoothstep(BEACH - 0.02, BEACH + 0.06, h));
 
   // scree pockets on the high land, blended by the ore field
-  let ore = value2(p, 5.3333333, s + 404);
+  let ore = value2(p, ${NOISE_LAYERS.ore.cells}, layerSalt(s, ${NOISE_LAYERS.ore.mul}, ${NOISE_LAYERS.ore.add}));
   let land = smoothstep(BEACH, BEACH + 0.05, h);
   c = mix(c, vec3<f32>(0.50, 0.48, 0.45), smoothstep(0.70, 0.80, ore) * land);
 

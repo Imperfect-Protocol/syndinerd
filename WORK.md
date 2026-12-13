@@ -224,3 +224,13 @@ The building hover balloon now uses the chat console's glass theme: `var(--glass
 - **Details:** [docs/hover-balloon-after-drag.md](docs/hover-balloon-after-drag.md)
 
 `WorldView.onPointerEnd` now clears `dragMoved`, so hover picking (pointer cursor + balloon) resumes on the first pointer move after a map drag instead of waiting for another click to reset the flag. Verified in-browser after a synthetic drag; `tsc --noEmit` clean.
+
+## terrain-noise-salt-sync
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/terrain-noise-salt-sync.md](docs/terrain-noise-salt-sync.md)
+
+The reseeded CPU terrain (`seed * mul + add`) and its WGSL twin are back in sync: `NOISE_LAYERS` in `lib/world/terrain.ts` is now the single salt schedule, and `terrain-wgsl.ts` (low/mid/fine) plus `ground-clump.ts` (ore) interpolate it instead of the stale `s + 101/202/303/404` literals. Placement, the drawn ground and `/show` maps agree again. Verified in-browser (grass tile places a house, water tile refuses) and `tsc --noEmit` is clean.

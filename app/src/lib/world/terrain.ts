@@ -30,6 +30,17 @@ export const RELIEF = 4.0;
  *  in TerrainField and its WGSL twin alike. */
 export const FEATURE_SCALE = 1;
 
+/** The one salt schedule for the field's four noises, shared verbatim with
+ *  the WGSL twin: layer salt = seed * mul + add, sampled with `cells`
+ *  lattice cells. Keeping it here means reseeding moves the economy's CPU
+ *  field and the drawn ground together, so placement and `/show` agree. */
+export const NOISE_LAYERS = {
+  low: { mul: 3, add: 5, cells: (WORLD_SIZE / 5) * FEATURE_SCALE },
+  mid: { mul: 7, add: 11, cells: (WORLD_SIZE / 11) * FEATURE_SCALE },
+  fine: { mul: 11, add: 3, cells: (WORLD_SIZE / 23) * FEATURE_SCALE },
+  ore: { mul: 5, add: 7, cells: (WORLD_SIZE / 9) * FEATURE_SCALE },
+} as const;
+
 /** The render elevation (tiles, z) of a field height: water stays at the
  *  plane, land rises gently from the shoreline. */
 export function elevationOf(height: number): number {
@@ -95,10 +106,14 @@ export class TerrainField {
   flats: FlatPatch[] = [];
 
   constructor(readonly seed: number) {
-    this.low = tileNoise2D(seed + 101, (WORLD_SIZE / 5) * FEATURE_SCALE);
-    this.mid = tileNoise2D(seed + 202, (WORLD_SIZE / 11) * FEATURE_SCALE);
-    this.fine = tileNoise2D(seed + 303, (WORLD_SIZE / 23) * FEATURE_SCALE);
-    this.ore = tileNoise2D(seed + 404, (WORLD_SIZE / 9) * FEATURE_SCALE);
+    this.low = tileNoise2D(
+      seed * NOISE_LAYERS.low.mul + NOISE_LAYERS.low.add, NOISE_LAYERS.low.cells);
+    this.mid = tileNoise2D(
+      seed * NOISE_LAYERS.mid.mul + NOISE_LAYERS.mid.add, NOISE_LAYERS.mid.cells);
+    this.fine = tileNoise2D(
+      seed * NOISE_LAYERS.fine.mul + NOISE_LAYERS.fine.add, NOISE_LAYERS.fine.cells);
+    this.ore = tileNoise2D(
+      seed * NOISE_LAYERS.ore.mul + NOISE_LAYERS.ore.add, NOISE_LAYERS.ore.cells);
   }
 
   /** The continuous height, 0..1, at a global tile coordinate. */

@@ -11,7 +11,7 @@
  * `RELIEF` tiles at full height and leaves water flat. The surface is still
  * sampled over an unbounded plane — panning never reaches an edge.
  */
-import { BEACH, RELIEF, SEA, WORLD_SIZE } from "@/lib/world/terrain";
+import { BEACH, NOISE_LAYERS, RELIEF, SEA, WORLD_SIZE } from "@/lib/world/terrain";
 export const TERRAIN_WGSL = /* wgsl */ `
 const SEA   : f32 = ${SEA};
 const BEACH : f32 = ${BEACH};
@@ -89,13 +89,18 @@ fn flatClamp(hIn : f32, p : vec2<f32>) -> f32 {
   return h;
 }
 
+// the shared salt schedule (NOISE_LAYERS in lib/world/terrain.ts)
+fn layerSalt(s : i32, mul : i32, add : i32) -> i32 {
+  return s * mul + add;
+}
+
 // the continuous field height, 0..1 (below SEA is water); named apart
 // from WGSL_COMMON's texture-reading heightAt.
 fn fieldHeight(p : vec2<f32>) -> f32 {
   let s = worldSeed();
-  return flatClamp(0.55 * value2(p, 9.6, s + 101)
-       + 0.30 * value2(p, 4.3636363, s + 202)
-       + 0.15 * value2(p, 2.0869565, s + 303), p);
+  return flatClamp(0.55 * value2(p, ${NOISE_LAYERS.low.cells}, layerSalt(s, ${NOISE_LAYERS.low.mul}, ${NOISE_LAYERS.low.add}))
+       + 0.30 * value2(p, ${NOISE_LAYERS.mid.cells}, layerSalt(s, ${NOISE_LAYERS.mid.mul}, ${NOISE_LAYERS.mid.add}))
+       + 0.15 * value2(p, ${NOISE_LAYERS.fine.cells}, layerSalt(s, ${NOISE_LAYERS.fine.mul}, ${NOISE_LAYERS.fine.add})), p);
 }
 
 // the drawn elevation in tiles: water is the z=0 plane, land rises gently
