@@ -11,6 +11,9 @@ Console debug commands starting with `/show` render exactly ONE map on screen:
 - `/show buildingsmap` — bright grey for buildings, dark grey for other.
 - `/show roadsmap` — dark grey for roads, bright grey for other.
 - `/show heightmap` — hipsometric ramp: dark blue, azure, green, yellow, red, dark red.
+- `/show shadowmap` — the traced shadow grid itself: lit white, shadow black,
+  outside the 48×48 plot mid-grey (added with shadow mapping; see
+  `feature-commands-shadowmap.md`).
 - `/show <any other name>` — some deterministic colour coding.
 - `/show composite` — back to normal rendering.
 

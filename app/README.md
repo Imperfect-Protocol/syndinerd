@@ -44,24 +44,26 @@ status                                → ledger, population, next goal
 what can I build?                     → full catalogue
 ```
 
-Start: **10,000 credits**. Founding a city: **1,000**.
+Start: **12,000 credits**. Founding a city: **1,000**.
 
 ## The ledger
 
 Every work takes time to raise and renders as a building site of small
-concrete boxes until complete. Build days: Town Hall 7, Church 20,
-Market 14, Yard 5, Fishing Boat 3, House 2, Car Park 2, Dock 1.
+concrete boxes until complete. Build days: Town Hall 7, Church 12,
+Market 5, Yard 5, Fishing Boat 3, House 2, Car Park 2, Dock 1.
 
-Each day the ledger moves:
+Each day the settlement moves (`settleDay()` in
+`src/lib/economy/ledger.ts` — one pure function, integer credits):
 
 - **upkeep** per work (unchanged);
-- **road maintenance** — 1 credit per road square;
-- **haulage** — 1 credit per road square of each supplied market's
+- **road maintenance** — 1 credit per 10 road squares;
+- **haulage** — 1 credit per 5 squares of each supplied market's
   dock→market and yard→market route;
-- **commutes** — 2 credits per road square per worker per day; the God
-  keeps a per-person ledger (home, job, commute in road squares);
-- **fish** — a boat lands 24 fish a day; each settler buys one fish
-  every 2 days at 1 credit; a market sells up to 12 fish a day; the
+- **commutes** — the first 20 squares are walked free, then 1 credit per
+  further 20 squares per worker per day; the God keeps a per-person
+  ledger (home, job, commute in road squares);
+- **fish** — a boat lands 24 fish a day; each settler buys one fish a
+  day at 4 credits; a supplied market sells up to 40 fish a day; the
   surplus waits in the yards (50 fish each) or rots.
 
 Each market claims the nearest free dock and yard by road distance —
@@ -76,6 +78,8 @@ src/lib/world/terrain.ts     terrain law (CPU twin of terrain-wgsl.ts): value no
 src/lib/world/rng.ts         mulberry32 + value noise
 src/lib/economy/god.ts       THE authoritative God: quotes, placement, daily ledger,
                              per-tile occupancy + plaza bitmaps, road pathing
+src/lib/economy/ledger.ts    the daily settlement as one pure function: prices,
+                             transport rates, settleDay (integer credits)
 src/render/terrain-wgsl.ts   the terrain law in WGSL + the elevation bitmaps (binding 5)
 src/render/ground-clump.ts   infinite ground mesh, road/concrete overlay, claim grid
 src/render/templates.ts      canonical building templates → GPU instances

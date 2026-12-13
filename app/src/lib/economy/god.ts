@@ -2,10 +2,24 @@
 // may phrase replies, but credits, placement and daily ledger are decided HERE,
 // never by the model. Runs identically in the browser and in the /api/god route.
 
-import { TILE, Terrain, generateTerrain, isBuildable, isWater, WORLD_SIZE, FlatPatch, FLATS_CAPACITY } from "@/lib/world/terrain";
+import { TILE, generateTerrain, isBuildable, isWater, WORLD_SIZE, FLATS_CAPACITY, type Terrain, type FlatPatch } from "@/lib/world/terrain";
 import { rotatedFootprint } from "@/render/templates";
+import {
+  COMMUTE_FREE_SQUARES,
+  COMMUTE_SQUARES_PER_CREDIT,
+  DEMAND_DAYS,
+  FISH_PRICE,
+  HAUL_SQUARES_PER_CREDIT,
+  ROAD_SQUARES_PER_CREDIT,
+  commuteCostOf,
+  settleDay,
+  type Ledger,
+  type SupplyLine,
+} from "./ledger";
 
-export const STARTING_CREDITS = 10_000;
+export { DEMAND_DAYS, FISH_PRICE } from "./ledger";
+
+export const STARTING_CREDITS = 12_000;
 export const FOUNDING_COST = 1_000;
 
 export type BuildingKind =
@@ -41,21 +55,22 @@ export interface AssetSpec {
   stores?: number;
 }
 
+/** Fish one market sells a day — quoted in the catalogue and its balloon. */
+const MARKET_SELLS = 40;
+
 export const ASSETS: Record<BuildingKind, AssetSpec> = {
-  town_hall: { kind: "town_hall", label: "Town Hall", cost: 2_000, upkeep: 5, requires: [], needsWater: false, provides: 4, buildDays: 7, description: "The civic centre. Unlocks the rest of the town." },
+  town_hall: { kind: "town_hall", label: "Town Hall", cost: FOUNDING_COST, upkeep: 5, requires: [], needsWater: false, provides: 4, buildDays: 7, description: "The civic centre. Unlocks the rest of the town." },
   house: { kind: "house", label: "Private House", cost: 500, upkeep: 2, requires: ["town_hall"], needsWater: false, provides: 8, buildDays: 2, description: "Homes for eight settlers." },
   dock: { kind: "dock", label: "Dock", cost: 800, upkeep: 4, requires: ["town_hall"], needsWater: true, people: 2, peoplePer: 12, buildDays: 1, description: "Must touch the water, road side on dry land. Berths for 4 boats." },
   fishboat: { kind: "fishboat", label: "Fishing Boat", cost: 1_200, upkeep: 5, requires: ["dock"], needsWater: true, people: 4, buildDays: 3, catch: 24, description: "Lands 24 fish a day near its dock (within 5 tiles of it). Max 4 per dock." },
-  market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, people: 12, peoplePer: 120, buildDays: 14, sells: 12, description: "Sells up to 12 fish a day. Needs a dock and a yard connected by road, or there are no sales." },
-  church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 8, peoplePer: 36, buildDays: 20, description: "Raises the settlement's appeal." },
+  market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, people: 12, peoplePer: 30, buildDays: 5, sells: MARKET_SELLS, description: `Sells up to ${MARKET_SELLS} fish a day. Needs a dock and a yard connected by road, or there are no sales.` },
+  church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 8, peoplePer: 36, buildDays: 12, description: "Raises the settlement's appeal." },
   yard: { kind: "yard", label: "Yard", cost: 600, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 2, peoplePer: 12, buildDays: 5, stores: 50, description: "Stores up to 50 fish. +10% market revenue per yard." },
   car_park: { kind: "car_park", label: "Car Park", cost: 300, upkeep: 1, requires: ["town_hall"], needsWater: false, people: 1, peoplePer: 12, buildDays: 2, description: "Paved parking by the road. The carts finally have somewhere to go." },
 };
 
-/** The fish price, and how often a settler buys one (one fish every
- *  DEMAND_DAYS days per housed settler). */
-export const FISH_PRICE = 1;
-export const DEMAND_DAYS = 2;
+/** The fish price and demand cadence live with the ledger's arithmetic:
+ *  see `FISH_PRICE` and `DEMAND_DAYS` re-exported above. */
 
 export interface Building {
   id: number;
@@ -106,6 +121,15 @@ export interface PersonLedger {
   home: number;
   job: number;
   commute: number;
+}
+
+/** One market's road link to the dock that lands its fish and the yard
+ *  that stores them; a market missing either has no sales. */
+export interface MarketSupply {
+  dock: Building | null;
+  yard: Building | null;
+  dockDist: number;
+  yardDist: number;
 }
 
 export interface GodResult {
@@ -348,14 +372,13 @@ export class God {
       lines.push(this.isComplete(b) ? `${workers}/${a.people} at work` : `${a.people} jobs when done`);
       if (this.isComplete(b)) {
         const commutes = this.state.people.filter((p) => p.job === b.id);
-        const cost = commutes.reduce((sum, p) => sum + 2 * p.commute, 0);
+        const cost = commutes.reduce((sum, p) => sum + commuteCostOf(p.commute), 0);
         lines.push(`commutes ${cost} credits/day`);
       }
     }
     if (b.kind === "fishboat") lines.push(`lands ${a.catch} fish/day`);
     if (b.kind === "yard") {
-      const yards = this.state.buildings.filter((q) => q.kind === "yard" && this.isComplete(q)).length;
-      lines.push(`stores up to ${yards * (a.stores ?? 0)} fish (town holds ${this.state.fish})`);
+      lines.push(`stores up to ${this.yardStores()} fish (town holds ${this.state.fish})`);
     }
     if (b.kind === "market") {
       if (!this.isComplete(b)) {
@@ -364,7 +387,7 @@ export class God {
         const s = this.marketSupply().get(b.id);
         if (s?.dock && s.yard) {
           lines.push(`supplied — dock ${s.dockDist} squares, yard ${s.yardDist} squares`);
-          lines.push(`sells up to ${a.sells} fish/day at ${FISH_PRICE} credit each`);
+          lines.push(`sells up to ${a.sells} fish/day at ${FISH_PRICE} credits each`);
         } else {
           lines.push("UNSUPPLIED — no dock or no yard by road: no sales, only upkeep");
         }
@@ -689,7 +712,10 @@ export class God {
         return this.say(`Even a random founding needs **${fmt(FOUNDING_COST)} credits**, and the treasury holds ${fmt(this.state.credits)}.`);
       const dirs = ["at the east coast", "at the west shore", "on the northern coast", "by the southern water"];
       const where = dirs[Math.floor(hashableJitter(this.state.seed, this.state.day) * dirs.length)];
-      const spot = this.findSpot(where, { preferWater: true, preferEast: /east/.test(where), kind: "town_hall" });
+      let spot = this.findSpot(where, { preferWater: true, preferEast: /east/.test(where), kind: "town_hall" });
+      // with large terrain features the starting window may hold no shore
+      // at all — fall back to any dry ground rather than founding nothing
+      if (!spot) spot = this.findSpot("", { preferWater: false, preferEast: false, kind: "town_hall" });
       if (!spot) return this.say("I scanned the whole coast and found no dry ground for even a random founding.");
       this.state.credits -= FOUNDING_COST;
       spent += FOUNDING_COST;
@@ -751,8 +777,8 @@ export class God {
    *  order) claims the nearest complete dock and the nearest complete
    *  yard by road distance — each dock and yard serves one market only.
    *  A market without either connection has no sales, only upkeep. */
-  private marketSupply(): Map<number, { dock: Building | null; yard: Building | null; dockDist: number; yardDist: number }> {
-    const supply = new Map<number, { dock: Building | null; yard: Building | null; dockDist: number; yardDist: number }>();
+  private marketSupply(): Map<number, MarketSupply> {
+    const supply = new Map<number, MarketSupply>();
     const markets = this.state.buildings.filter((b) => b.kind === "market" && this.isComplete(b)).sort((x, y) => x.id - y.id);
     const docks = this.state.buildings.filter((b) => b.kind === "dock" && this.isComplete(b)).sort((x, y) => x.id - y.id);
     const yards = this.state.buildings.filter((b) => b.kind === "yard" && this.isComplete(b)).sort((x, y) => x.id - y.id);
@@ -780,6 +806,39 @@ export class God {
     return supply;
   }
 
+  /** The day's settlement from the town's facts — the one arithmetic the
+   *  reply, the status report and the simulation all quote. */
+  private ledgerOf(supply: ReadonlyMap<number, MarketSupply>, roadSquares: number): Ledger {
+    const lines: SupplyLine[] = [...supply.values()]
+      .filter((s) => s.dock && s.yard)
+      .map((s) => ({ dockDist: s.dockDist, yardDist: s.yardDist }));
+    return settleDay({
+      population: this.population(),
+      people: this.state.people,
+      roadSquares,
+      supply: lines,
+      fish: this.state.fish,
+      upkeep: this.state.buildings.reduce((sum, b) => sum + ASSETS[b.kind].upkeep, 0),
+      marketSells: ASSETS.market.sells ?? 0,
+      stores: this.yardStores(),
+    });
+  }
+
+  /** Road tiles laid across the plot, counted from the tile bitmap. */
+  private roadSquares(): number {
+    let squares = 0;
+    for (let idx = 0; idx < WORLD_SIZE * WORLD_SIZE; idx++) {
+      if (this.terrain.tiles[idx] === TILE.ROAD) squares += 1;
+    }
+    return squares;
+  }
+
+  /** Fish the complete yards can hold. */
+  private yardStores(): number {
+    return this.state.buildings.filter((b) => b.kind === "yard" && this.isComplete(b)).length
+      * (ASSETS.yard.stores ?? 0);
+  }
+
   private advanceDay(): GodResult {
     this.state.day += 1;
 
@@ -787,45 +846,20 @@ export class God {
     const finished = this.state.buildings.filter((b) => b.placedDay + ASSETS[b.kind].buildDays === this.state.day);
     this.recomputePeople();
     const supply = this.marketSupply();
+    const roads = this.roadSquares();
 
     // the catch: complete boats only
     const boats = this.state.buildings.filter((b) => b.kind === "fishboat" && this.isComplete(b));
     const caught = boats.length * (ASSETS.fishboat.catch ?? 0);
     this.state.fish += caught;
 
-    // demand: each housed settler buys one fish every DEMAND_DAYS days
-    const demand = Math.floor(this.population() / DEMAND_DAYS);
+    // one settlement decides the fish kept, the credits earned, and the
+    // exact net this reply quotes
+    const ledger = this.ledgerOf(supply, roads);
+    this.state.fish = ledger.fishAfter;
+    this.state.credits += ledger.net;
+
     const supplied = [...supply.values()].filter((s) => s.dock && s.yard).length;
-    const sellCapacity = supplied * (ASSETS.market.sells ?? 0);
-    const sold = Math.min(demand, sellCapacity, this.state.fish);
-    this.state.fish -= sold;
-    const revenue = sold * FISH_PRICE;
-
-    // the surplus waits in the yards — what does not fit rots on the quay
-    const stores = this.state.buildings.filter((b) => b.kind === "yard" && this.isComplete(b)).length
-      * (ASSETS.yard.stores ?? 0);
-    const kept = Math.min(this.state.fish, stores);
-    const rotted = this.state.fish - kept;
-    this.state.fish = kept;
-
-    // transport: every road square is kept at a credit a day; hauling the
-    // catch and the goods along dock→market and yard→market costs a
-    // credit a square; every worker's commute costs two a square
-    let roads = 0;
-    for (let idx = 0; idx < WORLD_SIZE * WORLD_SIZE; idx++) {
-      if (this.terrain.tiles[idx] === TILE.ROAD) roads += 1;
-    }
-    const roadCost = roads;
-    let haulCost = 0;
-    for (const s of supply.values()) {
-      if (s.dock && s.yard) haulCost += s.dockDist + s.yardDist;
-    }
-    const commuteCost = this.state.people.reduce((sum, p) => sum + 2 * p.commute, 0);
-    const transport = roadCost + haulCost + commuteCost;
-
-    const upkeep = this.state.buildings.reduce((sum, b) => sum + ASSETS[b.kind].upkeep, 0);
-    this.state.credits += revenue - upkeep - transport;
-
     const parts: string[] = [];
     if (finished.length) {
       parts.push(`Finished: ${finished.map((b) => `the ${ASSETS[b.kind].label}`).join(", ")}.`);
@@ -842,22 +876,23 @@ export class God {
     if (unsuppliedWhy.length) {
       parts.push(`${unsuppliedWhy.join("; ")} — no sales there, only upkeep.`);
     }
-    if (sold > 0) {
-      parts.push(`The settlers bought ${sold} fish for ${fmt(revenue)} credits (demand ${demand}, the markets can sell ${sellCapacity} a day).`);
+    if (ledger.sold > 0) {
+      parts.push(`The settlers bought ${ledger.sold} fish for ${fmt(ledger.revenue)} credits (demand ${ledger.demand}, the markets can sell ${ledger.capacity} a day).`);
     } else if (supplied === 0 && this.count("market") > 0) {
       parts.push(unsuppliedWhy.length ? `Nothing was sold: ${unsuppliedWhy.join("; ")}.` : "Nothing was sold.");
     } else if (this.count("market") > 0) {
-      parts.push(`No buyers today — the settlers demand ${demand} fish a day.`);
+      parts.push(`No buyers today — the settlers demand ${ledger.demand} fish a day.`);
     }
-    if (this.state.fish > 0 || rotted > 0) {
-      parts.push(kept > 0
-        ? `The yards store ${this.state.fish} fish${rotted > 0 ? `; ${rotted} rotted for lack of space` : ""}.`
-        : `${rotted > 0 ? `${rotted} fish rotted` : `${this.state.fish} fish spoil`} — no yard stores the surplus.`);
+    if (ledger.fishAfter > 0 || ledger.rotted > 0) {
+      parts.push(ledger.stored > 0
+        ? `The yards store ${ledger.fishAfter} fish${ledger.rotted > 0 ? `; ${ledger.rotted} rotted for lack of space` : ""}.`
+        : `${ledger.rotted > 0 ? `${ledger.rotted} fish rotted` : `${ledger.fishAfter} fish spoil`} — no yard stores the surplus.`);
     }
-    parts.push(`Upkeep claimed ${fmt(upkeep)} credits. Haulage and commutes claimed ${fmt(transport)} — ${roads} road squares, ${fmt(haulCost)} to the markets, ${fmt(commuteCost)} in commutes.`);
-    const net = revenue - upkeep - transport;
+    parts.push(
+      `Upkeep claimed ${fmt(ledger.upkeep)} credits. Transport claimed ${fmt(ledger.transport)} — ${ledger.roadCost} for ${roads} road squares, ${ledger.haulCost} for haulage and ${ledger.commuteCost} in commutes.`
+    );
     return this.say(
-      `**Day ${this.state.day}.** ${parts.join(" ")} Net ${net >= 0 ? "+" : ""}${fmt(net)} credits. Treasury: **${fmt(this.state.credits)}**. ${this.nextGoal()}`
+      `**Day ${this.state.day}.** ${parts.join(" ")} Net ${ledger.net >= 0 ? "+" : ""}${fmt(ledger.net)} credits. Treasury: **${fmt(this.state.credits)}**. ${this.nextGoal()}`
     );
   }
   private status(): GodResult {
@@ -867,22 +902,15 @@ export class God {
     const inventory = counts.length
       ? counts.map((c) => `${c.n} ${c.a.label}${c.n > 1 ? "s" : ""}`).join(", ")
       : "nothing yet";
-    let roads = 0;
-    for (let idx = 0; idx < WORLD_SIZE * WORLD_SIZE; idx++) {
-      if (this.terrain.tiles[idx] === TILE.ROAD) roads += 1;
-    }
     this.recomputePeople();
     const supply = this.marketSupply();
-    const supplied = [...supply.values()].filter((s) => s.dock && s.yard).length;
-    const haulCost = [...supply.values()].reduce((sum, s) => sum + (s.dock && s.yard ? s.dockDist + s.yardDist : 0), 0);
-    const commuteCost = this.state.people.reduce((sum, p) => sum + 2 * p.commute, 0);
-    const stores = this.state.buildings.filter((b) => b.kind === "yard" && this.isComplete(b)).length * (ASSETS.yard.stores ?? 0);
-    const demand = Math.floor(this.population() / DEMAND_DAYS);
+    const roads = this.roadSquares();
+    const ledger = this.ledgerOf(supply, roads);
     const unsupplied = [...supply.values()].filter((s) => !s.dock || !s.yard).length;
     return this.say(
       `**Day ${this.state.day}.** Treasury **${fmt(this.state.credits)}** credits. The town employs **${this.employed()} of ${this.population()} people**. ` +
-      `The settlers demand ${demand} fish a day at ${FISH_PRICE} credit each; the yards hold ${this.state.fish} of ${stores} fish. ` +
-      `The roads run ${roads} squares; haulage ${fmt(haulCost)} and commutes ${fmt(commuteCost)} credits a day.` +
+      `The settlers demand ${ledger.demand} fish a day at ${FISH_PRICE} credits each; the markets can sell ${ledger.capacity} a day, and the yards hold ${this.state.fish} of ${this.yardStores()} fish. ` +
+      `The roads run ${roads} squares (${fmt(ledger.roadCost)} credits a day), haulage ${fmt(ledger.haulCost)} and commutes ${fmt(ledger.commuteCost)} — transport ${fmt(ledger.transport)} credits a day.` +
       (unsupplied ? ` **${unsupplied} market(s) stand unsupplied** — no sales there.` : "") +
       ` The town holds: ${inventory}. ${this.nextGoal()}`
     );
@@ -900,7 +928,9 @@ export class God {
       })
       .join("\n");
     return this.say(
-      `These are the works I can raise:\n${lines}\n\nThe Town Hall itself costs ${fmt(FOUNDING_COST)} credits to found. Treasury: ${fmt(this.state.credits)}.`
+      `These are the works I can raise:\n${lines}\n\nThe Town Hall itself costs ${fmt(FOUNDING_COST)} credits to found. Treasury: ${fmt(this.state.credits)}. ` +
+      `The land's prices: ${DEMAND_DAYS === 1 ? "every settler buys a fish a day" : `every settler buys a fish every ${DEMAND_DAYS} days`} for ${FISH_PRICE} credits, and a supplied market sells up to ${ASSETS.market.sells} fish a day. ` +
+      `Transport costs a credit per ${ROAD_SQUARES_PER_CREDIT} road squares, a credit per ${HAUL_SQUARES_PER_CREDIT} squares of haulage, and a credit per ${COMMUTE_SQUARES_PER_CREDIT} squares a worker walks beyond the first ${COMMUTE_FREE_SQUARES}.`
     );
   }
 

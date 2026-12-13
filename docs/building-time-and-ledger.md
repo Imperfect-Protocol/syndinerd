@@ -13,7 +13,7 @@ Every asset has `buildDays` (`ASSETS` in `src/lib/economy/god.ts`):
 | work | days | | work | days |
 |---|---|---|---|---|
 | Town Hall | 7 | | Yard | 5 |
-| Church | 20 | | Market | 14 |
+| Church | 12 | | Market | 5 |
 | House | 2 | | Car Park | 2 (assumed — not in the user's list) |
 | Dock | 1 | | Fishing Boat | 3 |
 
@@ -43,13 +43,17 @@ its dock.
 ## Daily tick (`advanceDay`)
 
 - completions are reported ("Finished: the Market.");
-- **road maintenance**: 1 credit per road square per day;
-- **haulage**: 1 credit per road square of each supplied market's
-  dock→market and yard→market route;
-- **commutes**: 2 credits per road square per worker per day;
+- the arithmetic is `settleDay()` in `src/lib/economy/ledger.ts` — one pure
+  function that `advanceDay`, `status` and the acceptance harness all read,
+  so the quoted net is the treasury delta;
+- **road maintenance**: 1 credit per 10 road squares (`ceil(squares / 10)`);
+- **haulage**: 1 credit per 5 squares of each supplied market's
+  dock→market and yard→market route (`ceil(distances / 5)`);
+- **commutes**: the first 20 squares are free, then 1 credit per further
+  20 squares per worker (`floor(max(0, commute − 20) / 20)`);
 - **fish**: complete boats land `catch` (24) fish each; demand is
-  `floor(population / 2)` (one fish per settler every 2 days) at
-  `FISH_PRICE` (1 credit); a supplied market sells up to `sells` (12)
+  `floor(population / DEMAND_DAYS)` = one fish per settler a day at
+  `FISH_PRICE` (4 credits); a supplied market sells up to `sells` (40)
   fish a day; the surplus waits in the yards (`stores`, 50 each) and
   what does not fit rots.
 

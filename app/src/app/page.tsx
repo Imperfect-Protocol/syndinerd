@@ -5,7 +5,7 @@ import CityView from "@/components/city-view";
 import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
-import { EconomyState, EconomySnapshot, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
+import { ASSETS, EconomyState, EconomySnapshot, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/render/templates";
 import { DEBUG_MAPS } from "@/render/world-view";
 
@@ -43,6 +43,7 @@ const WELCOME: ChatMessage = {  role: "god",
     `Every work rises the same way — \`build a house\` and click the map, or name an exact spot: \`build a house at 5,5\` (1,1 is the plot's north-east corner; the first number counts west from the east edge, the second south from the north edge). ` +
     `Buildings face the nearest road, and the preview shows the plaza and road they will claim. ` +
     `Raise houses, docks, boats, markets and car parks — and advance the days until the town turns a profit. ` +
+    `The economy in one line: every settler buys a fish a day for ${FISH_PRICE} credits, and a supplied market sells up to ${ASSETS.market.sells} a day. ` +
     `Impatient? Say \`build a random town\`. Ask \`what can I build?\` for the full catalogue.`,
 };
 

@@ -34,6 +34,22 @@ export interface CityViewHandle {
   setDebugMap(name: string): void;
 }
 
+/** The balloon's text with its numerals in gold — the same emphasis the
+ *  chat console gives a key figure in <strong>. */
+function BalloonNumbers({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\d+)/g).map((part, n) =>
+        /^\d/.test(part) ? (
+          <span key={n} className="balloon-number">{part}</span>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+}
+
 const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   { terrain, founded, buildings, flats, tilesVersion, onPlace, inspect },
   ref
@@ -131,6 +147,8 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     viewRef.current?.setBuildings(buildings);
   }, [buildings, viewReady]);
 
+
+
   // founding moves the terrain window; every tile edit replaces the plot.
   useEffect(() => {
     viewRef.current?.setTerrain(terrain, founded);
@@ -141,7 +159,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       <canvas ref={canvasRef} className="world-canvas" />
       {balloon && (
         <div className="building-balloon" style={{ left: balloon.x + 16, top: balloon.y + 16 }}>
-          {balloon.text}
+          <BalloonNumbers text={balloon.text} />
         </div>
       )}
       {error && (

@@ -184,3 +184,33 @@ Time dependency of everything: each work takes its build days (hall 7, church 20
 - **Details:** [docs/indexmap-hover-picking.md](docs/indexmap-hover-picking.md)
 
 Composite-mode hover now detects buildings by checking the index map: `WorldView.pickObject` ray-tests the orthographic view ray against each building's index footprint box (rotated footprint extruded by `templateHeight`, seated on its ground lift) and resolves the nearest object id; `CityView`/`page.tsx` pass that id to the new `God.inspectById` for the balloon. The old ±2 ground-tile neighbourhood probe in `inspectAt` is no longer used for hover. Verified in-browser: scanning the cursor over the demo town resolves Town Hall and Private House balloons with correct numbers, empty ground shows none; `tsc --noEmit` clean.
+
+## feature-commands-shadowmap
+
+- **Who:** Muse Ember (opencode)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/feature-commands-shadowmap.md](docs/feature-commands-shadowmap.md)
+
+`/show caps` lists feature toggles; `/enable`/`/disable relief mapping|shadow mapping` (aliases accepted) switch them live via `WorldView.featureState` (seeded from library DEFAULT_FEATURES; relief reseats buildings + retraces). Relief off zeroes `surfaceZ` (frame.features.y gate) and CPU lifts. Shadow mapping: CPU raytrace from each of the 49x49 tile-square vertices toward an isometric sun (pitch 60deg, bearing 225deg/from SW) against building boxes, only inside the 48x48 plot, signature-cached so it retraces once per building change; uploaded to binding 6 (49x49 r32float, 256B-aligned rows), ground shader bilinearly samples and multiplies shadowed colour by 0.5 when features.z is on. Verified in-browser: caps lists/toggles, shadow on/off pixel-differs (1152 px around the demo buildings), relief off renders flat and restores; `tsc --noEmit` clean.
+
+## economy-rebalance
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/economy-rebalance.md](docs/economy-rebalance.md)
+
+Rebalanced the town economy for a 40-square average commute: fish now sell at 4 credits with demand = population, a market sells 40/day and builds in 5 days, transport is priced per N squares (roads 1/10, haulage 1/5, commutes 1/20 beyond a free 20), starting credits are 12,000 and the hall costs its quoted 1,000. The settlement is one pure function (`lib/economy/ledger.ts` → `settleDay`) used by `advanceDay`, `status` and the new `scripts/economy-check.mts` harness, so the quoted net is the treasury delta. Reference town now nets +69/day at a 38.9-square mean commute; build-out low point is above 2,000; failure modes still lose 60+/day. 28 harness checks pass, `tsc --noEmit` clean.
+
+## balloon-chat-theme
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-13
+- **Status:** Done
+- **Completed:** 2026-12-13
+- **Details:** [docs/balloon-chat-theme.md](docs/balloon-chat-theme.md)
+
+The building hover balloon now uses the chat console's glass theme: `var(--glass)` background (`rgba(14,18,24,0.72)`), `var(--glass-border)` edge, `var(--text)` white text, `backdrop-filter: blur(14px)` and a 10px radius; its numerals are wrapped by `BalloonNumbers` in `city-view.tsx` and coloured `var(--gold)`, the console's `<strong>` accent. Its old green-black palette and the app's only light-mode override are gone; `tsc --noEmit` and `next build` are clean.

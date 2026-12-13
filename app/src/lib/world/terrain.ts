@@ -19,10 +19,16 @@ export const BEACH = 0.43;
  *  uniform can hold. The WGSL law sizes its array from this. */
 export const FLATS_CAPACITY = 512;
 
-/** How many tiles the highest land rises above the waterline. The world is
- *  drawn with real relief now, but deliberately LOW relief — the isometric
- *  view should read as gentle ground, not mountains. */
+/** How many tiles the highest land rises above the waterline. Tall relief:
+ *  with features scaled 4× wide, the amplitude keeps hills reading as
+ *  hills in the isometric view. Building/road flats still cut terraces. */
 export const RELIEF = 4.0;
+
+/** Spatial scale of the procedural features (hills, lakes, ore pockets)
+ *  relative to one tile: 2 makes every hill/lake span ~2× more tiles, so
+ *  landforms read larger compared to houses. Applied to every noise cell
+ *  in TerrainField and its WGSL twin alike. */
+export const FEATURE_SCALE = 1;
 
 /** The render elevation (tiles, z) of a field height: water stays at the
  *  plane, land rises gently from the shoreline. */
@@ -89,10 +95,10 @@ export class TerrainField {
   flats: FlatPatch[] = [];
 
   constructor(readonly seed: number) {
-    this.low = tileNoise2D(seed + 101, WORLD_SIZE / 5);
-    this.mid = tileNoise2D(seed + 202, WORLD_SIZE / 11);
-    this.fine = tileNoise2D(seed + 303, WORLD_SIZE / 23);
-    this.ore = tileNoise2D(seed + 404, WORLD_SIZE / 9);
+    this.low = tileNoise2D(seed + 101, (WORLD_SIZE / 5) * FEATURE_SCALE);
+    this.mid = tileNoise2D(seed + 202, (WORLD_SIZE / 11) * FEATURE_SCALE);
+    this.fine = tileNoise2D(seed + 303, (WORLD_SIZE / 23) * FEATURE_SCALE);
+    this.ore = tileNoise2D(seed + 404, (WORLD_SIZE / 9) * FEATURE_SCALE);
   }
 
   /** The continuous height, 0..1, at a global tile coordinate. */

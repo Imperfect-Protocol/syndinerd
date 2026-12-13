@@ -18,7 +18,10 @@ window at screen centre. This document records what was actually delivered.
   tile coordinates. Panning or zooming out never reaches an edge, a chunk
   border, or a refill; there is no island frame baked into the field.
 - **Low relief, not flat.** Land rises gently out of a flat sea plane
-  (`RELIEF = 4` tiles at full height). Water stays at `z = 0`; sand, grass and
+  (`RELIEF = 8` tiles at full height; procedural features are also scaled
+  2× wide via `FEATURE_SCALE`, so hills/lakes span ~2× more tiles than
+  houses — random founding falls back to any dry ground when the starting
+  window holds no shore). Water stays at `z = 0`; sand, grass and
   gravel are painted per pixel and shaded by the scene's one sun using the
   field's normal.
 - **Claim window.** The 48×48 plot at screen centre is drawn full brightness
