@@ -49,19 +49,82 @@ Start: **10,000 credits**. Founding a city: **1,000**.
 ## Architecture
 
 ```
-src/lib/world/terrain.ts    seeded value-noise → 48×48 tile ids (coherent coasts)
-src/lib/world/rng.ts        mulberry32 + value noise
-src/lib/economy/god.ts      THE authoritative God: quotes, placement, daily ledger
-src/lib/render/renderer.ts  WebGPU: tile instancing, additive grid pass, cube boxes
-src/lib/render/iso-camera.ts orthographic true-isometric view-projection
-src/components/…            city view, navbar, folding chat console
-src/app/api/god/route.ts    Nebius voice with hard 8s timeout, fails soft
+src/lib/world/terrain.ts     terrain law (CPU twin of terrain-wgsl.ts): value noise,
+                             tile ids, FlatPatch cuts, heightAt
+src/lib/world/rng.ts         mulberry32 + value noise
+src/lib/economy/god.ts       THE authoritative God: quotes, placement, daily ledger,
+                             per-tile occupancy + plaza bitmaps, road pathing
+src/render/terrain-wgsl.ts   the terrain law in WGSL + the elevation bitmaps (binding 5)
+src/render/ground-clump.ts   infinite ground mesh, road/concrete overlay, claim grid
+src/render/templates.ts      canonical building templates → GPU instances
+src/render/world-view.ts     renderer conductor: bind groups, placement preview,
+                             the bitmap bake (setFlats)
+src/components/…             city view, navbar, folding chat console
+src/app/api/god/route.ts     Nebius voice with hard 8s timeout, fails soft
+src/app/api/god/agent/       Fetch.ai agent bridge (AGENT_TOKEN) + state endpoint
 ```
 
 Design rules (Rust model, JS output): one concept, one type; explicit state
 transitions (`propose → pending → confirm`); the deterministic tool owns state,
 the model owns tone. Pipeline inspired by `skynerd_genesis` (single render pass,
 instanced clumps), reduced to a flat world.
+
+## The elevation bitmaps
+
+The ground height composes **four sources**, read in O(1) — never a loop
+over objects or patches (that was a framerate killer once roads added
+hundreds of cuts):
+
+1. **procedural terrain** — seeded value noise, computed in the shader;
+   encodes water vs land (water lies flat at the sea plane);
+2. **buildings bitmap** — base elevation of each building's terrace;
+3. **roads bitmap** — base elevation of each road tile's bed;
+4. **boats bitmap** — base elevation of each boat (reserved: boats ride
+   the sea plane today, so the layer is empty).
+
+Height at a point = `min(terrain, buildings, roads, boats)` at the tile
+under the point.
+
+### GPU format (uniform buffer, binding 5 — `flats` in `src/render/terrain-wgsl.ts`)
+
+One buffer of `array<vec4<f32>, 1 + 3 * 576>` — 1,729 vec4f = 27,664 bytes:
+
+| region | vec4 slots | contents |
+|---|---|---|
+| header | `[0]` | `(originI, originJ, 0, 0)` — the city plot's global origin (global tile of local `(0,0)`) |
+| layer 0 — buildings | `[1 .. 576]` | one entry per plot tile |
+| layer 1 — roads | `[577 .. 1152]` | one entry per plot tile |
+| layer 2 — boats | `[1153 .. 1728]` | one entry per plot tile |
+
+Within a layer, the 48×48 tiles are packed **four per vec4** (48 rows of
+12 vec4s). Tile `(ix, iy)` in plot-local coordinates lives at
+
+```
+vec4 slot  = 1 + 576*layer + 12*iy + ix/4
+component  = ix mod 4
+```
+
+The value is the tile's **base elevation** — the field height (0..1) the
+ground is clamped down to — or `1e6` for "no cut" (`min` with 1e6 is a
+no-op).
+
+The shader converts a world point to local tiles via the header origin,
+guards to the 48×48 plot, and reads the three layers. Points exactly on
+tile corners (the mesh lattice) also take the cuts of the tiles behind
+them — a cut square is closed, so its far edges clamp its corners too.
+
+### CPU side
+
+- `WorldView.setFlats(flats, originI, originJ)` bakes the three bitmaps
+  from the God's `FlatPatch` list — **once per terrain change**, never
+  per frame. `FlatPatch` is `{ x, y, w, d, z, layer }` with
+  `layer ∈ "building" | "road" | "boat"`.
+- `God` (`src/lib/economy/god.ts`) keeps two more 48×48 bitmaps for
+  placement — `occ` (1 where a building's or boat's footprint stands)
+  and `plazaBits` (1 on sacred front-plaza concrete). They are stamped
+  when a thing is placed and read per tile by `spotInvalid`,
+  `planRoad`, `findSpot` and `layPlaza`; the game-object lists stay the
+  record but are never scanned during placement or pathfinding.
 
 ## Next steps
 
