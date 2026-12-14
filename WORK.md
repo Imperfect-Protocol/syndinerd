@@ -227,6 +227,7 @@ The building hover balloon now uses the chat console's glass theme: `var(--glass
 
 ## terrain-noise-salt-sync
 
+
 - **Who:** Big Pickle (opencode)
 - **Started:** 2026-12-13
 - **Status:** Done
@@ -234,3 +235,13 @@ The building hover balloon now uses the chat console's glass theme: `var(--glass
 - **Details:** [docs/terrain-noise-salt-sync.md](docs/terrain-noise-salt-sync.md)
 
 The reseeded CPU terrain (`seed * mul + add`) and its WGSL twin are back in sync: `NOISE_LAYERS` in `lib/world/terrain.ts` is now the single salt schedule, and `terrain-wgsl.ts` (low/mid/fine) plus `ground-clump.ts` (ore) interpolate it instead of the stale `s + 101/202/303/404` literals. Placement, the drawn ground and `/show` maps agree again. Verified in-browser (grass tile places a house, water tile refuses) and `tsc --noEmit` is clean.
+
+## roads-survive-state-round-trip
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/roads-survive-state-round-trip.md](docs/roads-survive-state-round-trip.md)
+
+Roads lived only in `terrain.tiles`, which `EconomyState` never carried — so the Convex migration's `new God(snapshot)` rebuilds (server + browser mirror) regenerated pristine terrain and wiped every road and concrete mark (68 road tiles → 0). The tile grid now travels in the state (`tiles: number[]` in `EconomyState`, emitted by `snapshot()`, restored in the constructor when it has the full 48×48 length). Verified: JSON round-trips keep road/concrete counts across repeated rebuilds, new buildings on a rebuilt God still connect to the hall, `tsc --noEmit` clean, 28 economy checks pass, in-browser render clean. NOTE: the same one-file change must land in the main workspace's god.ts, where the migration lives.

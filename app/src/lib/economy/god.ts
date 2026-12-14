@@ -102,6 +102,11 @@ export interface EconomyState {
   fish: number;
   nextId: number;
   buildings: Building[];
+  /** The painted tile grid (TILE ids, row-major 48×48). Laying roads and
+   *  concrete paints TILE.ROAD / TILE.CONCRETE here; carried in the state
+   *  so a God rebuilt from a snapshot (server round-trip, mirror) keeps
+   *  its roads. */
+  tiles: number[];
   /** Tile indices converted to concrete plazas by founding/roads. */
   concrete: number[];
   /** Concrete front plazas — no other building or plaza may overlap them,
@@ -179,6 +184,7 @@ export class God {
       fish: state?.fish ?? 0,
       nextId: state?.nextId ?? 1,
       buildings: state?.buildings ?? [],
+      tiles: state?.tiles ?? [],
       concrete: state?.concrete ?? [],
       plazas: state?.plazas ?? [],
       flats: state?.flats ?? [],
@@ -192,7 +198,14 @@ export class God {
     this.plazaBits = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
     this.bids = new Int32Array(WORLD_SIZE * WORLD_SIZE);
     for (const idx of this.state.plazas) this.plazaBits[idx] = 1;
-    for (const b of this.state.buildings) this.stampFootprint(b);  }
+    for (const b of this.state.buildings) this.stampFootprint(b);
+    // The painted tile grid travels with the state: roads and concrete are
+    // TILE marks in terrain.tiles, so a God rebuilt from a snapshot keeps
+    // them (a fresh God generates the pristine grid).
+    if (state?.tiles && state.tiles.length === WORLD_SIZE * WORLD_SIZE) {
+      this.terrain.tiles.set(state.tiles);
+    }
+  }
 
   /** Stamp (or clear) a building's footprint tiles in the occupancy
    *  bitmap. */
@@ -323,6 +336,7 @@ export class God {
       })),
       concrete: [...this.state.concrete],
       plazas: [...this.state.plazas],
+      tiles: Array.from(this.terrain.tiles),
       flats: this.state.flats.map((f) => ({ ...f })),
     };
   }
