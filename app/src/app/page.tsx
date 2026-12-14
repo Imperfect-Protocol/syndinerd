@@ -255,6 +255,8 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
         playerName={backend.playerName}
         seed={backend.seed}
         code={backend.code}
+        onAdvanceDay={() => { void send("advance day"); }}
+        busy={busy}
         onCentre={() => cityRef.current?.centre()}
       />
       <ChatConsole
