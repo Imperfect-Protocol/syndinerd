@@ -2,8 +2,8 @@
 // may phrase replies, but credits, placement and daily ledger are decided HERE,
 // never by the model. Runs identically in the browser and in the /api/god route.
 
-import { TILE, generateTerrain, isBuildable, isWater, WORLD_SIZE, FLATS_CAPACITY, type Terrain, type FlatPatch } from "@/lib/world/terrain";
-import { rotatedFootprint } from "@/render/templates";
+import { TILE, generateTerrain, isBuildable, isWater, WORLD_SIZE, FLATS_CAPACITY, type Terrain, type FlatPatch } from "../world/terrain";
+import { rotatedFootprint } from "../../render/templates";
 import {
   COMMUTE_FREE_SQUARES,
   COMMUTE_SQUARES_PER_CREDIT,

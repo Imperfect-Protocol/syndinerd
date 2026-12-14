@@ -5,5 +5,9 @@ node_modules/
 out/
 .env
 .env.local
+.convex
+.agents
+.claude
+.DS_Store
 *.tsbuildinfo
 next-env.d.ts

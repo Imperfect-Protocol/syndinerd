@@ -273,3 +273,104 @@ html, body {
   cursor: pointer;
 }
 .chatbar button:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------- the front door: Player · Seed · Passphrase → Code ---------- */
+.login-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 7, 11, 0.66);
+  backdrop-filter: blur(6px);
+}
+.login-card {
+  width: min(380px, calc(100vw - 32px));
+  padding: 26px 26px 22px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.login-head { font-weight: 700; letter-spacing: 0.04em; }
+.login-head span { color: var(--accent); }
+.login-sub { font-size: 12px; color: var(--text-dim); margin-top: -8px; }
+.login-field { display: flex; flex-direction: column; gap: 4px; }
+.login-label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.login-anchor { position: relative; }
+.login-input {
+  width: 100%;
+  padding: 9px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  border-radius: 0;
+}
+.login-input:focus { border-color: var(--accent); }
+.login-input[readonly] { color: var(--gold); }
+.login-input.code { color: var(--gold); letter-spacing: 0.05em; }
+.login-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 2px);
+  z-index: 70;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  max-height: 180px;
+  overflow-y: auto;
+}
+.login-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.login-option:hover { background: rgba(56, 224, 138, 0.12); }
+.login-option-code { color: var(--gold); }
+.login-option-meta { font-size: 11px; color: var(--text-dim); }
+.login-error { color: var(--danger); font-size: 12px; }
+.login-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.login-btn {
+  font: inherit;
+  font-weight: 700;
+  padding: 9px 16px;
+  cursor: pointer;
+  border-radius: 0;
+}
+.login-btn.secondary {
+  background: transparent;
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+}
+.login-btn.secondary:hover { border-color: var(--accent); color: var(--accent); }
+.login-btn.primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #04130a;
+}
+.login-btn.primary:disabled, .login-btn.secondary:disabled { opacity: 0.5; cursor: default; }
+
+/* the code chip in the navbar — click copies the full code */
+.stat-chip.code-chip { cursor: pointer; font: inherit; }
+.stat-chip.code-chip .value { color: var(--gold); }
+.stat-chip.code-chip:hover { border-color: var(--gold); }

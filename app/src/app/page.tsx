@@ -1,20 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import CityView from "@/components/city-view";
 import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
-import { ASSETS, EconomyState, EconomySnapshot, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
+import { ASSETS, EconomyState, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/render/templates";
 import { DEBUG_MAPS } from "@/render/world-view";
+import { useLocalBackend, useConvexBackend, type Backend } from "@/lib/backend";
+import LoginDialog, { type GameEntry } from "@/components/login-dialog";
+import { makeCode } from "@/lib/identity";
 
 /** Hover validation + claim preview for a placement session: the
  *  footprint shows green where it fits and red where it does not (water
  *  for boats, overlaps and too-close plazas/roads included), and the
  *  tiles the concrete plaza + road strip would take show in dark
  *  green. With auto facing, the preview picks the same road-facing rot
- *  the click placement will. */
+ *  the click placement will. Runs against the local MIRROR God —
+ *  deterministic, no server round-trip per hover. */
 function placementPreview(god: God, kind: BuildingKind, rotRequest: number, autoFacing: boolean) {
   return (tiles: Array<[number, number]>) => {
     const [gi, gj] = tiles[0];
@@ -47,37 +51,34 @@ const WELCOME: ChatMessage = {  role: "god",
     `Impatient? Say \`build a random town\`. Ask \`what can I build?\` for the full catalogue.`,
 };
 
-export default function Page() {
-  const godRef = useRef<God | null>(null);
-  if (!godRef.current) godRef.current = new God();
-  const god = godRef.current;
+function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt synchronously from the authoritative ledger
+  // whenever it changes — previews and hover balloons run against it,
+  // deterministically, with zero server round-trips.
+  const mirror = useRef<{ state: EconomyState | null; god: God }>({ state: null, god: new God() });
+  if (backend.state && backend.state !== mirror.current.state) {
+    mirror.current = { state: backend.state, god: new God(backend.state as Partial<EconomyState>) };
+  }
+  const god = mirror.current.god;
 
-  const [snapshot, setSnapshot] = useState<EconomySnapshot>(() => godRef.current!.snapshot());
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [tilesVersion, setTilesVersion] = useState(0);
   const cityRef = useRef<CityViewHandle | null>(null);
-
-  // ?demo=1 — pre-found a small city so the world starts populated (judge shortcut).
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("demo")) return;
-    for (const line of ["build a random town", "advance day"]) god.handle(line);
-    setSnapshot(god.snapshot());
-    setTilesVersion((v) => v + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const didDemo = useRef(false);
+  const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
 
   const send = useCallback(
-    (text: string) => {
-      if (busy) return;
+    async (text: string) => {
+      if (busyRef.current) return;
+      busyRef.current = true;
       setBusy(true);
       cityRef.current?.cancelPlacement();
       setMessages((prev) => [...prev, { role: "player", text }]);
 
       // /show <map> — debug terrain overlays, handled entirely in the
-      // renderer (never touches the economy or the LLM voice). Bare /show
-      // lists the maps; any other name gets a generated colour map.
+      // renderer (never touches the economy or the LLM voice).
       const show = text.match(/^\/show(?:\s+(\S+))?\s*$/i);
       if (show) {
         const name = (show[1] ?? "").toLowerCase();
@@ -92,70 +93,77 @@ export default function Page() {
               ? `The ground now shows the ${name} debug map. Say \`/show composite\` to return to normal.`
               : `No built-in map named "${name}" — showing a generated colour map for it. Say \`/show composite\` to return to normal.` }]);
         }
+        busyRef.current = false;
         setBusy(false);
         return;
       }
 
-      // 1. Deterministic ledger: the fact, computed locally. The LLM never touches credits.
-      const result = god.handle(text);
-      setSnapshot(god.snapshot());
-      if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
-      if (result.effects.select) {
-        // the economy-side preview (plaza/road claim, per-building rules)
-        // only makes sense once the town exists — founding keeps the
-        // renderer's own check because the claim still follows the camera
-        const preview = god.state.founded
-          ? placementPreview(
-              god,
-              result.effects.select.kind,
-              result.effects.select.rot,
-              result.effects.select.autoFacing === true
-            )
-          : undefined;
-        cityRef.current?.beginPlacement(result.effects.select.kind, result.effects.select.rot, preview);
+      try {
+        // 1. Deterministic ledger: the fact — local God or a Convex
+        //    mutation; the LLM never touches credits either way.
+        const result = await backend.send(text);
+        if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
+        if (result.effects.select) {
+          const preview = mirror.current.god.state.founded
+            ? placementPreview(
+                mirror.current.god,
+                result.effects.select.kind,
+                result.effects.select.rot,
+                result.effects.select.autoFacing === true
+              )
+            : undefined;
+          cityRef.current?.beginPlacement(result.effects.select.kind, result.effects.select.rot, preview);
+        }
+        setMessages((prev) => [...prev, { role: "god", text: result.reply }]);
+
+        // 2. Voice: let the Nebius-backed route re-phrase the fact in the God's voice.
+        fetch("/api/god", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text, fact: result.reply }),
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data: { text?: string; model?: string } | null) => {
+            if (data?.text && data.text !== result.reply) {
+              setMessages((prev) => {
+                const next = [...prev];
+                next[next.length - 1] = { role: "god", text: data.text!, model: data.model };
+                return next;
+              });
+            }
+          })
+          .catch(() => { /* deterministic reply already stands */ })
+          .finally(() => { busyRef.current = false; setBusy(false); });
+      } catch (err) {
+        setMessages((prev) => [...prev, { role: "god", text: `The ledger falters — ${err instanceof Error ? err.message : String(err)}. Try again.` }]);
+        busyRef.current = false;
+        setBusy(false);
       }
-
-      const localMessage: ChatMessage = { role: "god", text: result.reply };
-      setMessages((prev) => [...prev, localMessage]);
-
-      // 2. Voice: let the Nebius-backed route re-phrase the fact in the God's voice.
-      fetch("/api/god", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: text,
-          fact: result.reply,
-          history: messages.slice(-4).map((m) => ({ role: m.role === "god" ? "assistant" : "user", content: m.text })),
-        }),
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { text?: string; model?: string } | null) => {
-          if (data?.text && data.text !== result.reply) {
-            setMessages((prev) => {
-              const next = [...prev];
-              next[next.length - 1] = { role: "god", text: data.text!, model: data.model };
-              return next;
-            });
-          }
-        })
-        .catch(() => {
-          /* deterministic reply already stands */
-        })
-        .finally(() => setBusy(false));
     },
-    [busy, god, messages]
+    [backend]
   );
 
   const placeCity = useCallback(
-    (globalI: number, globalJ: number, claimI: number, claimJ: number) => {
-      const result = god.placeAt(claimI, claimJ, globalI - claimI, globalJ - claimJ);
-      setSnapshot(god.snapshot());
-      if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
+    async (globalI: number, globalJ: number, claimI: number, claimJ: number) => {
+      const result = await backend.place(claimI, claimJ, globalI - claimI, globalJ - claimJ);
+      if (result.tilesChanged) setTilesVersion((v) => v + 1);
       setMessages((prev) => [...prev, { role: "god", text: result.reply }]);
     },
-    [god]
+    [backend]
   );
 
+  // ?demo=1 — pre-found a small town so the world starts populated (judge shortcut).
+  useEffect(() => {
+    if (!isDemo || !backend.ready || didDemo.current) return;
+    didDemo.current = true;
+    void (async () => {
+      await send("build a random town");
+      await send("advance day");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backend.ready]);
+
+  const snapshot = god.snapshot();
   const population = snapshot.population;
   const employed = snapshot.employed;
 
@@ -180,6 +188,9 @@ export default function Page() {
         day={snapshot.day}
         population={population}
         employed={employed}
+        playerName={backend.playerName}
+        seed={backend.seed}
+        code={backend.code}
         onCentre={() => cityRef.current?.centre()}
       />
       <ChatConsole
@@ -192,4 +203,35 @@ export default function Page() {
       />
     </main>
   );
+}
+
+/** The God and the Source of Truth live in Convex when a deployment is
+ *  configured; otherwise the deterministic engine runs in the browser. */
+export default function Page() {
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+  return convexUrl ? <ConvexGame /> : <LocalGame />;
+}
+
+function LocalGame() {
+  const backend = useLocalBackend();
+  return <Game backend={backend} />;
+}
+
+function ConvexGame() {
+  const [entry, setEntry] = useState<GameEntry | null>(null);
+  const backend = useConvexBackend(entry);
+
+  // ?demo=1 — judges skip the front door: a throwaway identity is minted
+  // client-side (deterministic engine, random seed) and the town is
+  // pre-founded server-side.
+  const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
+  useEffect(() => {
+    if (!isDemo || entry) return;
+    const playerName = "demo";
+    const seed = Math.floor(Math.random() * 0x7fffffff) | 1;
+    setEntry({ code: makeCode(playerName, seed, "demo"), playerName, seed });
+  }, [isDemo, entry]);
+
+  if (!entry) return <LoginDialog onEnter={setEntry} />;
+  return <Game backend={backend} />;
 }
