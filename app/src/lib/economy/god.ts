@@ -2,7 +2,7 @@
 // may phrase replies, but credits, placement and daily ledger are decided HERE,
 // never by the model. Runs identically in the browser and in the /api/god route.
 
-import { TILE, generateTerrain, isBuildable, isWater, WORLD_SIZE, FLATS_CAPACITY, type Terrain, type FlatPatch } from "../world/terrain";
+import { TILE, generateTerrain, isBuildable, isWater, WORLD_SIZE, FLATS_CAPACITY, DEFAULT_ORIGIN, patchHeights, type Terrain, type FlatPatch } from "../world/terrain";
 import { rotatedFootprint } from "../../render/templates";
 import {
   COMMUTE_FREE_SQUARES,
@@ -107,6 +107,11 @@ export interface EconomyState {
    *  so a God rebuilt from a snapshot (server round-trip, mirror) keeps
    *  its roads. */
   tiles: number[];
+  /** Global tile of the terrain window's local (0,0) — founding pins the
+   *  48×48 patch wherever the claim stood, and a rebuilt God must
+   *  regenerate the very same window or the maps disagree. */
+  originI: number;
+  originJ: number;
   /** Tile indices converted to concrete plazas by founding/roads. */
   concrete: number[];
   /** Concrete front plazas — no other building or plaza may overlap them,
@@ -172,10 +177,21 @@ export class God {
   private readonly plazaBits: Uint8Array;
   /** Per-tile building ids for O(1) hover lookups (0 = empty). */
   private readonly bids: Int32Array;
+  /** The patch heightmap per VERTEX (49×49): the procedural field cut by
+   *  the vertex law (buildings/roads overwrite their squares' corners).
+   *  The client checks placements against this; the server re-derives it
+   *  from the same ledger. */
+  private vheights: Float32Array = new Float32Array(0);
 
   constructor(state?: Partial<EconomyState>) {
     const seed = state?.seed ?? (Math.floor(Math.random() * 0x7fffffff) | 1);
-    this.terrain = generateTerrain(seed);
+    // The terrain window stands where the town founded — carried in the
+    // state so a rebuilt God regenerates the very same patch.
+    this.terrain = generateTerrain(
+      seed,
+      state?.originI ?? DEFAULT_ORIGIN,
+      state?.originJ ?? DEFAULT_ORIGIN
+    );
     this.state = {
       seed,
       credits: state?.credits ?? STARTING_CREDITS,
@@ -185,6 +201,8 @@ export class God {
       nextId: state?.nextId ?? 1,
       buildings: state?.buildings ?? [],
       tiles: state?.tiles ?? [],
+      originI: this.terrain.originI,
+      originJ: this.terrain.originJ,
       concrete: state?.concrete ?? [],
       plazas: state?.plazas ?? [],
       flats: state?.flats ?? [],
@@ -205,6 +223,28 @@ export class God {
     if (state?.tiles && state.tiles.length === WORLD_SIZE * WORLD_SIZE) {
       this.terrain.tiles.set(state.tiles);
     }
+    // The heightmap cuts travel with the state too: every cut the town
+    // ever made is a FlatPatch in state.flats, and re-applying them with
+    // min() (order-free) reproduces the cut heights exactly — the MASTER
+    // RULE: a rebuilt God's heightmap is the original's, square for
+    // square, so server and client always agree.
+    for (const f of this.state.flats) {
+      const x0 = Math.max(0, f.x - this.terrain.originI);
+      const y0 = Math.max(0, f.y - this.terrain.originJ);
+      const x1 = Math.min(WORLD_SIZE - 1, f.x - this.terrain.originI + f.w - 1);
+      const y1 = Math.min(WORLD_SIZE - 1, f.y - this.terrain.originJ + f.d - 1);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const idx = y * WORLD_SIZE + x;
+          this.terrain.heights[idx] = Math.min(this.terrain.heights[idx], f.z);
+        }
+      }
+    }
+    // the per-vertex heightmap: procedural field, then every placement's
+    // vertex overwrites replayed from the ledger (the same law the live
+    // layPlaza/layRoad apply — server and client agree square for square)
+    this.resetVertexHeights();
+    this.replayVertexHeights();
   }
 
   /** Stamp (or clear) a building's footprint tiles in the occupancy
@@ -337,6 +377,8 @@ export class God {
       concrete: [...this.state.concrete],
       plazas: [...this.state.plazas],
       tiles: Array.from(this.terrain.tiles),
+      originI: this.terrain.originI,
+      originJ: this.terrain.originJ,
       flats: this.state.flats.map((f) => ({ ...f })),
     };
   }
@@ -478,6 +520,10 @@ export class God {
     this.state.credits -= FOUNDING_COST;
     this.state.founded = true;
     this.terrain = terrain;
+    this.state.originI = terrain.originI;
+    this.state.originJ = terrain.originJ;
+    // a fresh window: the vertex heightmap restarts procedural here
+    this.resetVertexHeights();
     const hall: Building = { id: this.state.nextId++, kind: "town_hall", i, j, rot, placedDay: this.state.day };
     this.state.buildings.push(hall);
     this.stampFootprint(hall);
@@ -521,6 +567,10 @@ export class God {
     this.state.pending = null;
     this.state.founded = true;
     this.terrain = terrain;
+    this.state.originI = terrain.originI;
+    this.state.originJ = terrain.originJ;
+    // a fresh window: the vertex heightmap restarts procedural here
+    this.resetVertexHeights();
     const hall: Building = this.newBuilding("town_hall", i, j, rot);
     this.state.buildings.push(hall);
     this.stampFootprint(hall);
@@ -1102,6 +1152,84 @@ export class God {
    *  canonical front is the +Y edge; rot turns it exactly like the
    *  GPU's rot2() quarter-turns turn the template). Boats float — no
    *  concrete at all. */
+  /** The patch heightmap per VERTEX (49×49): terrainHeightMap cut by the
+   *  vertex law — each building/concrete square overwrites its four
+   *  corners with the terrace height, each road square with its level.
+   *  THE clientheightmap data (the client also uses these heights to
+   *  seat buildings). Rebuilt from the ledger by replay, so a rebuilt
+   *  God and the live one agree square for square. */
+  patchVertexHeights(): Float32Array {
+    return this.vheights;
+  }
+
+  /** min of a square's four corner vertices (its height by law). */
+  private vMinSquare(x: number, y: number): number {
+    const V = WORLD_SIZE + 1;
+    let z = Infinity;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const vx = x + dx;
+        const vy = y + dy;
+        if (vx < 0 || vy < 0 || vx > WORLD_SIZE || vy > WORLD_SIZE) continue;
+        z = Math.min(z, this.vheights[vy * V + vx]);
+      }
+    }
+    return z;
+  }
+
+  /** Overwrite a square's four corner vertices with z. */
+  private vOverwriteSquare(x: number, y: number, z: number): void {
+    const V = WORLD_SIZE + 1;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const vx = x + dx;
+        const vy = y + dy;
+        if (vx < 0 || vy < 0 || vx > WORLD_SIZE || vy > WORLD_SIZE) continue;
+        this.vheights[vy * V + vx] = z;
+      }
+    }
+  }
+
+  private vOverwriteSquares(squares: Array<[number, number]>, z: number): void {
+    for (const [x, y] of squares) this.vOverwriteSquare(x, y, z);
+  }
+
+  /** Fresh procedural 49×49 vertex heights for the current window. */
+  private resetVertexHeights(): void {
+    this.vheights = patchHeights(this.state.seed, this.terrain.originI, this.terrain.originJ);
+  }
+
+  /** Replay every placement's vertex overwrites from the ledger — the
+   *  same law layPlaza/layRoad apply live, in placement order (buildings
+   *  by id, then the road squares row-major). */
+  private replayVertexHeights(): void {
+    for (const b of this.state.buildings) {
+      if (b.kind === "fishboat") continue;
+      const [rw, rh] = rotatedFootprint(b.kind, b.rot);
+      const squares: Array<[number, number]> = [];
+      for (let y = b.j; y < b.j + rh; y++) {
+        for (let x = b.i; x < b.i + rw; x++) squares.push([x, y]);
+      }
+      for (const [x, y] of this.frontPlazaTiles(b)) squares.push([x, y]);
+      // the base is the min over the footprint's vertices, as live
+      let base = Infinity;
+      for (let y = b.j; y < b.j + rh; y++) {
+        for (let x = b.i; x < b.i + rw; x++) base = Math.min(base, this.vMinSquare(x, y));
+      }
+      base = Math.min(1, Math.max(0, base));
+      this.vOverwriteSquares(squares, base);
+    }
+    const size = WORLD_SIZE;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (this.terrain.tiles[y * size + x] !== TILE.ROAD) continue;
+        const z = this.vMinSquare(x, y);
+        if (!Number.isFinite(z)) continue;
+        this.vOverwriteSquare(x, y, z);
+      }
+    }
+  }
+
   private layPlaza(building: Building): void {
     if (building.kind === "fishboat") return;
     const [rw, rh] = rotatedFootprint(building.kind, building.rot);
@@ -1121,6 +1249,12 @@ export class God {
     let base = Infinity;
     for (const [x, y] of footprint) base = Math.min(base, this.terrain.heights[local(x, y)]);
     base = Math.min(1, Math.max(0, base));
+
+    // the vertex law: the building's squares overwrite their four corner
+    // vertices with the terrace height (a square's height is the min of
+    // its four vertices; shared corners propagate to the neighbours)
+    this.vOverwriteSquares(footprint, base);
+    this.vOverwriteSquares(plaza, base);
 
     // heightmap cuts in GLOBAL coords: the footprint and the plaza strip
     const oI = this.terrain.originI;
@@ -1427,6 +1561,10 @@ export class God {
       if (this.state.flats.length >= FLATS_CAPACITY) continue;
       this.state.flats.push({ x: oI + x, y: oJ + y, w: 1, d: 1, z, layer: "road" });
       this.terrain.heights[idx] = Math.min(this.terrain.heights[idx], z);
+      // the vertex law: the road square overwrites its four corners with
+      // its level (shared corners carry it into the neighbours, so a road
+      // meets a building's terrace flush automatically)
+      this.vOverwriteSquare(x, y, z);
     }
   }
 

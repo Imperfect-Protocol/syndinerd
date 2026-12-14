@@ -252,7 +252,10 @@ export default function LoginDialog({ onEnter }: Props) {
             className="login-btn secondary"
             disabled={busy}
             onClick={() => {
-              setMode((m) => (m === "create" ? "login" : "create"));
+              // leaving the create view: carry the freshly computed code
+              // over so Login resolves immediately instead of showing "…"
+              if (mode === "create" && liveCode) setCode(liveCode);
+              setMode(mode === "create" ? "login" : "create");
               setError(null);
             }}
           >

@@ -62,6 +62,10 @@ fn worldSeed() -> i32 {
 // min(terrain, buildings, roads, boats) at the tile under the point —
 // the same law TerrainField.heightAt computes on the CPU, in O(1).
 @group(0) @binding(5) var<uniform> flats : array<vec4<f32>, ${1 + 3 * 12 * WORLD_SIZE}>;
+// binding 6 — the SERVER's 48×48 patch heights (r32float), uploaded by
+// WorldView.setServerHeights for the /show serverheight debug map. One
+// texel per patch square, texel (0,0) = the patch's global origin.
+@group(0) @binding(6) var serverHeights : texture_2d<f32>;
 
 fn flatClamp(hIn : f32, p : vec2<f32>) -> f32 {
   var h = hIn;
@@ -103,9 +107,11 @@ fn fieldHeight(p : vec2<f32>) -> f32 {
        + 0.15 * value2(p, ${NOISE_LAYERS.fine.cells}, layerSalt(s, ${NOISE_LAYERS.fine.mul}, ${NOISE_LAYERS.fine.add})), p);
 }
 
-// the drawn elevation in tiles: water is the z=0 plane, land rises gently
+// the drawn elevation in tiles: water is the z=0 plane, land rises gently.
+// frame.features.y is the relief switch — 0 flattens every draw (the
+// /show debug maps are flat charts, not terrain).
 fn surfaceZ(p : vec2<f32>) -> f32 {
-  return max(fieldHeight(p) - SEA, 0.0) * RELIEF;
+  return max(fieldHeight(p) - SEA, 0.0) * RELIEF * frame.features.y;
 }
 
 // the surface normal by central differences (SkyNERD's relief law)

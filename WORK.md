@@ -273,3 +273,33 @@ abbreviated Code chip that copies on click. Worlds table `{seed, day}` keeps
 the world clock (max day reached); each player's own day counter starts at
 1 independently — my day 10 can be your day 1. Verified in headless Chrome:
 create flow, live hash, navbar chips, reload-to-login prefill.
+
+## patch-origin-and-serverheight
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/patch-origin-and-serverheight.md](docs/patch-origin-and-serverheight.md)
+
+Two mismatches broke the master rule (server heightmap == client heightmap): the terrain window origin was lost on rebuild (maps drew different patches), and the mirror God never re-applied the heightmap cuts. Fixes: `originI/originJ` now travel in `EconomyState`; the constructor re-applies every `state.flats` cut with min() (order-free — exact). The client can download its patch: Convex query `city.terrain` returns `{seed, originI, originJ, heights[2304], tiles[2304]}`, `Backend.terrain()` on both backends, and `/show serverheightmap` (debug index 6, new group-0 binding 6, r32float texture) draws the server's heights against `/show heightmap` (client). Relief mapping is force-disabled in every debug map — the salt-sync rewrite had dropped the `frame.features.y` gate from `surfaceZ`; restored. Also: "Login with code" now carries the freshly computed code over instead of blanking the form. Verified: 8/8 random-seed round-trips keep origin, tiles and all 2,304 heights; `/show serverheightmap` vs `/show heightmap` = 0 differing pixels across 1,024,000 sampled — before AND after a full logout/login round-trip through Convex; relief flat in debug maps; `tsc` clean, `next build` clean, 28 economy checks pass.
+
+## heightmap-one-law
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/patch-origin-and-serverheight.md](docs/patch-origin-and-serverheight.md)
+
+Reworked to the agreed heightmap spec. ONE procedural law: `patchHeights(seed, originI, originJ)` in `lib/world/terrain.ts` — `terrainHeightMap[x,y] = terrainFunction(x,y)`, no terrain generated, nothing stored — called verbatim by BOTH the Convex query `city.terrain` (server's view) and the client (`/show clientheightmap`, the mirror God's state). Three maps now: `/show heightmap` = the GPU's smooth full-screen view (shader `fieldHeight`); `/show clientheightmap` and `/show serverheightmap` = the SAME per-tile 48×48 cutout rendering of the shared heights texture (group-0 binding 6), fed by client state vs the Convex download — identical images whenever the states agree. Relief is ON by default in composite; debug maps always render flat (the salt-sync rewrite had dropped the `frame.features.y` gate from `surfaceZ` — restored). `/show caps`, `/enable <feature>` and `/disable <feature>` are back (lost in the Convex migration): feature toggles live on `WorldView.features`, and disabling relief reseats the buildings flat. Verified with real screenshot pixel-compare: server vs client heightmap = 0 differing pixels; caps lists relief mapping: on; disable/enable flip the composite; `tsc` clean, `next build` clean, 28 economy checks pass. GPU view matching the client view is the next step.
+
+## vertex-heightmaps-and-gpu-reseed
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/patch-origin-and-serverheight.md](docs/patch-origin-and-serverheight.md)
+
+Heightmaps are now 49×49 PER VERTEX (PATCH_VERTS = 48 squares + 1 shared edge); building/road/index maps stay 48×48 per square. The vertex law lives in the shared God: a placed square's height is the min of its four corner vertices, and placing overwrites all four corners (buildings and roads both, so roads meet terraces flush through shared corners) — applied live by layPlaza/layRoad and replayed from the ledger in the constructor (`patchVertexHeights()`), so client mirror and Convex server run the identical code on the identical state. Maps are live at all times: pre-founding both `/show clientheightmap` and `/show serverheightmap` show the highlighted claim patch (the Convex query takes an optional origin; the shader reads the claim origin from frame.params.yz), and the founding pins and re-syncs them (state-change effect re-uploads the active map). The GPU-mismatch root cause was found and fixed: WorldView uploaded the world seed and built its TerrainField ONCE at canvas mount — before the backend state arrived, so it rendered a random seed forever; setTerrain now re-seeds the biome texel + CPU field whenever the seed changes. Verified: client vs server = 0 differing pixels (pre-founding, post-founding, and on the user's code 0x9818a6b713b10b09); GPU vs client went from 6.8% to 89.1% of patch pixels within 12 RGB (median 3 — residual is bilinear-vs-continuous interpolation and the flats-vs-vertex cut law around buildings); tsc clean; 28 economy checks pass.

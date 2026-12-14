@@ -14,6 +14,7 @@ import {
   BUF, DEFAULT_FEATURES, DEFAULT_TIME_OF_DAY, FrameRecord, GpuBuffer,
   GpuDevice, GROUND_GRADE, hash01v, IsoCamera, KernelQueue, Light,
   Scene, SkyClump, SKY_MOODS, STAGE, TEXU,
+  type RenderFeatures,
 } from "imperfect-graphics";
 import type {
   GpuDevice as GpuDeviceT, SkyMood, WgpuCanvasContext, WgpuTexture,
@@ -38,6 +39,8 @@ export const DEBUG_MAPS: Record<string, number> = {
   buildingsmap: 3,
   roadsmap: 4,
   heightmap: 5,
+  serverheightmap: 6,
+  clientheightmap: 7,
 };
 
 export function debugIndexFor(name: string): number {
@@ -92,7 +95,7 @@ export class WorldView {
   private readonly frameUniform: GpuBuffer;
   private readonly flatsUniform: GpuBuffer;
   private readonly sky: SkyClump;
-  private readonly field: TerrainField;
+  private field: TerrainField;
   /** Building cuts — clamped into field.heightAt and uploaded to the GPU. */
   private flats: FlatPatch[] = [];
   private readonly ground: GroundClump;
@@ -122,6 +125,11 @@ export class WorldView {
   /** Anchor tile of the last computed preview — the placement preview is
    *  computed once per square and only recomputed when the cursor moves
    *  onto a different square. */
+  /** The renderer's feature toggles — /enable and /disable switch these
+   *  live. Relief is ON by default in composite view (the world reads as
+   *  gentle country, not a flat chart); debug maps always flatten. */
+  private features: RenderFeatures = { ...DEFAULT_FEATURES, relief: true };
+
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
   private dragX = 0;
@@ -138,7 +146,9 @@ export class WorldView {
     group0: WgpuBindGroup,
     group0Layout: WgpuBindGroupLayout,
     frameUniform: GpuBuffer,
-    flatsUniform: GpuBuffer
+    flatsUniform: GpuBuffer,
+    private readonly serverHeightsTex: WgpuTexture,
+    private readonly biomeTex: WgpuTexture
   ) {
     this.frameUniform = frameUniform;
     this.flatsUniform = flatsUniform;
@@ -200,6 +210,14 @@ export class WorldView {
     });
     WorldView.upload(gpu, noiseTexture, WorldView.noiseData(), 256 * 4, 256, 256);
 
+    // binding 6 — the patch heights texture (r32float 49×49 per vertex),
+    // uploaded by setPatchHeights for the /show serverheightmap and
+    // /show clientheightmap debug maps
+    const serverHeightsTexture = dev.createTexture({
+      size: { width: WORLD_SIZE + 1, height: WORLD_SIZE + 1 }, format: "r32float",
+      usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
+    });
+
     const flatsUniform = GpuBuffer.create(gpu, (1 + 3 * 12 * WORLD_SIZE) * 16, BUF.UNIFORM | BUF.COPY_DST);
 
     const group0Layout = dev.createBindGroupLayout({
@@ -210,6 +228,7 @@ export class WorldView {
         { binding: 3, visibility: STAGE.FRAGMENT, texture: { sampleType: "float" } },
         { binding: 4, visibility: STAGE.FRAGMENT, sampler: { type: "filtering" } },
         { binding: 5, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
+        { binding: 6, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
       ],
     });
     const group0 = dev.createBindGroup({
@@ -221,11 +240,12 @@ export class WorldView {
         { binding: 3, resource: noiseTexture.createView() },
         { binding: 4, resource: dev.createSampler({ addressModeU: "repeat", addressModeV: "repeat" }) },
         { binding: 5, resource: { buffer: flatsUniform.raw } },
+        { binding: 6, resource: serverHeightsTexture.createView() },
       ],
     });
 
     return new WorldView(gpu, canvas, context, format,
-      terrain, founded, group0, group0Layout, frameUniform, flatsUniform);
+      terrain, founded, group0, group0Layout, frameUniform, flatsUniform, serverHeightsTexture, biomeTexture);
   }
 
   private static upload(
@@ -514,11 +534,68 @@ export class WorldView {
     this.gpu.queue.writeBuffer(this.flatsUniform.raw, 0, data);
   }
 
+  /** Toggle a rendering feature by name (aliases accepted). Returns the
+   *  God's reply line. Relief reseats the buildings on the flat plane. */
+  setFeature(nameRaw: string, on: boolean): string {
+    const name = nameRaw.trim().toLowerCase();
+    const table: Array<{ keys: string[]; label: string; apply: (v: boolean) => void }> = [
+      { keys: ["relief mapping", "relief map", "relief", "hill shading"], label: "relief mapping", apply: (v) => { this.features.relief = v; this.setBuildings(this.buildingRefs); } },
+      { keys: ["shadow mapping", "shadow map", "shadows", "shadow"], label: "shadow mapping", apply: (v) => { this.features.sunShadows = v; } },
+      { keys: ["haze", "fog"], label: "haze", apply: (v) => { this.features.haze = v; } },
+      { keys: ["water reflections", "reflections", "water"], label: "water reflections", apply: (v) => { this.features.waterReflections = v; } },
+      { keys: ["glare"], label: "glare", apply: (v) => { this.features.glare = v; } },
+      { keys: ["checker", "checkerboard"], label: "checker", apply: (v) => { this.features.checker = v; } },
+    ];
+    const hit = table.find((t) => t.keys.includes(name));
+    if (!hit) {
+      return `No feature called "${nameRaw.trim()}". Say \`/show caps\` for the list.`;
+    }
+    hit.apply(on);
+    return `${on ? "Enabled" : "Disabled"} **${hit.label}**. Say \`/show caps\` for the full list.`;
+  }
+
+  /** The feature toggles, one line each — /show caps. */
+  featureCaps(): string {
+    const f = this.features;
+    return [
+      `relief mapping: ${f.relief ? "**on**" : "off"}`,
+      `shadow mapping: ${f.sunShadows ? "**on**" : "off"}`,
+      `haze: ${f.haze ? "**on**" : "off"}`,
+      `water reflections: ${f.waterReflections ? "**on**" : "off"}`,
+      `glare: ${f.glare ? "**on**" : "off"}`,
+      `checker: ${f.checker ? "**on**" : "off"}`,
+    ].join(" · ");
+  }
+
+  /** Upload a 49×49 per-vertex patch heightmap into the debug-map texture
+   *  — the ONE shared procedural law's output (patchHeights), whether it
+   *  came from the server's download (/show serverheightmap) or the
+   *  client's own game state (/show clientheightmap). Both maps render
+   *  this same texture the same way. */
+  setPatchHeights(heights: ArrayLike<number>): void {
+    const n = WORLD_SIZE + 1; // 49 vertices per side
+    // r32float rows must be 256-byte aligned: 49 floats (196 bytes) per
+    // row padded into 256-byte strides
+    const rowBytes = 256;
+    const floatsPerRow = rowBytes / 4;
+    const padded = new Float32Array(floatsPerRow * n);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        padded[y * floatsPerRow + x] = heights[y * n + x] ?? 0;
+      }
+    }
+    const tex = this.serverHeightsTex;
+    WorldView.upload(this.gpu, tex, padded, rowBytes, n, n);
+  }
+
   setBuildings(buildings: BuildingRef[]): void {
     this.buildingRefs = buildings;
     const originI = this.cityOrigin?.i ?? 0;
     const originJ = this.cityOrigin?.j ?? 0;
-    const liftAt = (x: number, y: number): number => elevationOf(this.field.heightAt(x, y));
+    // relief off flattens the world to the sea plane — the buildings go
+    // flat with it, or they would float over a chart
+    const liftAt = (x: number, y: number): number =>
+      this.features.relief ? elevationOf(this.field.heightAt(x, y)) : 0;
     const { boxData, boxCount, wedgeData, wedgeCount } =
       expandBuildings(buildings, originI, originJ, liftAt);
     this.boxes.setInstances(boxData, boxCount);
@@ -526,8 +603,18 @@ export class WorldView {
     this.ground.setObjects(buildings, originI, originJ);
   }
 
-  /** Adopt the economy's terrain window; a founded city pins the claim. */
+  /** Adopt the economy's terrain window; a founded city pins the claim.
+   *  A CHANGED SEED re-seeds the GPU world too: the canvas mounts before
+   *  the backend's state arrives (the mirror starts with a random seed),
+   *  so the biome texel and the CPU field must follow the real seed the
+   *  moment it is known — or the GPU renders a different planet. */
   setTerrain(terrain: Terrain, founded: boolean): void {
+    if (terrain.seed !== this.field.seed) {
+      WorldView.upload(this.gpu, this.biomeTex, new Uint32Array([terrain.seed >>> 0]), 256, 1, 1);
+      const flats = this.field.flats;
+      this.field = new TerrainField(terrain.seed);
+      this.field.flats = flats;
+    }
     this.cityOrigin = founded ? { i: terrain.originI, j: terrain.originJ } : null;
     if (founded) this.ground.setCity(terrain.originI, terrain.originJ, terrain.tiles);
     this.setBuildings(this.buildingRefs);
@@ -574,9 +661,14 @@ export class WorldView {
     return this.debugMap;
   }
 
+  /** The claim window's global origin: the view centre while unclaimed,
+   *  then the city plot once founded. */
+  claimOrigin(): [number, number] {
+    return this.claim();
+  }
+
   /** Re-focus the camera on the city (or the world origin). */
-  centre(): void {
-    if (this.cityOrigin) {
+  centre(): void {    if (this.cityOrigin) {
       this.iso.centreOn(this.cityOrigin.i + WORLD_SIZE / 2, this.cityOrigin.j + WORLD_SIZE / 2);
     } else {
       this.iso.centre();
@@ -605,11 +697,14 @@ export class WorldView {
     const viewY = Math.round(this.iso.focus[1]) - GROUND_RADIUS;
     this.record.setParams(viewX, claimI, claimJ, viewY);
     this.record.setSunDir(this.mood.sunDir);
+    // the debug maps are flat charts, not terrain: relief off whenever a
+    // debug map is showing (everything except /show composite)
+    const debugActive = debugIndexFor(this.debugMap) !== 0;
     this.record.setFeatures([
-      DEFAULT_FEATURES.haze ? 1 : 0,
-      DEFAULT_FEATURES.relief ? 1 : 0,
-      DEFAULT_FEATURES.sunShadows ? 1 : 0,
-      DEFAULT_FEATURES.waterReflections ? 1 : 0,
+      this.features.haze ? 1 : 0,
+      debugActive ? 0 : (this.features.relief ? 1 : 0),
+      this.features.sunShadows ? 1 : 0,
+      this.features.waterReflections ? 1 : 0,
     ]);
     this.record.setZenith(this.mood.zenith, this.mood.discSize);
     this.record.setFog(this.mood.fog, this.mood.brightness);

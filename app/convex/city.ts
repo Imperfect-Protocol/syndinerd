@@ -2,6 +2,7 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { God } from "../src/lib/economy/god";
 import type { EconomyState, GodResult } from "../src/lib/economy/god";
+import { patchHeights } from "../src/lib/world/terrain";
 import type { Id } from "./_generated/dataModel";
 
 /** The engine runs INSIDE these mutations: construct the God from the
@@ -129,9 +130,41 @@ export const byCodeFull = query({
   },
 });
 
+/** The client downloads the patch heightmap: the SAME procedural
+ *  function the client runs (lib/world/terrain.ts patchHeights) — 49×49
+ *  per-vertex heights. Once the town is founded the ledger's pinned
+ *  (originI, originJ) is used; before founding the town has no patch, so
+ *  the caller passes its currently-highlighted claim origin. No terrain
+ *  is generated or stored — a pure function evaluation server-side. */
+export const terrain = query({
+  args: {
+    playerId: v.id("players"),
+    originI: v.optional(v.number()),
+    originJ: v.optional(v.number()),
+  },
+  handler: async (ctx: any, { playerId, originI, originJ }: any) => {
+    const city = await cityFor(ctx, playerId);
+    if (!city) return null;
+    const state = city.state as EconomyState;
+    const oi = state.founded ? state.originI : (originI ?? state.originI);
+    const oj = state.founded ? state.originJ : (originJ ?? state.originJ);
+    // Founded: the vertex law lives in the God — construct it from the
+    // stored ledger and read its replayed per-vertex heightmap (the very
+    // code the client's mirror runs). Before founding the town has no
+    // placements: the pure procedural field at the requested origin.
+    const god = new God({ ...state, originI: oi, originJ: oj });
+    const heights = god.patchVertexHeights();
+    return {
+      seed: state.seed,
+      originI: oi,
+      originJ: oj,
+      heights: Array.from(heights),
+    };
+  },
+});
+
 /** The live city ledger — every open browser subscribes. */
-export const getCity = query({
-  args: { playerId: v.id("players") },
+export const getCity = query({  args: { playerId: v.id("players") },
   handler: async (ctx: any, { playerId }: any) => {
     const city = await cityFor(ctx, playerId);
     return city ? { state: city.state as EconomyState, updatedAt: city.updatedAt } : null;

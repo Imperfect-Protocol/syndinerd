@@ -173,7 +173,9 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(col, 1.0);
   }
 
-  // heightmap: hipsometric ramp — dark blue, azure, green, yellow, red, dark red
+  // heightmap (5): the GPU view of terrainHeightMap — the smooth,
+  // continuously-evaluated field law, full screen (the shader's own
+  // fieldHeight, the GPU twin of lib/world/terrain.ts).
   if (idx == 5.0) {
     let t = clamp((h - 0.05) / 0.65, 0.0, 1.0);
     var c = mix(vec3<f32>(0.05, 0.08, 0.25), vec3<f32>(0.15, 0.45, 0.85), smoothstep(0.0, 0.25, t));
@@ -184,9 +186,42 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(c, 1.0);
   }
 
+  // serverheightmap (6) and clientheightmap (7): the SAME rendering of the
+  // 49×49 per-vertex heights texture (binding 6) — the patch alone, dark
+  // grey outside, bilinearly interpolated between corners exactly like the
+  // GPU mesh interpolates between the same vertices. 6 is fed by the
+  // server's download (the same patchHeights law evaluated on Convex), 7
+  // by the client's own game-state version of the same law. The patch
+  // origin is the claim window (frame.params.yz): it follows the view
+  // before founding and sits at the city plot after.
+  if (idx == 6.0 || idx == 7.0) {
+    let o = frame.params.yz;
+    let lx = in.world.x - o.x;
+    let ly = in.world.y - o.y;
+    if (lx < 0.0 || ly < 0.0 || lx > ${WORLD_SIZE}.0 || ly > ${WORLD_SIZE}.0) {
+      return vec4<f32>(vec3<f32>(0.10, 0.10, 0.12), 1.0);
+    }
+    let ix = min(i32(floor(lx)), ${WORLD_SIZE} - 1);
+    let iy = min(i32(floor(ly)), ${WORLD_SIZE} - 1);
+    let fx = lx - floor(lx);
+    let fy = ly - floor(ly);
+    let h00 = textureLoad(serverHeights, vec2<i32>(ix, iy), 0).r;
+    let h10 = textureLoad(serverHeights, vec2<i32>(ix + 1, iy), 0).r;
+    let h01 = textureLoad(serverHeights, vec2<i32>(ix, iy + 1), 0).r;
+    let h11 = textureLoad(serverHeights, vec2<i32>(ix + 1, iy + 1), 0).r;
+    let sh = mix(mix(h00, h10, fx), mix(h01, h11, fx), fy);
+    let t = clamp((sh - 0.05) / 0.65, 0.0, 1.0);
+    var c = mix(vec3<f32>(0.05, 0.08, 0.25), vec3<f32>(0.15, 0.45, 0.85), smoothstep(0.0, 0.25, t));
+    c = mix(c, vec3<f32>(0.20, 0.55, 0.25), smoothstep(0.25, 0.45, t));
+    c = mix(c, vec3<f32>(0.90, 0.78, 0.25), smoothstep(0.45, 0.65, t));
+    c = mix(c, vec3<f32>(0.75, 0.20, 0.15), smoothstep(0.65, 0.85, t));
+    c = mix(c, vec3<f32>(0.45, 0.08, 0.10), smoothstep(0.85, 1.0, t));
+    return vec4<f32>(c, 1.0);
+  }
+
   // any other /show name (encoded >= 100 by WorldView): a generated colour
   // from the name's hash, with a per-tile shade wobble so tiles read apart
-  if (idx >= 6.0) {
+  if (idx >= 100.0) {
     let seed = i32(idx);
     let base = vec3<f32>(
       0.25 + 0.65 * hash01(seed, 101),

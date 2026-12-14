@@ -8,6 +8,7 @@ import ChatConsole, { ChatMessage } from "@/components/chat-console";
 import { ASSETS, EconomyState, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/render/templates";
 import { DEBUG_MAPS } from "@/render/world-view";
+import { patchHeights } from "@/lib/world/terrain";
 import { useLocalBackend, useConvexBackend, type Backend } from "@/lib/backend";
 import LoginDialog, { type GameEntry } from "@/components/login-dialog";
 import { makeCode } from "@/lib/identity";
@@ -85,14 +86,53 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
         if (!name) {
           setMessages((prev) => [...prev, { role: "god", text:
             `Maps to show: ${Object.keys(DEBUG_MAPS).join(", ")} — or any other name for a generated colour map. Say \`/show composite\` for normal rendering.` }]);
+        } else if (name === "caps") {
+          setMessages((prev) => [...prev, { role: "god", text:
+            `Feature toggles — \`/enable\` and \`/disable\` switch them live:\n\n${cityRef.current?.featureCaps() ?? "the GPU world is not ready yet"}` }]);
         } else {
           const known = Object.keys(DEBUG_MAPS).includes(name);
           cityRef.current?.setDebugMap(name);
+          if (name === "serverheightmap") {
+            // the server's terrainHeightMap: the SAME patchHeights law
+            // evaluated on Convex, for the highlighted patch (before
+            // founding) or the town's pinned patch (after)
+            const [oi, oj] = cityRef.current?.claimOrigin() ?? [0, 0];
+            void backend.terrain(oi, oj).then((t) => {
+              if (t) cityRef.current?.setPatchHeights(t.heights);
+            });
+          } else if (name === "clientheightmap") {
+            // the client's own terrainHeightMap. Founded: the vertex law
+            // the client checks placements against (buildings and roads
+            // overwrite their squares' corners). Not yet founded: the
+            // pure procedural field for the highlighted claim patch.
+            const s = mirror.current.god.state;
+            cityRef.current?.setPatchHeights(
+              s.founded
+                ? mirror.current.god.patchVertexHeights()
+                : Array.from(patchHeights(s.seed, ...((cityRef.current?.claimOrigin() ?? [0, 0]) as [number, number])))
+            );
+          }
           setMessages((prev) => [...prev, { role: "god", text:
             known
-              ? `The ground now shows the ${name} debug map. Say \`/show composite\` to return to normal.`
+              ? name === "serverheightmap"
+                ? `The ground now shows the SERVER's terrainHeightMap for your 48×48 patch (downloaded from the backend). Compare with \`/show clientheightmap\` — the two must agree square for square. Say \`/show composite\` to return to normal.`
+                : name === "clientheightmap"
+                ? `The ground now shows the CLIENT's own terrainHeightMap for your 48×48 patch. Compare with \`/show serverheightmap\` — the two must agree square for square. Say \`/show composite\` to return to normal.`
+                : `The ground now shows the ${name} debug map. Say \`/show composite\` to return to normal.`
               : `No built-in map named "${name}" — showing a generated colour map for it. Say \`/show composite\` to return to normal.` }]);
         }
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+
+      // /enable <feature> · /disable <feature> — the renderer's feature
+      // toggles, handled client-side (never touches the economy).
+      const toggle = text.match(/^\/(enable|disable)\s+(.+)$/i);
+      if (toggle) {
+        const reply = cityRef.current?.setFeature(toggle[2].trim(), toggle[1].toLowerCase() === "enable")
+          ?? "The GPU world is not ready yet.";
+        setMessages((prev) => [...prev, { role: "god", text: reply }]);
         busyRef.current = false;
         setBusy(false);
         return;
@@ -166,6 +206,30 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
   const snapshot = god.snapshot();
   const population = snapshot.population;
   const employed = snapshot.employed;
+
+  // The heightmap views stay live: whenever the ledger changes (a
+  // placement accepted, a founding pinned the patch) and a heightmap is
+  // showing, it re-syncs — client map from the fresh mirror, server map
+  // re-downloaded from Convex.
+  useEffect(() => {
+    const map = cityRef.current?.getDebugMap();
+    if (map === "clientheightmap") {
+      cityRef.current?.setPatchHeights(mirror.current.god.patchVertexHeights());
+    } else if (map === "serverheightmap") {
+      const [oi, oj] = cityRef.current?.claimOrigin() ?? [0, 0];
+      void backend.terrain(oi, oj).then((t) => {
+        if (t) cityRef.current?.setPatchHeights(t.heights);
+      });
+    } else if (map === "clientheightmap") {
+      const s = mirror.current.god.state;
+      cityRef.current?.setPatchHeights(
+        s.founded
+          ? mirror.current.god.patchVertexHeights()
+          : Array.from(patchHeights(s.seed, ...((cityRef.current?.claimOrigin() ?? [0, 0]) as [number, number])))
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, tilesVersion]);
 
   const suggestions = snapshot.founded
     ? ["build house", "how much for a market?", "advance day", "status"]

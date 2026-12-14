@@ -32,6 +32,18 @@ export interface CityViewHandle {
   /** Switch the ground shader to a /show debug map ("composite" or any key
    *  of DEBUG_MAPS). Unknown names fall back to a hash color. */
   setDebugMap(name: string): void;
+  /** Upload a 48×48 patch heightmap for /show serverheightmap (server
+   *  download) or /show clientheightmap (the client's own law). */
+  setPatchHeights(heights: ArrayLike<number>): void;
+  /** Toggle a rendering feature; returns the God's reply. */
+  setFeature(name: string, on: boolean): string;
+  /** The feature toggles, one line each — /show caps. */
+  featureCaps(): string;
+  /** The claim window's global origin — the highlighted 48×48 patch
+   *  (follows the view before founding, pinned after). */
+  claimOrigin(): [number, number];
+  /** The active debug map name ("composite" when normal). */
+  getDebugMap(): string;
 }
 
 /** The balloon's text with its numerals in gold — the same emphasis the
@@ -91,6 +103,11 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
     setDebugMap: (name) => viewRef.current?.setDebugMap(name),
+    setPatchHeights: (heights) => viewRef.current?.setPatchHeights(heights),
+    setFeature: (name, on) => viewRef.current?.setFeature(name, on) ?? "The GPU world is not ready yet.",
+    featureCaps: () => viewRef.current?.featureCaps() ?? "The GPU world is not ready yet.",
+    claimOrigin: () => viewRef.current?.claimOrigin() ?? [0, 0],
+    getDebugMap: () => viewRef.current?.getDebugMap() ?? "composite",
   }), []);
 
   useEffect(() => {
