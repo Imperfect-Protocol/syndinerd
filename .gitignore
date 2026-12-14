@@ -1,0 +1,10 @@
+# Dot-paths are untracked — secrets, caches, editor and tool state.
+.env
+.env.local
+.next
+.next-bundle
+.tmp-test
+.convex
+.agents
+.claude
+.DS_Store

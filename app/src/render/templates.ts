@@ -7,7 +7,7 @@
  * FOOTPRINT CENTRE plus a rot count, and the vertex shader applies the
  * 90° steps over the vertical axis.
  */
-import type { BuildingKind } from "@/lib/economy/god";
+import type { BuildingKind } from "../lib/economy/god";
 
 export interface TemplateBox {
   x: number;

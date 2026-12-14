@@ -225,7 +225,7 @@ The building hover balloon now uses the chat console's glass theme: `var(--glass
 
 `WorldView.onPointerEnd` now clears `dragMoved`, so hover picking (pointer cursor + balloon) resumes on the first pointer move after a map drag instead of waiting for another click to reset the flag. Verified in-browser after a synthetic drag; `tsc --noEmit` clean.
 
-## terrain-noise-salt-sync
+## terrain-noise-salt-sync## terrain-noise-salt-sync
 
 
 - **Who:** Big Pickle (opencode)
@@ -245,3 +245,31 @@ The reseeded CPU terrain (`seed * mul + add`) and its WGSL twin are back in sync
 - **Details:** [docs/roads-survive-state-round-trip.md](docs/roads-survive-state-round-trip.md)
 
 Roads lived only in `terrain.tiles`, which `EconomyState` never carried — so the Convex migration's `new God(snapshot)` rebuilds (server + browser mirror) regenerated pristine terrain and wiped every road and concrete mark (68 road tiles → 0). The tile grid now travels in the state (`tiles: number[]` in `EconomyState`, emitted by `snapshot()`, restored in the constructor when it has the full 48×48 length). Verified: JSON round-trips keep road/concrete counts across repeated rebuilds, new buildings on a rebuilt God still connect to the hall, `tsc --noEmit` clean, 28 economy checks pass, in-browser render clean. NOTE: the same one-file change must land in the main workspace's god.ts, where the migration lives.
+
+## convex-migration
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14)
+- **Started:** 2026-12-14
+- **Status:** Done (backend activation pending the user's `npx convex login`)
+- **Completed:** 2026-12-14
+- **Details:** [docs/convex-migration.md](docs/convex-migration.md)
+
+SyndiNERD became a Convex app: the Artificial God and the Source of Truth run server-side in Convex mutations (players, cities, senders tables; ensurePlayer/getCity/command/place; HTTP /pair, /command, /state for the Fetch.ai agent with sender-address identity and 6-char pairing codes). The browser keeps a deterministic mirror God for previews and hover balloons only. Falls back to the local in-browser God until NEXT_PUBLIC_CONVEX_URL is set (written by `npx convex dev` after the one-time `npx convex login`). Verified: ledger JSON round-trip through a document preserves pending placements and all invariants; tsc clean; build clean; demo renders and plays in local mode.
+
+## player-seed-code-identity
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/player-seed-code-identity.md](docs/player-seed-code-identity.md)
+
+The Code (keccak256 of player\0seed\0passphrase, 0x + 16 hex) is now the
+only key to a town — computed in the browser, stored in Convex with the
+player name and seed, shared with the agent. New login dialog (create/login
+views, player + seed autocompletes from Convex, passphrase never stored,
+recent codes in the browser newest-first), navbar shows Player / Seed /
+abbreviated Code chip that copies on click. Worlds table `{seed, day}` keeps
+the world clock (max day reached); each player's own day counter starts at
+1 independently — my day 10 can be your day 1. Verified in headless Chrome:
+create flow, live hash, navbar chips, reload-to-login prefill.
