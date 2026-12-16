@@ -27,8 +27,12 @@ export interface PlacementPreview {
 
 export interface CityViewHandle {
   centre(): void;
+  goto(x: number, y: number): void;
+  /** Current camera focus in world tile coords (rounded). */
+  focus(): [number, number];
   beginPlacement(kind: BuildingKind, rot: number, preview?: (tiles: Array<[number, number]>) => PlacementPreview | null): void;
   cancelPlacement(): void;
+  isPlacing(): boolean;
   /** Switch the ground shader to a /show debug map ("composite" or any key
    *  of DEBUG_MAPS). Unknown names fall back to a hash color. */
   setDebugMap(name: string): void;
@@ -99,9 +103,12 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
 
   useImperativeHandle(ref, () => ({
     centre: () => viewRef.current?.centre(),
+    goto: (x, y) => viewRef.current?.goto(x, y),
+    focus: () => viewRef.current?.focus() ?? [0, 0],
     beginPlacement: (kind, rot, preview) =>
       viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
+    isPlacing: () => viewRef.current?.isPlacing() ?? false,
     setDebugMap: (name) => viewRef.current?.setDebugMap(name),
     setPatchHeights: (heights) => viewRef.current?.setPatchHeights(heights),
     setFeature: (name, on) => viewRef.current?.setFeature(name, on) ?? "The GPU world is not ready yet.",
@@ -133,6 +140,8 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
           return;
         }
         viewRef.current = result;
+        // Centre immediately so first paint is not at a stale origin.
+        result.centre();
         setViewReady((v) => v + 1); // the sync effects below now have a view
         result.onInspect = (objectId, cx, cy) => {
           if (objectId < 1 || !inspectRef.current) { setBalloon(null); return; }
@@ -167,8 +176,23 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
 
 
   // founding moves the terrain window; every tile edit replaces the plot.
+  // Centre once on initial load. If state arrives async (Convex), the first
+  // sync may be the default unfounded world; when a founded city arrives,
+  // centre on it once.
+  const didInitialCentre = useRef(false);
+  const centredFounded = useRef(false);
   useEffect(() => {
     viewRef.current?.setTerrain(terrain, founded);
+    if (viewReady > 0) {
+      if (founded && !centredFounded.current) {
+        viewRef.current?.centre();
+        centredFounded.current = true;
+        didInitialCentre.current = true;
+      } else if (!didInitialCentre.current) {
+        viewRef.current?.centre();
+        didInitialCentre.current = true;
+      }
+    }
   }, [terrain, founded, tilesVersion, viewReady]);
 
   return (

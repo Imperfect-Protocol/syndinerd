@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { abbrevCode } from "@/lib/identity";
 
 interface Props {
@@ -9,6 +9,8 @@ interface Props {
   population: number;
   employed: number;
   onCentre: () => void;
+  /** Current camera focus (world tile coords). */
+  getFocus?: () => [number, number];
   /** Advance the day (the Day chip is a button). */
   onAdvanceDay: () => void;
   /** True while the day advance is in flight. */
@@ -21,9 +23,23 @@ interface Props {
   code?: string | null;
 }
 
-export default function Navbar({ credits, day, population, employed, onCentre, onAdvanceDay, busy, playerName, seed, code }: Props) {
+export default function Navbar({ credits, day, population, employed, onCentre, getFocus, onAdvanceDay, busy, playerName, seed, code }: Props) {
   const [copied, setCopied] = useState(false);
   const [seedCopied, setSeedCopied] = useState(false);
+  const [focus, setFocus] = useState<[number, number]>([0, 0]);
+
+  // Keep the displayed location in sync with camera movement.
+  // Polling is cheap and avoids plumbing render-loop callbacks.
+  useEffect(() => {
+    if (!getFocus) return;
+    const tick = () => {
+      const [x, y] = getFocus();
+      setFocus((prev) => (prev[0] === x && prev[1] === y ? prev : [x, y]));
+    };
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [getFocus]);
 
   const copyCode = async () => {
     if (!code) return;
@@ -50,7 +66,7 @@ export default function Navbar({ credits, day, population, employed, onCentre, o
   return (
     <nav className="navbar">
       <div className="brand">
-        SyndiNERD <span>◆</span> Artificial God
+        SyndiNERD
       </div>
       <div className="stats">
         {playerName && (
@@ -81,8 +97,20 @@ export default function Navbar({ credits, day, population, employed, onCentre, o
             <span className="value">{abbrevCode(code)}</span>
           </button>
         )}
-        <button type="button" className="nav-btn" onClick={onCentre} title="Centre the map">
-          ⌖ Centre
+        <button
+          type="button"
+          className="nav-btn nav-centre-btn"
+          onClick={() => {
+            onCentre();
+            if (getFocus) {
+              const [x, y] = getFocus();
+              setFocus([x, y]);
+            }
+          }}
+          aria-label={`Centre the map. Current location ${focus[0]}, ${focus[1]}`}
+        >
+          <span className="nav-btn-main">⌖ {focus[0]}, {focus[1]}</span>
+          <span className="nav-balloon" role="tooltip">Click to centre the map</span>
         </button>
         <div className="stat-chip" title="People employed / total population">
           <span className="label">Pop</span>

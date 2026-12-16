@@ -215,19 +215,30 @@ export const senderPlayer = query({
 
 /** One chat command through the God, authoritatively. */
 export const command = mutation({
-  args: { playerId: v.id("players"), text: v.string() },
-  handler: async (ctx: any, { playerId, text }: any) => {
+  args: { playerId: v.id("players"), text: v.string(), autoPlace: v.optional(v.boolean()) },
+  handler: async (ctx: any, { playerId, text, autoPlace }: any) => {
     const city = await cityFor(ctx, playerId);
     if (!city) {
-      return { reply: "No city answers that pairing — say your pairing code again.", effects: {} as GodResult["effects"] };
+      return { reply: "No city answers that pairing — say your pairing code again.", effects: {} as GodResult["effects"], autoPlaced: false };
     }
     const god = new God(city.state as Partial<EconomyState>);
     const result = god.handle(text);
+    let reply = result.reply;
+    let effects = result.effects;
+    let autoPlaced = false;
+    if (autoPlace && god.state.pending) {
+      const placed = god.autoPlacePending();
+      if (placed) {
+        autoPlaced = true;
+        reply = `${reply} (Site chosen automatically.) ${placed.reply}`;
+        effects = { ...effects, ...placed.effects };
+      }
+    }
     const state = god.snapshot();
     await ctx.db.patch(city._id, { state, updatedAt: Date.now() });
     const player: any = await ctx.db.get(playerId);
     await bumpWorld(ctx, player.seed as number, state.day as number);
-    return { reply: result.reply, effects: result.effects };
+    return { reply, effects, autoPlaced };
   },
 });
 

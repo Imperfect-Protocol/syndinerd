@@ -1,5 +1,38 @@
 # WORK
 
+## agent-apikey-endpoint (syndinerd)
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/agent-apikey-endpoint.md](docs/agent-apikey-endpoint.md)
+
+Added/verified the Convex code-direct agent door for the Fetch.ai agent (@ArtificialGod): `POST /agent` `{code, command}` and `GET /agent/state?code=...`, both guarded by `SYNDINERD_API_KEY` (`Authorization: Bearer` or `x-api-key`, fail-closed when unset). Reuses `city.byCode` → `city.command` / `city.getCity`; existing sender-bound `/pair`, `/command`, `/state` routes unchanged. Implementation is in `app/convex/http.ts` with CORS/OPTIONS preflights.
+
+## agent-apikey-endpoint (syndinerd) — follow-up
+
+- Renamed Convex env/agent key to a single name: `SYNDINERD_API_KEY` (was `ARTIFICIALGOD_APIKEY`). Update Convex env: `npx convex env set SYNDINERD_API_KEY '<secret>'`.
+- Code: `app/convex/http.ts` reads `process.env.SYNDINERD_API_KEY` (Bearer/x-api-key, fail-closed).
+- Docs updated: `docs/agent-apikey-endpoint.md`, `INSTRUCTIONS.md` (and ENDPOINT.md/FETCHAI.md as needed).
+
+## url-code-entry (syndinerd)
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-16
+- **Status:** Done
+- **Completed:** 2026-12-16
+- **Details:** [docs/url-code-entry.md](docs/url-code-entry.md)
+
+Allow opening a town directly via `/?code=0x...`: resolve the code client-side and auto-enter in Convex mode; fall back to login (prefilled + error) for unknown/invalid code. Local mode (no `NEXT_PUBLIC_CONVEX_URL`) ignores the param and keeps existing local auto-entry behavior (no Convex resolver).
+
+- Follow-up: centre the map on initial load (`WorldView.centre()` once after GPU view creation) so the town/claim is in view.
+- Follow-up 2: fixed initial-centre race (default unfounded state could win) by centering on the first synced terrain and re-centering once when a founded city arrives. Changed Centre button to show current map location (`x, y`) and poll camera focus; new map shows `(0,0)` when at origin.
+- Follow-up 3: restored immediate centre on view creation (so first paint is centred) while keeping the terrain-sync recentre when founded state arrives.
+- Follow-up 4: when a command enters map-pick mode (`effects.select`), temporarily hide chat console; on map pick restore console only if it was open before picking. Canceling/sending a new command while picking also restores prior open state.
+- Follow-up 5: added map-pick cancel via `cancel` command and `Escape` key (restores chat if it was open before pick, clears placement preview). Removed "Artificial God" from navbar brand.
+- Follow-up 6: made navbar buttons/chips a consistent fixed height; centre button shows location and has hover/focus balloon "Click to centre the map". Added `centre/center` and `goto x y` (also `go to`, comma/space) local commands to move camera.
+
 ## multi-tile-rotated-templates
 
 - **Who:** ASI:One (ASI:Work session, 2026-12-12)
@@ -303,3 +336,16 @@ Reworked to the agreed heightmap spec. ONE procedural law: `patchHeights(seed, o
 - **Details:** [docs/patch-origin-and-serverheight.md](docs/patch-origin-and-serverheight.md)
 
 Heightmaps are now 49×49 PER VERTEX (PATCH_VERTS = 48 squares + 1 shared edge); building/road/index maps stay 48×48 per square. The vertex law lives in the shared God: a placed square's height is the min of its four corner vertices, and placing overwrites all four corners (buildings and roads both, so roads meet terraces flush through shared corners) — applied live by layPlaza/layRoad and replayed from the ledger in the constructor (`patchVertexHeights()`), so client mirror and Convex server run the identical code on the identical state. Maps are live at all times: pre-founding both `/show clientheightmap` and `/show serverheightmap` show the highlighted claim patch (the Convex query takes an optional origin; the shader reads the claim origin from frame.params.yz), and the founding pins and re-syncs them (state-change effect re-uploads the active map). The GPU-mismatch root cause was found and fixed: WorldView uploaded the world seed and built its TerrainField ONCE at canvas mount — before the backend state arrived, so it rendered a random seed forever; setTerrain now re-seeds the biome texel + CPU field whenever the seed changes. Verified: client vs server = 0 differing pixels (pre-founding, post-founding, and on the user's code 0x9818a6b713b10b09); GPU vs client went from 6.8% to 89.1% of patch pixels within 12 RGB (median 3 — residual is bilinear-vs-continuous interpolation and the flats-vs-vertex cut law around buildings); tsc clean; 28 economy checks pass.
+
+## agent-apikey-endpoint
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14)
+- **Started:** 2026-12-14
+- **Status:** In progress
+- **Details:** [docs/agent-apikey-endpoint.md](docs/agent-apikey-endpoint.md)
+
+Code-addressed, API-key-guarded HTTP door for the Fetch.ai agent:
+POST /agent {code, command} and GET /agent/state?code=…, authenticated by
+`Authorization: Bearer $SYNDINERD_API_KEY` (Convex env var, fail
+closed). Same God command path as the in-game chat; sender-bound routes
+unchanged.

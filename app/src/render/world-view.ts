@@ -642,6 +642,10 @@ export class WorldView {
     this.canvas.classList.remove("placing");
   }
 
+  isPlacing(): boolean {
+    return this.placing !== null;
+  }
+
   /** Switch the ground shader to a debug map: "composite" (normal), any
    *  key of DEBUG_MAPS, or any other name (generated colour in the shader).
    *  In a debug mode only the ground map is drawn — sky, buildings, the
@@ -668,11 +672,22 @@ export class WorldView {
   }
 
   /** Re-focus the camera on the city (or the world origin). */
-  centre(): void {    if (this.cityOrigin) {
+  centre(): void {
+    if (this.cityOrigin) {
       this.iso.centreOn(this.cityOrigin.i + WORLD_SIZE / 2, this.cityOrigin.j + WORLD_SIZE / 2);
     } else {
       this.iso.centre();
     }
+  }
+
+  /** Move camera focus to a world tile coord. */
+  goto(x: number, y: number): void {
+    this.iso.centreOn(x, y);
+  }
+
+  /** Current camera focus in world tile coords (rounded). */
+  focus(): [number, number] {
+    return [Math.round(this.iso.focus[0]), Math.round(this.iso.focus[1])];
   }
 
   render(nowMs: number): void {

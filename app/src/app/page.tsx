@@ -11,7 +11,9 @@ import { DEBUG_MAPS } from "@/render/world-view";
 import { patchHeights } from "@/lib/world/terrain";
 import { useLocalBackend, useConvexBackend, type Backend } from "@/lib/backend";
 import LoginDialog, { type GameEntry } from "@/components/login-dialog";
-import { makeCode } from "@/lib/identity";
+import { makeCode, rememberCode } from "@/lib/identity";
+import { useConvex } from "convex/react";
+import { api } from "../../convex/_generated/api";
 
 /** Hover validation + claim preview for a placement session: the
  *  footprint shows green where it fits and red where it does not (water
@@ -63,6 +65,8 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
 
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [open, setOpen] = useState(true);
+  // null = not in map-pick mode; otherwise remembers whether chat was open before pick.
+  const chatWasOpenBeforePick = useRef<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [tilesVersion, setTilesVersion] = useState(0);
@@ -70,11 +74,41 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
   const didDemo = useRef(false);
   const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
 
+  const cancelPick = useCallback((announce = false) => {
+    if (chatWasOpenBeforePick.current === null && !cityRef.current?.isPlacing()) return false;
+    cityRef.current?.cancelPlacement();
+    if (chatWasOpenBeforePick.current === true) setOpen(true);
+    chatWasOpenBeforePick.current = null;
+    if (announce) setMessages((prev) => [...prev, { role: "god", text: "Placement cancelled." }]);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const t = e.target as HTMLElement | null;
+      const tag = t?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || t?.isContentEditable) return;
+      cancelPick(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cancelPick]);
+
   const send = useCallback(
     async (text: string) => {
       if (busyRef.current) return;
+      const textTrimmed = text.trim();
+      if (/^(cancel|esc|escape)$/i.test(textTrimmed)) {
+        cancelPick(true);
+        return;
+      }
       busyRef.current = true;
       setBusy(true);
+      if (chatWasOpenBeforePick.current !== null) {
+        if (chatWasOpenBeforePick.current) setOpen(true);
+        chatWasOpenBeforePick.current = null;
+      }
       cityRef.current?.cancelPlacement();
       setMessages((prev) => [...prev, { role: "player", text }]);
 
@@ -138,21 +172,56 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
         return;
       }
 
+      // centre / goto x y — local camera commands.
+      const t = text.trim();
+      if (/^(centre|center)$/i.test(t)) {
+        if (chatWasOpenBeforePick.current !== null) {
+          if (chatWasOpenBeforePick.current) setOpen(true);
+          chatWasOpenBeforePick.current = null;
+        }
+        cityRef.current?.cancelPlacement();
+        cityRef.current?.centre();
+        const f = cityRef.current?.focus() ?? [0, 0];
+        setMessages((prev) => [...prev, { role: "god", text: `Centred map at ${f[0]}, ${f[1]}.` }]);
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+      const go = t.match(/^(?:goto|go ?to)\s+(-?\d+)[,\s]+(-?\d+)$/i);
+      if (go) {
+        if (chatWasOpenBeforePick.current !== null) {
+          if (chatWasOpenBeforePick.current) setOpen(true);
+          chatWasOpenBeforePick.current = null;
+        }
+        cityRef.current?.cancelPlacement();
+        const x = Number(go[1]);
+        const y = Number(go[2]);
+        cityRef.current?.goto(x, y);
+        const f = cityRef.current?.focus() ?? [x, y];
+        setMessages((prev) => [...prev, { role: "god", text: `Moved map to ${f[0]}, ${f[1]}.` }]);
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+
       try {
         // 1. Deterministic ledger: the fact — local God or a Convex
         //    mutation; the LLM never touches credits either way.
         const result = await backend.send(text);
         if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
-        if (result.effects.select) {
+        const picking = !!result.effects.select;
+        if (picking) {
+          if (chatWasOpenBeforePick.current === null) chatWasOpenBeforePick.current = open;
+          setOpen(false);
           const preview = mirror.current.god.state.founded
             ? placementPreview(
                 mirror.current.god,
-                result.effects.select.kind,
-                result.effects.select.rot,
-                result.effects.select.autoFacing === true
+                result.effects.select!.kind,
+                result.effects.select!.rot,
+                result.effects.select!.autoFacing === true
               )
             : undefined;
-          cityRef.current?.beginPlacement(result.effects.select.kind, result.effects.select.rot, preview);
+          cityRef.current?.beginPlacement(result.effects.select!.kind, result.effects.select!.rot, preview);
         }
         setMessages((prev) => [...prev, { role: "god", text: result.reply }]);
 
@@ -185,6 +254,9 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
 
   const placeCity = useCallback(
     async (globalI: number, globalJ: number, claimI: number, claimJ: number) => {
+      const wasOpenBeforePick = chatWasOpenBeforePick.current;
+      chatWasOpenBeforePick.current = null;
+      if (wasOpenBeforePick === true) setOpen(true);
       const result = await backend.place(claimI, claimJ, globalI - claimI, globalJ - claimJ);
       if (result.tilesChanged) setTilesVersion((v) => v + 1);
       setMessages((prev) => [...prev, { role: "god", text: result.reply }]);
@@ -258,6 +330,7 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
         onAdvanceDay={() => { void send("advance day"); }}
         busy={busy}
         onCentre={() => cityRef.current?.centre()}
+        getFocus={() => cityRef.current?.focus() ?? [0, 0]}
       />
       <ChatConsole
         messages={messages}
@@ -269,6 +342,54 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
       />
     </main>
   );
+}
+
+function readUrlCode(): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get("code");
+}
+
+function isValidCode(code: string): boolean {
+  return /^0x[0-9a-f]{16}$/.test(code);
+}
+
+function UrlCodeLoading() {
+  return (
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#0d1117", color: "#c9d1d9", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
+      <div style={{ opacity: 0.85, letterSpacing: 0.4 }}>Opening town…</div>
+    </main>
+  );
+}
+
+/** Resolves ?code= against Convex, then enters. Mounted only in Convex mode. */
+function ConvexUrlResolver({
+  code,
+  onResolved,
+  onError,
+}: {
+  code: string;
+  onResolved: (entry: GameEntry) => void;
+  onError: (code: string, error: string) => void;
+}) {
+  const convex = useConvex();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current) return;
+    done.current = true;
+    void (async () => {
+      try {
+        const r = await convex.query(api.city.byCodeFull, { code });
+        if (!r) {
+          onError(code, "No town answers that code. Check the link, or sign in below.");
+          return;
+        }
+        onResolved({ code, playerName: r.playerName, seed: r.seed });
+      } catch {
+        onError(code, "The ledger is out of reach — try again, or sign in below.");
+      }
+    })();
+  }, [code, convex, onResolved, onError]);
+  return <UrlCodeLoading />;
 }
 
 /** The God and the Source of Truth live in Convex when a deployment is
@@ -286,6 +407,12 @@ function LocalGame() {
 function ConvexGame() {
   const [entry, setEntry] = useState<GameEntry | null>(null);
   const backend = useConvexBackend(entry);
+  const [urlState, setUrlState] = useState<
+    | { status: "checking" }
+    | { status: "none" }
+    | { status: "loading"; code: string }
+    | { status: "error"; code: string; error: string }
+  >({ status: "checking" });
 
   // ?demo=1 — judges skip the front door: a throwaway identity is minted
   // client-side (deterministic engine, random seed) and the town is
@@ -295,9 +422,47 @@ function ConvexGame() {
     if (!isDemo || entry) return;
     const playerName = "demo";
     const seed = Math.floor(Math.random() * 0x7fffffff) | 1;
-    setEntry({ code: makeCode(playerName, seed, "demo"), playerName, seed });
+    const code = makeCode(playerName, seed, "demo");
+    rememberCode({ code, playerName, seed });
+    setEntry({ code, playerName, seed });
   }, [isDemo, entry]);
 
-  if (!entry) return <LoginDialog onEnter={setEntry} />;
-  return <Game backend={backend} />;
+  useEffect(() => {
+    if (entry) return;
+    if (isDemo) {
+      setUrlState({ status: "none" });
+      return;
+    }
+    const raw = readUrlCode();
+    if (!raw) {
+      setUrlState({ status: "none" });
+      return;
+    }
+    const code = raw.trim().toLowerCase();
+    if (!isValidCode(code)) {
+      setUrlState({ status: "error", code, error: "That code link is not valid. Check it, or sign in below." });
+      return;
+    }
+    setUrlState({ status: "loading", code });
+  }, [entry, isDemo]);
+
+  const onResolved = useCallback((e: GameEntry) => {
+    rememberCode(e);
+    setEntry(e);
+  }, []);
+
+  const onResolveError = useCallback((code: string, error: string) => {
+    setUrlState({ status: "error", code, error });
+  }, []);
+
+  if (entry) return <Game backend={backend} />;
+
+  if (urlState.status === "checking") return <UrlCodeLoading />;
+  if (urlState.status === "loading") {
+    return <ConvexUrlResolver code={urlState.code} onResolved={onResolved} onError={onResolveError} />;
+  }
+  if (urlState.status === "error") {
+    return <LoginDialog onEnter={(e) => { rememberCode(e); setEntry(e); }} initialCode={urlState.code} initialError={urlState.error} />;
+  }
+  return <LoginDialog onEnter={(e) => { rememberCode(e); setEntry(e); }} />;
 }
