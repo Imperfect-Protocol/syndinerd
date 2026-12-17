@@ -86,8 +86,9 @@ function hasAgentKey(req: any): boolean {
 }
 
 /** POST /agent { code, command } — one chat command into the town the
- *  Code opens. Exactly the chat box, addressed by code. Agents can't
- *  click the map, so pending placements are auto-resolved deterministically. */
+ *  Code opens. Exactly the chat box, addressed by code. The agent picks
+ *  its own coordinates (`build <kind> at <x> <y>`, read from /agent/maps);
+ *  a coords-less build stays pending for the player to click. */
 const agentCommand = httpAction(async (ctx: any, req: any) => {
   if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
   const body = await req.json().catch(() => null) as { code?: string; command?: string } | null;
@@ -96,8 +97,37 @@ const agentCommand = httpAction(async (ctx: any, req: any) => {
   if (!code || !command) return json({ error: "code and command are required" }, 400);
   const player = await ctx.runQuery(api.city.byCode, { code });
   if (!player) return json({ error: "unknown code" }, 404);
-  const result = await ctx.runMutation(api.city.command, { playerId: player.playerId, text: command, autoPlace: true });
-  return json({ ok: true, reply: result.reply, effects: result.effects, autoPlaced: result.autoPlaced === true });
+  const result = await ctx.runMutation(api.city.command, { playerId: player.playerId, text: command });
+  return json({ ok: true, reply: result.reply, effects: result.effects });
+});
+
+/** GET /agent/maps?code=0x… — the server-produced maps the agent reasons
+ *  over: the per-vertex heightmap, the painted tile grid, building
+ *  occupancy and the building-id index, all derived from the same God
+ *  the client mirrors, so the numbers and the God's verdicts agree. */
+const agentMaps = httpAction(async (ctx: any, req: any) => {
+  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+  const url = new URL(req.url);
+  const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
+  if (!code) return json({ error: "code is required" }, 400);
+  const player = await ctx.runQuery(api.city.byCode, { code });
+  if (!player) return json({ error: "unknown code" }, 404);
+  const maps = await ctx.runQuery(api.city.maps, { playerId: player.playerId });
+  return json({
+    ok: true,
+    code,
+    seed: maps.seed,
+    originI: maps.originI,
+    originJ: maps.originJ,
+    founded: maps.founded,
+    day: maps.day,
+    serverheightmap: { width: 49, height: 49, format: "float32-row-major", values: maps.heightmap },
+    roadsmap: { width: 48, height: 48, format: "u8-row-major", values: maps.tiles },
+    buildingsmap: { width: 48, height: 48, format: "u8-row-major", values: maps.buildings },
+    indexmap: { width: 48, height: 48, format: "i16-row-major", values: maps.index },
+    buildingsById: maps.buildingsById,
+    labels: maps.labels,
+  });
 });
 
 /** GET /agent/state?code=0x… — the town's authoritative ledger. */
@@ -149,6 +179,7 @@ http.route({ path: "/state", method: "GET", handler: state });
 http.route({ path: "/agent", method: "POST", handler: agentCommand });
 http.route({ path: "/agent/state", method: "GET", handler: agentState });
 http.route({ path: "/agent/identity", method: "GET", handler: agentIdentity });
+http.route({ path: "/agent/maps", method: "GET", handler: agentMaps });
 http.route({
   path: "/command",
   method: "OPTIONS",
@@ -166,6 +197,11 @@ http.route({
 });
 http.route({
   path: "/agent/identity",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: corsHeadersWithAuth })),
+});
+http.route({
+  path: "/agent/maps",
   method: "OPTIONS",
   handler: httpAction(async () => new Response(null, { status: 204, headers: corsHeadersWithAuth })),
 });

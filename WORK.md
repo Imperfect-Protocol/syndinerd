@@ -385,3 +385,53 @@ POST /agent {code, command} and GET /agent/state?code=…, authenticated by
 `Authorization: Bearer $SYNDINERD_API_KEY` (Convex env var, fail
 closed). Same God command path as the in-game chat; sender-bound routes
 unchanged.
+
+## autoplacement-dock-road-strip
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-17)
+- **Started:** 2026-12-17
+- **Status:** Done
+- **Completed:** 2026-12-17
+- **Details:** [docs/autoplacement-dock-road-strip.md](docs/autoplacement-dock-road-strip.md)
+
+Live failure from the Fetch agent bridge: agent `build dock` auto-placed via
+`autoPlacePending()` → `findSpot()` returned a shoreline spot whose ROAD
+STRIP (1 tile beyond the plaza) was water; `spotInvalid()` refused it
+("The dock's road side must stand on dry land") and the build failed. Root
+cause: findSpot validates footprint + front plaza only and never looks at
+the road strip the dock's road will occupy. Fix: run the same road-strip
+check inside findSpot's candidate scan for docks, so the auto-placer only
+proposes spots that survive spotInvalid.
+
+Changed: `findSpot()` in `app/src/lib/economy/god.ts` now rejects dock
+candidates whose road strip (2 tiles beyond the front edge) is water or out
+of bounds before scoring them.
+
+## no-autoplace-agent-maps
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-17
+- **Status:** Done
+- **Completed:** 2026-12-17
+- **Details:** [docs/no-autoplace-agent-maps.md](docs/no-autoplace-agent-maps.md)
+
+Remove server-side auto-place for agent commands: `POST /agent` no longer
+passes `autoPlace` or calls `God.autoPlacePending()` (method removed; the
+legacy `/api/god/agent` Next route loses its auto-place call too), so
+`build <kind>` without coords stays pending/select for the UI and
+`build <kind> at <x> <y>` is the agent's way to build. Add
+`GET /agent/maps?code=…` (same key auth, fail closed) serving
+server-produced maps from the Convex-side God: 49×49 per-vertex
+`serverheightmap`, 48×48 painted-tile `roadsmap`, `buildingsmap` occupancy,
+`indexmap` building ids with `buildingsById`, and a `labels` dictionary.
+
+Changed: `app/convex/city.ts` (`command` drops `autoPlace`, new `maps`
+query), `app/convex/http.ts` (`/agent` plain response, new `GET /agent/maps`
++ OPTIONS), `app/src/lib/economy/god.ts` (`autoPlacePending()` removed, new
+`maps()` bitmap accessor), `app/src/app/api/god/agent/route.ts` (legacy
+auto-place call removed). Verified: `npx tsc --noEmit` and `next build`
+clean; 15 offline God checks pass; deployed to dev and live-verified —
+`/agent/maps` 401/404/200 + OPTIONS 204, and an end-to-end maps-picked
+`build dock at 9 4` placed at local (39,3) with no `autoPlaced` in any
+response. Test town `ZZ NoAutoPlace Test` (0xdeadbeef00000001) stays in the
+dev DB as evidence; no delete path exists.

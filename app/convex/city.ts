@@ -171,6 +171,51 @@ export const getCity = query({  args: { playerId: v.id("players") },
   },
 });
 
+/** The agent's maps: the God rebuilt from the ledger derives the
+ *  per-vertex heightmap, the painted tile grid, occupancy and the
+ *  building-id index — the very code the client's mirror runs, so the
+ *  numbers agree square for square. Deterministic: same state in, same
+ *  maps out. */
+export const maps = query({
+  args: { playerId: v.id("players") },
+  handler: async (ctx: any, { playerId }: any) => {
+    const city = await cityFor(ctx, playerId);
+    if (!city) return null;
+    const state = city.state as EconomyState;
+    const god = new God(state);
+    const m = god.maps();
+    const buildingsById: Record<string, Record<string, unknown>> = {};
+    for (const b of state.buildings) {
+      const rec: Record<string, unknown> = { kind: b.kind, i: b.i, j: b.j, rot: b.rot };
+      if (b.dockId !== undefined) rec.dockId = b.dockId;
+      buildingsById[String(b.id)] = rec;
+    }
+    return {
+      seed: state.seed,
+      originI: state.originI,
+      originJ: state.originJ,
+      founded: state.founded,
+      day: state.day,
+      heightmap: Array.from(god.patchVertexHeights()),
+      tiles: Array.from(m.tiles),
+      buildings: Array.from(m.buildings),
+      index: Array.from(m.index),
+      buildingsById,
+      labels: {
+        tiles: "roadsmap values are painted tile ids: 0 water, 1 sand, 2 coast, 3 grass, 4 gravel, 5 concrete, 6 road",
+        roadsmap: "the painted 48×48 tile grid; road squares are 6 (TILE.ROAD), water squares are 0",
+        buildingsmap: "1 where a building's or boat's footprint stands, else 0",
+        indexmap: "building id per tile, 0 when empty; ids are the keys of buildingsById",
+        serverheightmap: "49×49 per-vertex heights, values[j*49+i]; the ground the client draws",
+        buildingsById: "ledger records: kind, local tile i/j, rot 0..3, and dockId for boats",
+        coords: "God coords are 1-based: (1,1) is the plot's north-east corner; local tile = { i: 48 - x - footprintW + 1, j: y - 1 }; map index = j*48 + i with (0,0) at the window's north-west corner",
+        rules: "buildable land = tile != water(0); taken = buildingsmap 1, or front-plaza concrete (roadsmap 5 with buildingsmap 0), or road (6), or water; docks need water within reach and their road strip (2 tiles beyond the front edge) on dry land; boats float on free water within 5 tiles of a dock on the same water body, max 4 boats per dock",
+        founding: "before founding, only `build town hall at x y` is valid and it always pins the plot at world origin (0,0); the maps above describe the window at originI/originJ — found first, then re-fetch the maps",
+      },
+    };
+  },
+});
+
 /** Look a pairing code up (the agent asks before binding). */
 export const byCode = query({
   args: { code: v.string() },
@@ -215,30 +260,19 @@ export const senderPlayer = query({
 
 /** One chat command through the God, authoritatively. */
 export const command = mutation({
-  args: { playerId: v.id("players"), text: v.string(), autoPlace: v.optional(v.boolean()) },
-  handler: async (ctx: any, { playerId, text, autoPlace }: any) => {
+  args: { playerId: v.id("players"), text: v.string() },
+  handler: async (ctx: any, { playerId, text }: any) => {
     const city = await cityFor(ctx, playerId);
     if (!city) {
-      return { reply: "No city answers that pairing — say your pairing code again.", effects: {} as GodResult["effects"], autoPlaced: false };
+      return { reply: "No city answers that pairing — say your pairing code again.", effects: {} as GodResult["effects"] };
     }
     const god = new God(city.state as Partial<EconomyState>);
     const result = god.handle(text);
-    let reply = result.reply;
-    let effects = result.effects;
-    let autoPlaced = false;
-    if (autoPlace && god.state.pending) {
-      const placed = god.autoPlacePending();
-      if (placed) {
-        autoPlaced = true;
-        reply = `${reply} (Site chosen automatically.) ${placed.reply}`;
-        effects = { ...effects, ...placed.effects };
-      }
-    }
     const state = god.snapshot();
     await ctx.db.patch(city._id, { state, updatedAt: Date.now() });
     const player: any = await ctx.db.get(playerId);
     await bumpWorld(ctx, player.seed as number, state.day as number);
-    return { reply, effects, autoPlaced };
+    return { reply: result.reply, effects: result.effects };
   },
 });
 

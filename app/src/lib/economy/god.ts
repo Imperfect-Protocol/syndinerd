@@ -383,6 +383,23 @@ export class God {
     };
   }
 
+  /** The server-produced maps the agent reasons over: the painted tile
+   *  grid, the occupancy bitmap and the building-id index over the
+   *  48×48 plot — copies of the very bitmaps placements check, so the
+   *  agent's reasoning and the God's verdicts agree square for square. */
+  maps(): { tiles: Uint8Array; buildings: Uint8Array; index: Int32Array } {
+    const size = WORLD_SIZE;
+    const tiles = new Uint8Array(size * size);
+    const buildings = new Uint8Array(size * size);
+    const index = new Int32Array(size * size);
+    for (let idx = 0; idx < size * size; idx++) {
+      tiles[idx] = this.terrain.tiles[idx];
+      buildings[idx] = this.occ[idx];
+      index[idx] = this.bids[idx];
+    }
+    return { tiles, buildings, index };
+  }
+
   /** The numbers a hover balloon shows for the building under a global
    *  tile — O(1) bitmap hit, then composed from the one building. The
    *  cursor usually rests on a roof, so the exact tile misses: a small
@@ -1076,47 +1093,6 @@ export class God {
     return b;
   }
 
-  /** The agent bridge can't click the map: resolve a waiting placement
-   *  the deterministic way — find the best free spot and build there,
-   *  under exactly the same rules. Returns null when nothing pends. */
-  autoPlacePending(): GodResult | null {
-    const pending = this.state.pending;
-    if (!pending) return null;
-    if (pending.kind === "found") {
-      // prefer the shore, but any dry ground will do
-      const spot =
-        this.findSpot("at the water's edge", { preferWater: true, preferEast: false, kind: "town_hall" }) ??
-        this.findSpot("", { preferWater: false, preferEast: false, kind: "town_hall" });
-      if (!spot) {
-        this.state.pending = null;
-        return this.say("No dry ground remains for a founding.");
-      }
-      // the agent doesn't mind a facing — use the one that fits the spot
-      return this.foundCity(this.terrain.originI, this.terrain.originJ, spot.i, spot.j, { ...pending, rot: spot.rot });
-    }
-    const asset = ASSETS[pending.asset];
-    const spot = this.findSpot(asset.needsWater ? "at the water's edge" : "", {
-      preferWater: asset.needsWater,
-      preferEast: false,
-      kind: asset.kind,
-      onWater: asset.kind === "fishboat",
-    });
-    this.state.pending = null;
-    if (!spot) return this.say(`No free ground left for a ${asset.label}.`);
-    const invalid = this.spotInvalid(asset, spot);
-    if (invalid) return this.say(invalid);
-    this.state.credits -= pending.cost;
-    const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, spot.rot);
-    this.state.buildings.push(building);
-      this.stampFootprint(building);
-    this.layPlaza(building);
-    this.layRoad(building);
-    return this.say(
-      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury. It will stand complete in ${asset.buildDays} day(s).`,
-      { placed: building, tilesChanged: true, creditsChanged: true }
-    );
-  }
-
   /** Prerequisites, people and per-population caps for an asset. */  private blockedReason(asset: AssetSpec): string | null {
     const missing = asset.requires.filter((r) => !this.has(r)).map((r) => ASSETS[r].label);
     if (missing.length) return `${asset.label} requires ${missing.join(" and ")} first.`;
@@ -1759,6 +1735,19 @@ export class God {
           if (opts.onWater) waterNear = true; // it IS the water
           if (wantsWater && !waterNear) continue;
           if (!wantsWater && waterNear && avoidWater) continue;
+          // a dock's ROAD side must stand on dry land — its road strip
+          // (one tile beyond the front plaza) may never be water or leave
+          // the plot. spotInvalid enforces the same rule; the auto-placer
+          // must only propose spots that survive it.
+          if (opts.kind === "dock") {
+            for (const [sx, sy] of this.roadStripTiles({ kind: opts.kind, i, j, rot })) {
+              if (sx < 0 || sy < 0 || sx >= size || sy >= size || this.terrain.tiles[sy * size + sx] === TILE.WATER) {
+                fits = false;
+                break;
+              }
+            }
+            if (!fits) continue;
+          }
 
           const ci = i + rw / 2;
           const cj = j + rh / 2;
