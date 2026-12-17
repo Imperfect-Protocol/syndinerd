@@ -33,6 +33,16 @@ Allow opening a town directly via `/?code=0x...`: resolve the code client-side a
 - Follow-up 5: added map-pick cancel via `cancel` command and `Escape` key (restores chat if it was open before pick, clears placement preview). Removed "Artificial God" from navbar brand.
 - Follow-up 6: made navbar buttons/chips a consistent fixed height; centre button shows location and has hover/focus balloon "Click to centre the map". Added `centre/center` and `goto x y` (also `go to`, comma/space) local commands to move camera.
 
+## url-player-slug-entry (syndinerd)
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-17
+- **Status:** Done
+- **Completed:** 2026-12-17
+- **Details:** [docs/url-player-slug-entry.md](docs/url-player-slug-entry.md)
+
+`/<player_name>` (e.g. `/merry_shipmas`) slug entry: parse/capitalise slug, generate random seed + random passphrase client-side, derive code via existing `makeCode`, and auto-enter (Convex `ensurePlayer` flow) with no login dialog. Adds one-time console greeting: `@syndinerd join <code>`. `/` and `/?code=` unchanged. Local mode (no Convex) falls back to normal local app (no slug auto-create; safe/non-breaking). Ref-guard prevents Fast Refresh double-create; hard reload creates a fresh game. `npm`/typecheck: `tsc --noEmit` passed (run unsandboxed if full build needed).
+
 ## multi-tile-rotated-templates
 
 - **Who:** ASI:One (ASI:Work session, 2026-12-12)
@@ -97,6 +107,32 @@ Fetch.ai agent bridge: `GET /api/god/state` (ledger + terrain) and
 `POST /api/god/agent` (run a God command in the player's name; optional
 `AGENT_TOKEN`; CORS open). Wasmer + Cloudflare domain deployment documented
 in the same file. Phase 2 moves the player's chat onto the shared server city.
+
+## url-player-slug-entry
+
+- **Who:** (syndinerd app coding session)
+- **Started:** 2026-12-17
+- **Status:** Planned
+- **Details:** [docs/url-player-slug-entry.md](docs/url-player-slug-entry.md)
+
+Open a fresh game via player-name slug: `/<player_name>` (e.g. `/merry_shipmas`) derives player name "Merry Shipmas" (`_`/`-` -> space, capitalise words), generates a random seed + random passphrase, derives code via existing `makeCode`, and auto-enters (ensurePlayer) with no login dialog. `/` unchanged; existing `/?code=` unchanged. On entry show a one-time console greeting with the pairing instruction: `@syndinerd join 0x...` (code from this town). No planner/scheduling logic in app; God/Convex unchanged.
+
+### Tasks (syndinerd app session)
+1. **Workflow:** create `docs/url-player-slug-entry.md` and keep this chapter updated before/during coding (branch/worktree; repo has uncommitted changes).
+2. **Slug route:** add `app/src/app/[player]/page.tsx` (or equivalent) that parses slug -> player name; rejects empty/invalid safely. Keep `/` and `/?code=` behaviour intact.
+3. **New-game auto-entry:** generate random seed (uint32, `crypto.getRandomValues`) + random passphrase (crypto-random, not stored/shown), compute `code = makeCode(name, seed, passphrase)`, persist via `rememberCode`, auto-enter with `GameEntry {code, playerName, seed}` (reuse existing ensurePlayer/backend flow). Guard against dev Fast Refresh double-create (ref). Hard reload creating a fresh game is acceptable.
+4. **Console greeting:** on this slug-created entry prepend a one-time God console message telling the player to pair the agent: `Tell @syndinerd on ASI:One: \`@syndinerd join 0x...\`` (include the real code). Do not log the code.
+5. **Coexistence/local mode:** no conflict with existing routes/assets; local mode (no `NEXT_PUBLIC_CONVEX_URL`) follows current safe local behaviour (document choice). No schema/economy/Convex changes, no planner logic.
+6. **Verify:** manual - `/merry_shipmas` lands in new town named "Merry Shipmas" with random seed + join greeting; `/` unchanged; `/?code=0x...` still resolves; typecheck/build clean (npm unsandboxed with approval per AGENTS).
+
+## agent-pairing-greeting (syndinerd)
+
+- **Who:** (syndinerd app coding session)
+- **Started:** 2026-12-17
+- **Status:** Planned
+- **Depends on:** url-player-slug-entry
+
+Ensure the pairing handoff matches agent contract (`join 0x<code>` / `@syndinerd join 0x<code>`). Greeting text must show the exact command and the town code. No other pairing logic in app (binding lives in fetch-ai agent; God unchanged).
 
 ## roadside-placement-and-preview
 
@@ -341,7 +377,7 @@ Heightmaps are now 49×49 PER VERTEX (PATCH_VERTS = 48 squares + 1 shared edge);
 
 - **Who:** ASI:One (ASI:Work session, 2026-12-14)
 - **Started:** 2026-12-14
-- **Status:** In progress
+- **Status:** Duplicate (Won't Do)
 - **Details:** [docs/agent-apikey-endpoint.md](docs/agent-apikey-endpoint.md)
 
 Code-addressed, API-key-guarded HTTP door for the Fetch.ai agent:
