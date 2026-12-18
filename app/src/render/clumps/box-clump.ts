@@ -99,10 +99,11 @@ fn boxVs(@builtin(vertex_index) vi : u32,
 
 @fragment
 fn boxFs(out : BOut) -> @location(0) vec4<f32> {
-  let pbr = materialSamplePbr(out.uv, i32(out.mat + 0.5));
+  let uv = out.uv * 2.0;
+  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5));
   let col = select(out.color, pbr.albedo, material.flags.z > 0.5);
   let geomN = normalize(out.normal);
-  let n = materialTangentNormal(out.worldPos, out.uv, geomN, pbr.normal);
+  let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
   let sun = normalize(frame.sunDir.xyz);
   let useLightMap = material.flags.x > 0.5 && materialInPlot(out.world);
   var vis = 1.0;
@@ -118,7 +119,7 @@ fn boxFs(out : BOut) -> @location(0) vec4<f32> {
     let flat = 0.78 + 0.22 * frame.sunDir.z;
     L = (0.78 + 0.22 * ndl) / flat;
   }
-  let spec = materialSpecular(n, vis, out.world, out.uv, pbr.roughness);
+  let spec = materialSpecular(n, vis, out.world, uv, pbr.roughness);
   return vec4<f32>(col * L + spec, 1.0);
 }
 `;
