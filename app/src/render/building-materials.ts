@@ -66,6 +66,10 @@ export function materialForPart(kind: string, part: MaterialPart, isRoof: boolea
     const [r, g, b] = part.color;
     if (g > r * 1.05 && g > b * 1.05) return PBR_MATERIAL_INDEX.dark_green_grass;
   }
+  if (kind === "fishboat" || kind === "tourist_ship") {
+    const [r, g, b] = part.color;
+    if (r > 0.75 && g > 0.75 && b > 0.75) return PBR_MATERIAL_INDEX.white_grey_concrete_smooth;
+  }
   const pair = BY_KIND[kind] ?? DEFAULT;
   return PBR_MATERIAL_INDEX[isRoof ? pair.roof : pair.wall];
 }
