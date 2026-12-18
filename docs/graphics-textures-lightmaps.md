@@ -117,8 +117,11 @@ milestone and wire it into Syndinerd:
   radiosity, scale 12, 20% ambient floor).
 - `app/src/render/{ground,box,wedge}-clump.ts` — group-1 material
   bindings; textured atlas sampling with per-instance atlas index;
-  `albedo × L` in linear space with `L = clamp(Ld·gain + Lb + ambient, 0,
-  1)`; ground/city overlays and buildings all receive shadows; debug
+  `albedo × L` in linear space with `L = clamp(Ld·gain + 2·Lb·gain +
+  ambient, 0, 1)` (direct stays full strength; radiosity is amplified;
+  roof/slope specular reflects the sun into the camera with grain-modulated
+  reflections and a thin sunlit dust sheen); ground/city
+  overlays and buildings all receive shadows; debug
   views `/show lightmap` (index 8) and `/show radiosity` (index 9);
   fixed box normals (the old cube normal table had the ±Y/±Z faces
   swapped, which only became visible once lighting stopped being

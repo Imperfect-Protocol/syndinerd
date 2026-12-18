@@ -93,18 +93,22 @@ fn wedgeFs(out : WOut) -> @location(0) vec4<f32> {
   let col = out.color * tex;
   let n = normalize(out.normal);
   let sun = normalize(frame.sunDir.xyz);
-  if (material.flags.x > 0.5 && materialInPlot(out.world)) {
+  let useLightMap = material.flags.x > 0.5 && materialInPlot(out.world);
+  var vis = 1.0;
+  var L = 0.0;
+  if (useLightMap) {
     let d = materialDirectAt(out.world);
     let b = materialRadioAt(out.world);
-    let vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
+    vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
     let direct = vis * max(dot(n, sun), 0.0) * material.flags.w;
-    let L = clamp(direct + b + material.ambient.x, 0.0, 1.0);
-    return vec4<f32>(col * L, 1.0);
+    L = materialCombineLight(direct, b);
+  } else {
+    let ndl = max(dot(n, sun), 0.0);
+    let flat = 0.78 + 0.22 * frame.sunDir.z;
+    L = (0.78 + 0.22 * ndl) / flat;
   }
-  let ndl = max(dot(n, sun), 0.0);
-  let flat = 0.78 + 0.22 * frame.sunDir.z;
-  let shade = (0.78 + 0.22 * ndl) / flat;
-  return vec4<f32>(col * shade, 1.0);
+  let spec = materialSpecular(n, vis, out.world, out.uv);
+  return vec4<f32>(col * L + spec, 1.0);
 }
 
 // the picking pass: the building's id in R (low byte) and G (high byte)
