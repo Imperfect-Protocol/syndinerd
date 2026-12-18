@@ -165,13 +165,13 @@ describe("building registry", () => {
     });
   });
 
-  it("gives the farm a flat field patch and the factory/mall visible boxes", () => {
+  it("gives the farm a raised plains block one third of the house height and the factory/mall visible boxes", () => {
     const farm = TEMPLATES.farm;
     expect(farm.w).toBe(9);
     expect(farm.d).toBe(9);
     expect(farm.wedges).toEqual([]);
-    for (const box of farm.boxes) expect(box.zBase + box.h).toBeLessThanOrEqual(0.1);
-    expect(templateHeight("farm")).toBeLessThanOrEqual(0.1);
+    expect(templateHeight("farm")).toBeCloseTo(templateHeight("house") / 3, 5);
+    expect(templateHeight("farm")).toBeGreaterThan(0.4);
     expect(TEMPLATES.factory.boxes.length).toBeGreaterThan(0);
     expect(TEMPLATES.shopping_mall.boxes.length).toBeGreaterThan(0);
   });

@@ -54,10 +54,9 @@ const BY_KIND: Record<string, WallRoof> = {
 
 /** The material layer index for one canonical template part. */
 export function materialForPart(kind: string, part: MaterialPart, isRoof: boolean): number {
-  // Ground-cover overrides: farm field base = mud, crop rows = grains;
-  // stadium pitch/bushes = grass; car parks = tarmac.
+  // Ground-cover overrides: farm = plains/grains; stadium pitch/bushes =
+  // grass; car parks = tarmac.
   if (kind === "farm") {
-    if (part.w >= 8) return PBR_MATERIAL_INDEX.dark_brown_mud;
     return PBR_MATERIAL_INDEX.plains_grains;
   }
   if (kind === "park") {
