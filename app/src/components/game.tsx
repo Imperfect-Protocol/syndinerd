@@ -41,7 +41,7 @@ function placementPreview(god: God, kind: BuildingKind, rotRequest: number, auto
 
 export const WELCOME: ChatMessage = {  role: "god",
   text:
-    `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, hold Ctrl and drag to rotate, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
+    `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, hold Ctrl and drag to rotate/tilt, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
     `Raising the Town Hall costs **1,000 credits** of your **${STARTING_CREDITS.toLocaleString("en-US")}**. ` +
     `Say \`build town hall\` and point at the ground: hover to preview the footprint, then click to found it. ` +
     `Every work rises the same way — \`build a house\` and click the map, or name an exact spot: \`build a house at 5,5\` (1,1 is the plot's north-east corner; the first number counts west from the east edge, the second south from the north edge). ` +
@@ -245,7 +245,10 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         onCentre={() => cityRef.current?.centre()}
         getFocus={() => cityRef.current?.focus() ?? [0, 0]}
       />
-      <CompassRose getYaw={() => cityRef.current?.getViewYaw() ?? -Math.PI / 4} />
+      <CompassRose
+        getYaw={() => cityRef.current?.getViewYaw() ?? -Math.PI / 4}
+        getElevation={() => cityRef.current?.getViewElevation() ?? Math.asin(Math.sqrt(1 / 3))}
+      />
       <ChatConsole
         messages={messages}
         open={open}

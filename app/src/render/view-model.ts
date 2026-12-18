@@ -9,6 +9,9 @@ import { GROUND_RADIUS } from "./clumps/ground-clump";
 export const HALF_EXTENT = 36;
 export const MIN_ZOOM = 0.55;
 export const MAX_ZOOM = 2.4;
+/** Camera tilt limits for Ctrl/Cmd vertical drag. */
+export const MIN_ELEVATION = (10 * Math.PI) / 180;
+export const MAX_ELEVATION = (80 * Math.PI) / 180;
 
 export interface CityOrigin {
   i: number;
@@ -22,9 +25,20 @@ export class ViewModel {
   /** Camera yaw around the vertical axis (default true-isometric -45°). */
   yaw = -Math.PI / 4;
 
+  /** Camera elevation above the ground plane (default true-isometric). */
+  elevation = Math.asin(Math.sqrt(1 / 3));
+
   /** Orbit the camera by a horizontal drag delta in CSS pixels. */
   rotateBy(deltaPx: number): void {
-    this.yaw = (this.yaw + deltaPx * 0.008) % (Math.PI * 2);
+    this.yaw = (this.yaw - deltaPx * 0.008) % (Math.PI * 2);
+  }
+
+  /** Tilt the camera by a vertical drag delta, clamped to 10°..80°. */
+  tiltBy(deltaPx: number): void {
+    this.elevation = Math.min(
+      MAX_ELEVATION,
+      Math.max(MIN_ELEVATION, this.elevation + deltaPx * 0.006),
+    );
   }
 
   /** Zoom by a wheel delta (exponential, clamped to [MIN_ZOOM, MAX_ZOOM]). */

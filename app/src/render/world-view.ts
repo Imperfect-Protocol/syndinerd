@@ -341,6 +341,7 @@ export class WorldView {
       if (!this.dragMoved) return;
       if (this.dragRotate || event.ctrlKey || event.metaKey) {
         this.view.rotateBy(dx);
+        this.view.tiltBy(dy);
       } else {
         // The world follows the cursor, so the focus moves the other way.
         const [panX, panY] = this.view.panDelta(dx, dy, this.canvas.clientWidth);
@@ -749,6 +750,11 @@ export class WorldView {
     return this.view.yaw;
   }
 
+  /** Current camera elevation in radians (for the compass rose). */
+  viewElevation(): number {
+    return this.view.elevation;
+  }
+
   render(nowMs: number): void {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null) return;
@@ -766,7 +772,9 @@ export class WorldView {
 
     // the iso VP + the Frame record (the sky reads the basis rows and
     // the sun; the tiles read the animation time off camPos.x)
-    const viewProj = this.iso.adopt(HALF_EXTENT * this.view.zoom, aspect, this.view.yaw);
+    const viewProj = this.iso.adopt(
+      HALF_EXTENT * this.view.zoom, aspect, this.view.yaw, this.view.elevation,
+    );
     const axes = this.iso.axes;
     this.record.viewProj = viewProj;
     this.record.setCamPos([nowMs / 1000, this.view.zoom, aspect], 0);
