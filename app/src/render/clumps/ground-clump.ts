@@ -365,14 +365,16 @@ fn gridFs(in : VOut) -> @location(0) vec4<f32> {
 }
 
 /** A regular triangle grid of local tile coordinates, diagonal (i,j)->(i+1,j+1)
- *  to match the city and highlight quads exactly. */
-function gridMesh(cells: number): { verts: Float32Array; indices: Uint32Array } {
+ *  to match the city and highlight quads exactly. `step` is the local
+ *  spacing of one cell (the claim grid uses 1/3-tile cells so its lines
+ *  follow the terrain smoothly). */
+function gridMesh(cells: number, step = 1): { verts: Float32Array; indices: Uint32Array } {
   const verts = new Float32Array((cells + 1) * (cells + 1) * 2);
   let v = 0;
   for (let j = 0; j <= cells; j++) {
     for (let i = 0; i <= cells; i++) {
-      verts[v++] = i;
-      verts[v++] = j;
+      verts[v++] = i * step;
+      verts[v++] = j * step;
     }
   }
   const indices = new Uint32Array(cells * cells * 6);
@@ -389,6 +391,11 @@ function gridMesh(cells: number): { verts: Float32Array; indices: Uint32Array } 
   }
   return { verts, indices };
 }
+
+/** Claim-grid tessellation: 3 subsegments per tile edge (two extra points
+ *  between grid corners) so the draped lines follow the relief smoothly. */
+const GRID_SUBDIV = 3;
+const GRID_CELLS = WORLD_SIZE * GRID_SUBDIV;
 
 const QUAD = new Float32Array([
   0, 0, 1, 0, 1, 1,
@@ -490,7 +497,7 @@ export class GroundClump extends RenderClump {
     const ground = gridMesh(GROUND_CELLS);
     this.groundVerts = GpuBuffer.seeded(gpu, ground.verts, BUF.VERTEX);
     this.groundIndices = GpuBuffer.seeded(gpu, ground.indices, BUF.INDEX);
-    const grid = gridMesh(WORLD_SIZE);
+    const grid = gridMesh(GRID_CELLS, 1 / GRID_SUBDIV);
     this.gridVerts = GpuBuffer.seeded(gpu, grid.verts, BUF.VERTEX);
     this.gridIndices = GpuBuffer.seeded(gpu, grid.indices, BUF.INDEX);
     this.cityVerts = GpuBuffer.create(gpu, policy.maxCityTiles * 16, BUF.VERTEX | BUF.COPY_DST);
@@ -603,6 +610,6 @@ export class GroundClump extends RenderClump {
     pass.setVertexBuffer(0, this.gridVerts.raw);
     pass.setIndexBuffer(this.gridIndices.raw, "uint32");
     pass.setPipeline(this.gridPipeline);
-    pass.drawIndexed(WORLD_SIZE * WORLD_SIZE * 6);
+    pass.drawIndexed(GRID_CELLS * GRID_CELLS * 6);
   }
 }
