@@ -36,6 +36,35 @@ html, body {
 .world-canvas.dragging { cursor: grabbing; }
 .world-canvas.placing { cursor: crosshair; }
 
+/* ---------- compass rose (right upper corner below the navbar) ---------- */
+.compass-rose {
+  position: fixed;
+  top: 64px;
+  right: 18px;
+  width: 72px;
+  height: 72px;
+  z-index: 18;
+  border-radius: 50%;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.compass-rose svg { display: block; width: 100%; height: 100%; }
+.compass-ring { fill: none; stroke: rgba(120, 200, 160, 0.28); stroke-width: 1; }
+.compass-ring.inner { stroke: rgba(120, 200, 160, 0.14); }
+.compass-tick { stroke: rgba(232, 236, 239, 0.35); stroke-width: 1; }
+.compass-needle { stroke: var(--gold); stroke-width: 2.2; stroke-linecap: round; }
+.compass-tail { stroke: rgba(232, 236, 239, 0.45); stroke-width: 1.8; stroke-linecap: round; }
+.compass-hub { fill: var(--text); }
+.compass-label {
+  fill: var(--text-dim);
+  font: 700 9px ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.03em;
+}
+.compass-label.north { fill: var(--accent); }
+
 /* ---------- the hover balloon: a building's numbers ---------- */
 /* Same glass as the chat console: dark, translucent, white text. */
 .building-balloon {

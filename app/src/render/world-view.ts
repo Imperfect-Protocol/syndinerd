@@ -145,6 +145,8 @@ export class WorldView {
   private dragX = 0;
   private dragY = 0;
   private dragMoved = false;
+  /** Ctrl/Cmd-drag orbits the camera instead of panning. */
+  private dragRotate = false;
 
   private constructor(
     private readonly gpu: GpuDeviceT,
@@ -173,6 +175,7 @@ export class WorldView {
     canvas.addEventListener("pointerup", this.onPointerEnd);
     canvas.addEventListener("pointercancel", this.onPointerEnd);
     canvas.addEventListener("pointerleave", this.onPointerLeave);
+    canvas.addEventListener("contextmenu", this.onContextMenu);
     this.scene.setLights([Light.sun()]);
     this.sky = new SkyClump(gpu, format, group0, group0Layout);
     this.scene.addClump(this.sky);
@@ -300,12 +303,18 @@ export class WorldView {
     this.view.zoomBy(event.deltaY);
   };
 
+  private onContextMenu = (event: MouseEvent): void => {
+    if (event.ctrlKey || event.metaKey) event.preventDefault();
+  };
+
   private onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0) return;
+    const orbit = event.ctrlKey || event.metaKey;
+    if (event.button !== 0 && !orbit) return;
     this.dragPointer = event.pointerId;
     this.dragX = event.clientX;
     this.dragY = event.clientY;
     this.dragMoved = false;
+    this.dragRotate = orbit;
     // Capture keeps the drag alive outside the canvas; if the pointer is
     // already gone, the drag still tracks while it stays over the canvas.
     try {
@@ -330,9 +339,13 @@ export class WorldView {
       this.dragX = event.clientX;
       this.dragY = event.clientY;
       if (!this.dragMoved) return;
-      // The world follows the cursor, so the focus moves the other way.
-      const [panX, panY] = this.view.panDelta(dx, dy, this.canvas.clientWidth);
-      this.iso.pan(panX, panY);
+      if (this.dragRotate || event.ctrlKey || event.metaKey) {
+        this.view.rotateBy(dx);
+      } else {
+        // The world follows the cursor, so the focus moves the other way.
+        const [panX, panY] = this.view.panDelta(dx, dy, this.canvas.clientWidth);
+        this.iso.pan(panX, panY);
+      }
       return;
     }
     if (this.placing) this.previewAt(event.clientX, event.clientY);
@@ -348,7 +361,7 @@ export class WorldView {
     if (event.pointerId !== this.dragPointer) return;
     this.dragPointer = null;
     this.canvas.classList.remove("dragging");
-    if (this.placing && !this.dragMoved && this.hover && this.hoverValid) {
+    if (this.placing && !this.dragMoved && !this.dragRotate && this.hover && this.hoverValid) {
       const [ci, cj] = this.claim();
       const anchor = this.hover[0];
       const { onPlace } = this.placing;
@@ -363,6 +376,7 @@ export class WorldView {
     }
     // The drag is over: hover picking may resume on the next move.
     this.dragMoved = false;
+    this.dragRotate = false;
   };
 
   private onPointerLeave = (): void => {
@@ -730,6 +744,11 @@ export class WorldView {
     return [Math.round(this.iso.focus[0]), Math.round(this.iso.focus[1])];
   }
 
+  /** Current camera yaw in radians (for the compass rose). */
+  viewYaw(): number {
+    return this.view.yaw;
+  }
+
   render(nowMs: number): void {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null) return;
@@ -747,7 +766,7 @@ export class WorldView {
 
     // the iso VP + the Frame record (the sky reads the basis rows and
     // the sun; the tiles read the animation time off camPos.x)
-    const viewProj = this.iso.adopt(HALF_EXTENT * this.view.zoom, aspect);
+    const viewProj = this.iso.adopt(HALF_EXTENT * this.view.zoom, aspect, this.view.yaw);
     const axes = this.iso.axes;
     this.record.viewProj = viewProj;
     this.record.setCamPos([nowMs / 1000, this.view.zoom, aspect], 0);
@@ -806,6 +825,7 @@ export class WorldView {
     this.canvas.removeEventListener("pointerup", this.onPointerEnd);
     this.canvas.removeEventListener("pointercancel", this.onPointerEnd);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
+    this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     this.depthTexture?.destroy();
     this.lightMaps.dispose();
     this.materials.dispose();

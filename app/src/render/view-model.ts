@@ -19,6 +19,14 @@ export class ViewModel {
   /** Camera zoom (multiplies the half extent). */
   zoom = 1.0;
 
+  /** Camera yaw around the vertical axis (default true-isometric -45°). */
+  yaw = -Math.PI / 4;
+
+  /** Orbit the camera by a horizontal drag delta in CSS pixels. */
+  rotateBy(deltaPx: number): void {
+    this.yaw = (this.yaw + deltaPx * 0.008) % (Math.PI * 2);
+  }
+
   /** Zoom by a wheel delta (exponential, clamped to [MIN_ZOOM, MAX_ZOOM]). */
   zoomBy(deltaY: number): void {
     this.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.zoom * Math.exp(deltaY * 0.0012)));

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import CityView from "@/components/city-view";
 import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
+import CompassRose from "@/components/compass-rose";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
 import { ASSETS, EconomyState, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/buildings/registry";
@@ -40,7 +41,7 @@ function placementPreview(god: God, kind: BuildingKind, rotRequest: number, auto
 
 export const WELCOME: ChatMessage = {  role: "god",
   text:
-    `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
+    `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, hold Ctrl and drag to rotate, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
     `Raising the Town Hall costs **1,000 credits** of your **${STARTING_CREDITS.toLocaleString("en-US")}**. ` +
     `Say \`build town hall\` and point at the ground: hover to preview the footprint, then click to found it. ` +
     `Every work rises the same way — \`build a house\` and click the map, or name an exact spot: \`build a house at 5,5\` (1,1 is the plot's north-east corner; the first number counts west from the east edge, the second south from the north edge). ` +
@@ -244,6 +245,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         onCentre={() => cityRef.current?.centre()}
         getFocus={() => cityRef.current?.focus() ?? [0, 0]}
       />
+      <CompassRose getYaw={() => cityRef.current?.getViewYaw() ?? -Math.PI / 4} />
       <ChatConsole
         messages={messages}
         open={open}

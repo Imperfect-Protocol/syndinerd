@@ -30,6 +30,8 @@ export interface CityViewHandle {
   goto(x: number, y: number): void;
   /** Current camera focus in world tile coords (rounded). */
   focus(): [number, number];
+  /** Current camera yaw in radians (for the compass rose). */
+  getViewYaw(): number;
   beginPlacement(kind: BuildingKind, rot: number, preview?: (tiles: Array<[number, number]>) => PlacementPreview | null): void;
   cancelPlacement(): void;
   isPlacing(): boolean;
@@ -105,6 +107,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     centre: () => viewRef.current?.centre(),
     goto: (x, y) => viewRef.current?.goto(x, y),
     focus: () => viewRef.current?.focus() ?? [0, 0],
+    getViewYaw: () => viewRef.current?.viewYaw() ?? -Math.PI / 4,
     beginPlacement: (kind, rot, preview) =>
       viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
