@@ -81,7 +81,9 @@ milestone and wire it into Syndinerd:
   compute mip chain / dispose), `TextureCache` (id → render-once texture),
   `Material` (base colour + texture + lightmap/radiosity bindings),
   `createSampler`, and `WGSL_MATERIAL` (group-1 bindings + manual bilinear
-  r32float sampling + atlas sampling).
+  r32float sampling + normalized 5×5 convolution kernel
+  `[0 0 1 0 0; 0 1 2 1 0; 1 2 4 2 1; 0 1 2 1 0; 0 0 1 0 0]/20` + atlas
+  sampling).
 - `src/scene/vertices.ts`, `src/geometries/*` — `"uv"` vertex channel with
   per-channel formats; UVs emitted by `BoxGeometry`, `ConeGeometry`,
   `QuadGeometry`; `Geometry.vertexData()` / `indicesOf()`.
