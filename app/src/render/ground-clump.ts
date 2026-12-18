@@ -29,8 +29,9 @@ import type {
 } from "imperfect-graphics";
 import { NOISE_LAYERS, TILE, WORLD_SIZE } from "@/lib/world/terrain";
 import { TERRAIN_WGSL } from "./terrain-wgsl";
-import { rotatedFootprint, type BuildingRef } from "./templates";
-import type { BuildingKind } from "@/lib/economy/god";
+import type { BuildingRef } from "./templates";
+import { rotatedFootprint } from "@/buildings/registry";
+import type { BuildingKind } from "@/buildings/spec";
 
 /** Half the ground mesh, in tiles — covers the view at maximum zoom. */
 export const GROUND_RADIUS = 208;

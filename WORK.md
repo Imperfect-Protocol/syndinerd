@@ -435,3 +435,52 @@ clean; 15 offline God checks pass; deployed to dev and live-verified —
 `build dock at 9 4` placed at local (39,3) with no `autoPlaced` in any
 response. Test town `ZZ NoAutoPlace Test` (0xdeadbeef00000001) stays in the
 dev DB as evidence; no delete path exists.
+
+## agent-builds-where-you-look
+
+- **Who:** Big Pickle (opencode) — queued for the Syndinerd session
+- **Started:** 2026-12-17
+- **Status:** Planned
+- **Details:** [docs/agent-builds-where-you-look.md](docs/agent-builds-where-you-look.md)
+
+User report from the agent flow: scrolling the map somewhere and asking the
+agent to build founds the town at world origin (0,0) — the agent's
+coordinate-founding path (`foundAtCoords`) hardcodes the origin while the
+click path uses the camera, and the camera lives only in the browser (no
+server-side field). Fix: persist the client's camera window origin
+(throttled), surface it via `/agent/identity` (+ maps for unfounded towns),
+and let the agent's coordinate founding resolve against the stored camera
+window. The Fetch agent needs no change once the server reports the window.
+
+## refactor-r0-harness
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/refactor-r0-harness.md](docs/refactor-r0-harness.md)
+
+R0 groundwork from SYNDINERD_PRODUCTION_REFACTOR.md. R0-1 test harness:
+installed `vitest` + `tsx`; promoted `.tmp-test/*` into `scripts/`
+(`no-autoplace-check.ts`, `convex-live.mjs`) and deleted `.tmp-test/`;
+`vitest.config.mts` + `tests/ledger.test.ts` (12 tests); removed the now-dead
+`scripts/alias-loader.mjs`; wired
+`npm run check` = typecheck + test + economy-check + no-autoplace-check
+(tsx runner — also fixes the old strip-types failure on TerrainField's
+parameter property). R0-2 `buildings/` scaffold: `spec.ts`, `geometry.ts`,
+8 per-kind files (spec + template + aliases + kind rules for dock/fishboat),
+`registry.ts` (kinds, ASSETS, TEMPLATES, ALIASES, rulesFor, findAsset,
+footprint helpers); `god.ts` (1840→1685 lines) re-exports ASSETS/
+FOUNDING_COST/types and calls the kind rules via the registry;
+`render/templates.ts` (318→123) is now only the GPU expander and import
+sites use `buildings/` directly. `tests/buildings-registry.test.ts` (18
+tests incl. dock road-strip + fishboat water-body/berth rules).
+
+Changed: `app/package.json` (+ vitest/tsx scripts), `app/vitest.config.mts`,
+`app/scripts/*`, `app/src/buildings/*` (new), `app/tests/*` (new),
+`app/src/lib/economy/god.ts`, `app/src/render/templates.ts`,
+`app/src/render/world-view.ts`, `app/src/render/ground-clump.ts`,
+`app/src/components/syndinerd-app.tsx`. Verified: `npm run check` exit 0
+(typecheck clean, 30 vitest tests, 28 economy checks, 15 no-autoplace
+checks); `next build` clean. Values unchanged — no agent mirror diff needed
+until Phase 1 adds kinds.

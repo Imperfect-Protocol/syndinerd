@@ -1,7 +1,6 @@
 // Economy acceptance harness — pure Node, no browser, no GPU.
 //
-//   node --experimental-strip-types --no-warnings \
-//     --loader ./scripts/alias-loader.mjs scripts/economy-check.mts
+//   npm run economy-check   (tsx scripts/economy-check.mts)
 //
 // It pins the ledger's arithmetic to the plan's tables (§6, §7, §9), then
 // drives a real `God` town through `advance day` and asserts that the net

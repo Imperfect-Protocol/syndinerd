@@ -6,7 +6,7 @@ import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
 import { ASSETS, EconomyState, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
-import { rotatedFootprint } from "@/render/templates";
+import { rotatedFootprint } from "@/buildings/registry";
 import { DEBUG_MAPS } from "@/render/world-view";
 import { patchHeights } from "@/lib/world/terrain";
 import { useLocalBackend, useConvexBackend, type Backend } from "@/lib/backend";

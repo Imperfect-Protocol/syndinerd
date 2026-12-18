@@ -26,8 +26,9 @@ import { GroundClump, GROUND_RADIUS } from "./ground-clump";
 import { HighlightClump } from "./highlight-clump";
 import { BoxClump } from "./box-clump";
 import { WedgeClump } from "./wedge-clump";
-import { expandBuildings, rotatedFootprint, templateHeight, type BuildingRef } from "./templates";
-import type { BuildingKind } from "@/lib/economy/god";
+import { expandBuildings, type BuildingRef } from "./templates";
+import { rotatedFootprint, templateHeight } from "@/buildings/registry";
+import type { BuildingKind } from "@/buildings/spec";
 
 /** Debug map name -> index carried in frame.extras.w by the /show command.
  *  Any other name is encoded as 100 + hash(name) % 9000 so the shader can
