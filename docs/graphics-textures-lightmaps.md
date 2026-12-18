@@ -128,8 +128,9 @@ milestone and wire it into Syndinerd:
   material layer (ground also blends dark green grass and animated dark
   blue wavy water PBR albedo/normal into the terrain); cotangent-frame
   normal mapping; `albedo × L` in linear
-  space with `L = clamp(Ld·gain + 2·Lb·gain + ambient, 0, 1)` (direct
-  stays full strength; radiosity is amplified; roughness drives
+  space with `L = clamp(Ld·gain + 1·Lb·gain + ambient, 0, 1)` (direct
+  stays full strength; radiosity power 1.0, half the earlier 2× boost;
+  roughness drives
   roof/slope specular with grain-modulated reflections and a thin sunlit
   dust sheen); ground/city overlays and buildings all receive shadows;
   debug views `/show lightmap` (index 8) and `/show radiosity` (index 9);
