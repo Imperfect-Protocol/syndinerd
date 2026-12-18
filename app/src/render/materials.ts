@@ -1,23 +1,23 @@
 /**
  * MaterialResources — the one group-1 material bind group shared by
  * ground, box and wedge clumps:
- *   atlas texture (per-building-kind SVG artwork), sampler,
- *   direct light map, radiosity map, MaterialParams uniform.
+ *   PBR albedo / normal / roughness texture arrays (48×48 layers),
+ *   material sampler, direct light map, radiosity map,
+ *   MaterialParams uniform.
  *
- * Owns the library Texture instances, the uniform write and rebuilds
- * the bind group when a light map is baked or replaced. Flags toggle
- * textures / lightmap / radiosity without rebuilding pipelines.
+ * The PBR SVG maps are rasterized ONCE at page load at 48×48 and uploaded
+ * into GPU texture arrays; nothing re-rasterizes on placement or per frame.
  */
 import {
-  BUF, GpuBuffer, STAGE, TEXU, Texture,
+  BUF, GpuBuffer, STAGE, TEXU, TextureArray,
 } from "imperfect-graphics";
 import type {
   GpuDevice, LightMapTexture, WgpuBindGroup, WgpuBindGroupLayout,
   WgpuTextureView,
 } from "imperfect-graphics";
 import {
-  ATLAS_COLS, ATLAS_HEIGHT, ATLAS_ROWS, ATLAS_WIDTH, buildingAtlasSVG,
-} from "./textures/building-svgs";
+  PBR_MATERIALS, PBR_MATERIAL_IDS, PBR_TEXTURE_SIZE,
+} from "./textures/pbr-materials";
 import { rasterizeSvg } from "./textures/svg-rasterizer";
 
 export interface MaterialFlags {
@@ -26,15 +26,24 @@ export interface MaterialFlags {
   textures: boolean;
 }
 
+const PBR_SAMPLER = {
+  addressModeU: "repeat",
+  addressModeV: "repeat",
+  magFilter: "linear",
+  minFilter: "linear",
+  mipmapFilter: "linear",
+} as const;
+
 export class MaterialResources {
   readonly layout: WgpuBindGroupLayout;
-  readonly flags: MaterialFlags = { lightmap: true, radiosity: true, textures: true };
+  readonly flags: MaterialFlags;
   private readonly uniform: GpuBuffer;
   private readonly uniformData = new Float32Array(24);
-  private readonly atlas: Texture;
-  private readonly white: Texture;
-  private readonly dummyDirect: Texture;
-  private readonly dummyRadio: Texture;
+  private readonly albedoArray: TextureArray;
+  private readonly normalArray: TextureArray;
+  private readonly roughnessArray: TextureArray;
+  private readonly dummyDirect: TextureArray;
+  private readonly dummyRadio: TextureArray;
   private directView: WgpuTextureView;
   private radioView: WgpuTextureView;
   private directSize: [number, number] = [1, 1];
@@ -47,75 +56,84 @@ export class MaterialResources {
   private lightGain = 2.85;
   private dirty = true;
 
-  private constructor(private readonly gpu: GpuDevice, atlas: Texture, white: Texture) {
-    this.atlas = atlas;
-    this.white = white;
+  private constructor(
+    private readonly gpu: GpuDevice,
+    albedoArray: TextureArray,
+    normalArray: TextureArray,
+    roughnessArray: TextureArray,
+    texturesAvailable: boolean,
+  ) {
+    this.albedoArray = albedoArray;
+    this.normalArray = normalArray;
+    this.roughnessArray = roughnessArray;
+    this.flags = { lightmap: true, radiosity: true, textures: texturesAvailable };
     const dev = gpu.device;
     this.layout = dev.createBindGroupLayout({
       entries: [
-        { binding: 0, visibility: STAGE.FRAGMENT, texture: { sampleType: "float" } },
-        { binding: 1, visibility: STAGE.FRAGMENT, sampler: { type: "filtering" } },
-        { binding: 2, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
-        { binding: 3, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
-        { binding: 4, visibility: STAGE.FRAGMENT, buffer: { type: "uniform" } },
+        { binding: 0, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
+        { binding: 1, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
+        { binding: 2, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
+        { binding: 3, visibility: STAGE.FRAGMENT, sampler: { type: "filtering" } },
+        { binding: 4, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
+        { binding: 5, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
+        { binding: 6, visibility: STAGE.FRAGMENT, buffer: { type: "uniform" } },
       ],
     });
     this.uniform = GpuBuffer.create(gpu, 96, BUF.UNIFORM | BUF.COPY_DST);
-    this.dummyDirect = Texture.create(gpu, {
-      width: 1, height: 1, format: "r32float",
+    // r32float dummy maps are single-layer 1×1; they're only bound when a
+    // light map is absent and flags gate the shader reads.
+    this.dummyDirect = TextureArray.create(gpu, {
+      width: 1, height: 1, layers: 1, format: "r32float",
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-      data: new Float32Array([0]),
     });
-    this.dummyRadio = Texture.create(gpu, {
-      width: 1, height: 1, format: "r32float",
+    this.dummyRadio = TextureArray.create(gpu, {
+      width: 1, height: 1, layers: 1, format: "r32float",
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-      data: new Float32Array([0]),
     });
-    this.directView = this.dummyDirect.view;
-    this.radioView = this.dummyRadio.view;
+    this.directView = this.dummyDirect.raw.createView({ dimension: "2d" });
+    this.radioView = this.dummyRadio.raw.createView({ dimension: "2d" });
     this.group = this.buildGroup();
   }
 
   static async create(gpu: GpuDevice): Promise<MaterialResources> {
-    let white: Texture;
+    const size = PBR_TEXTURE_SIZE;
+    const svgs = (field: "albedo" | "normal" | "roughness"): string[] =>
+      PBR_MATERIAL_IDS.map((id) => PBR_MATERIALS[id][field]);
     try {
-      white = await Texture.fromSVG(gpu, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"><rect width=\"1\" height=\"1\" fill=\"#ffffff\"/></svg>",
-        1, 1, { rasterizer: rasterizeSvg });
+      const albedo = await TextureArray.fromSVGs(gpu, svgs("albedo"), size, size, {
+        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER,
+      });
+      const normal = await TextureArray.fromSVGs(gpu, svgs("normal"), size, size, {
+        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER,
+      });
+      const roughness = await TextureArray.fromSVGs(gpu, svgs("roughness"), size, size, {
+        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER,
+      });
+      return new MaterialResources(gpu, albedo, normal, roughness, true);
     } catch {
-      white = Texture.create(gpu, {
-        width: 1, height: 1, format: "rgba8unorm",
+      // If SVG rasterization is unavailable, keep a valid bind group with
+      // textures disabled (shader falls back to part colours/flat normals).
+      const fallback = (): TextureArray => TextureArray.create(gpu, {
+        width: size, height: size, layers: PBR_MATERIAL_IDS.length,
+        format: "rgba8unorm",
         usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-        data: new Uint8Array([255, 255, 255, 255]),
+        sampler: PBR_SAMPLER,
       });
+      return new MaterialResources(gpu, fallback(), fallback(), fallback(), false);
     }
-    let atlas: Texture;
-    try {
-      atlas = await Texture.fromSVG(gpu, buildingAtlasSVG(), ATLAS_WIDTH, ATLAS_HEIGHT, {
-        rasterizer: rasterizeSvg,
-        mipmaps: true,
-        sampler: {
-          addressModeU: "clamp-to-edge",
-          addressModeV: "clamp-to-edge",
-          magFilter: "linear",
-          minFilter: "linear",
-          mipmapFilter: "linear",
-        },
-      });
-    } catch {
-      atlas = white;
-    }
-    return new MaterialResources(gpu, atlas, white);
   }
 
   private buildGroup(): WgpuBindGroup {
     return this.gpu.device.createBindGroup({
       layout: this.layout,
       entries: [
-        { binding: 0, resource: this.atlas.view },
-        { binding: 1, resource: this.atlas.sampler },
-        { binding: 2, resource: this.directView },
-        { binding: 3, resource: this.radioView },
-        { binding: 4, resource: { buffer: this.uniform.raw } },
+        { binding: 0, resource: this.albedoArray.view },
+        { binding: 1, resource: this.normalArray.view },
+        { binding: 2, resource: this.roughnessArray.view },
+        { binding: 3, resource: this.albedoArray.sampler },
+        { binding: 4, resource: this.directView },
+        { binding: 5, resource: this.radioView },
+        { binding: 6, resource: { buffer: this.uniform.raw } },
       ],
     });
   }
@@ -147,8 +165,8 @@ export class MaterialResources {
   }
 
   setLightMaps(direct: LightMapTexture | null, radio: LightMapTexture | null): void {
-    this.directView = direct ? direct.view : this.dummyDirect.view;
-    this.radioView = radio ? radio.view : this.dummyRadio.view;
+    this.directView = direct ? direct.view : this.dummyDirect.raw.createView({ dimension: "2d" });
+    this.radioView = radio ? radio.view : this.dummyRadio.raw.createView({ dimension: "2d" });
     this.directSize = direct ? [direct.width, direct.height] : [1, 1];
     this.radioSize = radio ? [radio.width, radio.height] : [1, 1];
     this.group = this.buildGroup();
@@ -187,14 +205,13 @@ export class MaterialResources {
     d[10] = this.radioSize[0];
     d[11] = this.radioSize[1];
     d[12] = this.ambientFloor;
-    d[16] = ATLAS_COLS;
-    d[17] = ATLAS_ROWS;
     this.gpu.queue.writeBuffer(this.uniform.raw, 0, d);
   }
 
   dispose(): void {
-    this.atlas.dispose();
-    if (this.white !== this.atlas) this.white.dispose();
+    this.albedoArray.dispose();
+    this.normalArray.dispose();
+    this.roughnessArray.dispose();
     this.dummyDirect.dispose();
     this.dummyRadio.dispose();
   }

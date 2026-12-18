@@ -17,11 +17,11 @@ milestone and wire it into Syndinerd:
    formats and UVs emitted by `BoxGeometry`, `ConeGeometry`, `QuadGeometry`;
    a one-shot `BakeQueue` in `core/`; dual tsconfig typecheck (web + Node
    no-DOM).
-2. **SVG textures** — `Texture.fromSVG` against the app rasterizer seam with
-   a one-time mip chain; textured box/wedge clumps sampling a per-kind atlas
-   with UVs + per-instance atlas index while keeping the instanced draw and
-   normal·sun shading; Syndinerd authors SVG artwork per building kind and
-   rasterizes it once at startup.
+2. **SVG textures → PBR materials** — `TextureArray.fromSVGs` against the
+   app rasterizer seam; 10 SVG-authored PBR materials (albedo + normal +
+   roughness) rasterized once at page load at **48×48** into three GPU
+   texture arrays; textured box/wedge clumps sample the PBR maps with UVs +
+   per-instance material layer while keeping the instanced draw.
 3. **Direct light map** — `LightMapBaker.bakeDirect`: per-texel UV→surface
    bilinear mapping over a mesh grid, ray toward the directional sun,
    ray–OBB slab tests + terrain heightfield ray-march self-occlusion,
@@ -78,12 +78,12 @@ milestone and wire it into Syndinerd:
   full sampler options, `WgpuExternalImage`, `WgpuCanvasElement` (removes
   the last DOM type from shared modules).
 - `src/textures/` — `Texture` (create / fromImage / fromSVG / one-shot
-  compute mip chain / dispose), `TextureCache` (id → render-once texture),
-  `Material` (base colour + texture + lightmap/radiosity bindings),
-  `createSampler`, and `WGSL_MATERIAL` (group-1 bindings + manual bilinear
-  r32float sampling + normalized 5×5 convolution kernel
-  `[0 0 1 0 0; 0 1 2 1 0; 1 2 4 2 1; 0 1 2 1 0; 0 0 1 0 0]/20` + atlas
-  sampling).
+  compute mip chain / dispose), `TextureArray` (layered 2D texture +
+  `fromSVGs`), `TextureCache` (id → render-once texture), `Material`,
+  `createSampler`, and `WGSL_MATERIAL` (group-1 PBR texture-array bindings
+  + manual bilinear r32float sampling + normalized 5×5 convolution kernel
+  `[0 0 1 0 0; 0 1 2 1 0; 1 2 4 2 1; 0 1 2 1 0; 0 0 1 0 0]/20` + PBR
+  albedo/normal/roughness sampling and cotangent-frame normal mapping).
 - `src/scene/vertices.ts`, `src/geometries/*` — `"uv"` vertex channel with
   per-channel formats; UVs emitted by `BoxGeometry`, `ConeGeometry`,
   `QuadGeometry`; `Geometry.vertexData()` / `indicesOf()`.
@@ -102,32 +102,40 @@ milestone and wire it into Syndinerd:
 
 ### Syndinerd
 
-- `app/src/render/textures/building-svgs.ts` — authored 4×2 SVG atlas
-  (plaster/timber, stone + arched windows, stained glass, market awnings,
-  yard planks/crates, car-park bays, dock planks, boat hull) and
-  `app/src/render/textures/svg-rasterizer.ts` — Image + 2D canvas seam.
-- `app/src/render/materials.ts` — `MaterialResources` owns the atlas
-  `Texture` (rasterized once at startup, mipmapped once), dummy maps,
-  group-1 layout/bind group and `MaterialParams` uniform (plot rect, flags,
-  map sizes, gain, ambient floor, atlas grid).
+- `app/src/render/textures/pbr-materials.ts` — 10 SVG-authored PBR
+  materials (`dark_red_brick`, `dark_grey_metal_roof`,
+  `white_grey_concrete_smooth`, `white_grey_concrete_rough`,
+  `plains_grains`, `dark_red_wood`, `dark_grey_tarmac`, `dark_brown_mud`,
+  `dark_green_grass`, `dark_blue_wavy_water`) with albedo, tangent-space
+  normal and roughness SVGs; `svg-rasterizer.ts` is the Image + 2D canvas
+  seam.
+- `app/src/render/building-materials.ts` — per-kind/per-part material
+  assignment: Town Hall = smooth concrete walls + dark metal roof; House =
+  dark red brick + dark metal roof; ground-cover overrides for farm/park/
+  stadium/car-park; sensible defaults for the remaining kinds.
+- `app/src/render/materials.ts` — `MaterialResources` rasterizes all 30
+  SVGs **once at page load** at 48×48 into three `TextureArray`s (albedo /
+  normal / roughness), owns dummy light maps, the group-1 layout/bind group
+  and `MaterialParams` uniform (plot rect, flags, map sizes, gain, ambient
+  floor). Nothing re-rasterizes after load.
 - `app/src/render/lightmap.ts` — `LightMapController` builds the 48×48
   ground mesh from `TerrainField` (same noise/cuts/relief as the GPU),
   building OBBs from the templates (owner footprint margin prevents
   self-shadowing), and coalesces on-demand bakes (480² direct + 48²
   radiosity, scale 12, 20% ambient floor).
-- `app/src/render/{ground,box,wedge}-clump.ts` — group-1 material
-  bindings; textured atlas sampling with per-instance atlas index;
-  `albedo × L` in linear space with `L = clamp(Ld·gain + 2·Lb·gain +
-  ambient, 0, 1)` (direct stays full strength; radiosity is amplified;
-  roof/slope specular reflects the sun into the camera with grain-modulated
-  reflections and a thin sunlit dust sheen); ground/city
-  overlays and buildings all receive shadows; debug
-  views `/show lightmap` (index 8) and `/show radiosity` (index 9);
+- `app/src/render/clumps/{ground,box,wedge}-clump.ts` — group-1 material
+  bindings; PBR albedo/normal/roughness sampling with per-instance
+  material layer; cotangent-frame normal mapping; `albedo × L` in linear
+  space with `L = clamp(Ld·gain + 2·Lb·gain + ambient, 0, 1)` (direct
+  stays full strength; radiosity is amplified; roughness drives
+  roof/slope specular with grain-modulated reflections and a thin sunlit
+  dust sheen); ground/city overlays and buildings all receive shadows;
+  debug views `/show lightmap` (index 8) and `/show radiosity` (index 9);
   fixed box normals (the old cube normal table had the ±Y/±Z faces
   swapped, which only became visible once lighting stopped being
   ambient-dominated).
-- `app/src/render/{templates,world-view}.ts` — atlas index in instance
-  `v3.y`; `WorldView` owns `MaterialResources` + `LightMapController`,
+- `app/src/render/{templates,world-view}.ts` — material layer index in
+  instance `v3.y`; `WorldView` owns `MaterialResources` + `LightMapController`,
   requests a bake on `setBuildings` / `setFlats` / `setTerrain` /
   `setSunDirection`, applies it before the next frame, and exposes
   `setFeature("lightmap" | "radiosity" | "textures", on)`.
@@ -173,6 +181,7 @@ buildings") on 2026-12-18: resolved conflicts in `render/clumps/*`,
 `templates.ts`, and `WORK.md`, keeping main's clump/overlay policy
 refactor, CPU hover picking (no GPU pick pass), 20 building kinds and
 UI/economy refactors alongside the material bindings, textures, lightmap
-and radiosity. The SVG atlas is now 4×5 (20 cells) covering all 20 kinds:
-existing 0–7, industry 8–10, civic services 11–14, leisure 15–17,
-waterfront/motoring 18–19; unknown kinds still fall back to cell 0.
+and radiosity. The old per-kind SVG atlas was then replaced by the PBR
+material system above (10 materials × albedo/normal/roughness at 48×48,
+rasterized once at page load); every one of the 20 building kinds maps to
+a PBR material pair in `building-materials.ts`.

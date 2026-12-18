@@ -25,7 +25,8 @@ struct WOut {
   @location(1) @interpolate(flat) color : vec3<f32>,
   @location(2) uv : vec2<f32>,
   @location(3) world : vec2<f32>,
-  @location(4) @interpolate(flat) atlas : f32,
+  @location(4) @interpolate(flat) mat : f32,
+  @location(5) worldPos : vec3<f32>,
 };
 
 ${ROT2_WGSL}
@@ -74,15 +75,17 @@ fn wedgeVs(@builtin(vertex_index) vi : u32,
   out.color = v2.yzw;
   out.uv = vec2<f32>(p.x + 0.5, p.z);
   out.world = world.xy;
-  out.atlas = v3.y;
+  out.mat = v3.y;
+  out.worldPos = world;
   return out;
 }
 
 @fragment
 fn wedgeFs(out : WOut) -> @location(0) vec4<f32> {
-  let tex = materialSampleAtlas(out.uv, i32(out.atlas + 0.5));
-  let col = out.color * tex;
-  let n = normalize(out.normal);
+  let pbr = materialSamplePbr(out.uv, i32(out.mat + 0.5));
+  let col = select(out.color, pbr.albedo, material.flags.z > 0.5);
+  let geomN = normalize(out.normal);
+  let n = materialTangentNormal(out.worldPos, out.uv, geomN, pbr.normal);
   let sun = normalize(frame.sunDir.xyz);
   let useLightMap = material.flags.x > 0.5 && materialInPlot(out.world);
   var vis = 1.0;
@@ -98,7 +101,7 @@ fn wedgeFs(out : WOut) -> @location(0) vec4<f32> {
     let flat = 0.78 + 0.22 * frame.sunDir.z;
     L = (0.78 + 0.22 * ndl) / flat;
   }
-  let spec = materialSpecular(n, vis, out.world, out.uv);
+  let spec = materialSpecular(n, vis, out.world, out.uv, pbr.roughness);
   return vec4<f32>(col * L + spec, 1.0);
 }
 `;
