@@ -162,6 +162,9 @@ resolved the conflicts:
   `/disable lightmap` and `/disable|enable relief` — zero WebGPU errors.
 
 Remaining uncommitted work in the main work tree (industry kinds
-`farm`/`factory`/`shopping_mall`, R1 god split) is not on
-`origin/syndinerd-convex`; when it lands, add SVG cells for the new kinds
-(they currently fall back to atlas cell 0) and re-run the checks.
+`farm`/`factory`/`shopping_mall`, Phase 2 services
+`dentist`/`hospital`/`fire_services`/`police`, R1 god split) is not on
+`origin/syndinerd-convex`. The SVG atlas was proactively expanded to a
+4×4 grid with cells for those seven kinds (indices 8–14) so they get
+proper artwork as soon as their templates/registries land; unknown kinds
+still fall back to atlas cell 0. Phase 3/4 kinds are not authored yet.

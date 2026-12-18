@@ -10,7 +10,7 @@
  * `svg-rasterizer.ts`, uploaded to one GPU atlas texture.
  */
 export const ATLAS_COLS = 4;
-export const ATLAS_ROWS = 2;
+export const ATLAS_ROWS = 4;
 export const ATLAS_CELL = 256;
 export const ATLAS_WIDTH = ATLAS_COLS * ATLAS_CELL;
 export const ATLAS_HEIGHT = ATLAS_ROWS * ATLAS_CELL;
@@ -24,6 +24,15 @@ export const BUILDING_ATLAS_INDEX: Record<string, number> = {
   car_park: 5,
   dock: 6,
   fishboat: 7,
+  // industry chain (Nexus Phase 1)
+  farm: 8,
+  factory: 9,
+  shopping_mall: 10,
+  // civic services (Nexus Phase 2)
+  dentist: 11,
+  hospital: 12,
+  fire_services: 13,
+  police: 14,
 };
 
 const rect = (x: number, y: number, w: number, h: number, fill: string, extra = ""): string =>
@@ -163,11 +172,130 @@ const CELL_BODIES: Record<string, string> = {
     ].join("")).join(""),
     Array.from({ length: 10 }, (_, i) => line(i * 28, 0, i * 28 + 60, 256, "#ffffff", 1, `opacity="0.12"`)).join(""),
   ].join(""),
+
+  // farm field: tilled soil + alternating green/gold crop rows
+  farm: [
+    rect(0, 0, 256, 256, "#a88e58"),
+    Array.from({ length: 16 }, (_, i) => {
+      const y = i * 16;
+      const crop = i % 2 === 0 ? "#7f9a48" : "#c4ad4f";
+      return [
+        rect(0, y, 256, 11, crop),
+        line(0, y + 12, 256, y + 12, "#6f5a36", 2),
+        ...Array.from({ length: 24 }, (_, k) =>
+          line(k * 11 + 4, y + 1, k * 11 + 7, y + 10, "#ffffff", 1, `opacity="0.16"`)).join(""),
+      ].join("");
+    }).join(""),
+    rect(0, 0, 10, 256, "#8c7448"),
+    rect(246, 0, 10, 256, "#8c7448"),
+  ].join(""),
+
+  // factory: corrugated metal walls, brick base, industrial windows, vents
+  factory: [
+    rect(0, 0, 256, 256, "#d6d8da"),
+    Array.from({ length: 32 }, (_, i) => line(i * 8, 0, i * 8, 256, "#b3b7bb", 1.5)).join(""),
+    rect(0, 198, 256, 58, "#a98563"),
+    Array.from({ length: 8 }, (_, r) => line(0, 198 + r * 8, 256, 198 + r * 8, "#7f6044", 1.5)).join(""),
+    [28, 96, 164].map((x) => [
+      rect(x, 48, 64, 74, "#e7e2d6"),
+      rect(x + 6, 54, 52, 62, "#40566b"),
+      line(x + 32, 54, x + 32, 116, "#d8d3c8", 3),
+      line(x + 6, 85, x + 58, 85, "#d8d3c8", 3),
+    ].join("")).join(""),
+    [32, 112, 192].map((x) => rect(x, 150, 32, 42, "#6f7478")).join(""),
+    line(0, 24, 256, 24, "#8b9095", 5),
+  ].join(""),
+
+  // shopping mall: glass storefront bays, tiled facade, awning stripes
+  shopping_mall: [
+    rect(0, 0, 256, 256, "#f0ede6"),
+    Array.from({ length: 8 }, (_, r) => line(0, r * 32, 256, r * 32, "#d6d0c4", 1.5)).join(""),
+    rect(0, 0, 256, 34, "#c94f43"),
+    Array.from({ length: 8 }, (_, i) => rect(i * 32, 0, 16, 34, "#f4efe5")).join(""),
+    [20, 96, 172].map((x) => [
+      rect(x, 60, 64, 152, "#e6e1d5", `stroke="#a39d90" stroke-width="3"`),
+      rect(x + 6, 68, 52, 136, "#3f5f78"),
+      line(x + 32, 68, x + 32, 204, "#d8d3c8", 3),
+      line(x + 6, 130, x + 58, 130, "#d8d3c8", 3),
+      rect(x + 6, 68, 52, 42, "#ffffff", `opacity="0.18"`),
+    ].join("")).join(""),
+    rect(0, 230, 256, 26, "#b9b3a7"),
+  ].join(""),
+
+  // dentist: bright clinic tile, teal accent band, clean windows + tooth sign
+  dentist: [
+    rect(0, 0, 256, 256, "#f4f7f6"),
+    Array.from({ length: 8 }, (_, r) => line(0, r * 32, 256, r * 32, "#dce7e4", 1.5)).join(""),
+    rect(0, 0, 256, 26, "#4f9aa2"),
+    [34, 148].map((x) => [
+      rect(x, 62, 72, 82, "#e9efed", `stroke="#a7bdb8" stroke-width="3"`),
+      rect(x + 7, 69, 58, 68, "#45687a"),
+      line(x + 36, 69, x + 36, 137, "#dfe9e6", 3),
+      line(x + 7, 103, x + 65, 103, "#dfe9e6", 3),
+    ].join("")).join(""),
+    rect(94, 166, 68, 76, "#e3ece9", `stroke="#8fa9a4" stroke-width="3"`),
+    `<circle cx="128" cy="196" r="18" fill="#f7fbfa" stroke="#4f9aa2" stroke-width="4"/>`,
+    line(128, 178, 128, 214, "#4f9aa2", 4),
+    line(110, 196, 146, 196, "#4f9aa2", 4),
+  ].join(""),
+
+  // hospital: white ward block, red cross, clean rows of windows
+  hospital: [
+    rect(0, 0, 256, 256, "#f3f1ec"),
+    Array.from({ length: 8 }, (_, r) => line(0, r * 32, 256, r * 32, "#dedad1", 1.5)).join(""),
+    rect(0, 0, 256, 22, "#d6d1c7"),
+    rect(16, 42, 60, 60, "#e8e4db", `stroke="#b9b3a8" stroke-width="3"`),
+    rect(22, 48, 48, 48, "#48657c"),
+    line(46, 48, 46, 96, "#e5e0d6", 3),
+    line(22, 72, 70, 72, "#e5e0d6", 3),
+    rect(180, 42, 60, 60, "#e8e4db", `stroke="#b9b3a8" stroke-width="3"`),
+    rect(186, 48, 48, 48, "#48657c"),
+    line(210, 48, 210, 96, "#e5e0d6", 3),
+    line(186, 72, 234, 72, "#e5e0d6", 3),
+    rect(102, 34, 52, 52, "#f7f4ee", `stroke="#c7c1b6" stroke-width="2"`),
+    rect(122, 42, 12, 36, "#c62828"),
+    rect(110, 54, 36, 12, "#c62828"),
+    rect(28, 150, 200, 80, "#e5e0d6", `stroke="#aaa498" stroke-width="3"`),
+    rect(40, 162, 176, 56, "#4a6477"),
+    line(128, 162, 128, 218, "#e5e0d6", 4),
+  ].join(""),
+
+  // fire station: white apparatus bay, red roll-up door, hose/emblem detail
+  fire_services: [
+    rect(0, 0, 256, 256, "#f1efea"),
+    Array.from({ length: 8 }, (_, r) => line(0, r * 32, 256, r * 32, "#dcd8cf", 1.5)).join(""),
+    rect(0, 0, 256, 24, "#b52b24"),
+    rect(44, 52, 168, 176, "#e7e2d8", `stroke="#a39d92" stroke-width="4"`),
+    Array.from({ length: 11 }, (_, i) => line(44, 60 + i * 16, 212, 60 + i * 16, "#c23a32", 3)).join(""),
+    line(128, 52, 128, 228, "#a39d92", 4),
+    rect(24, 80, 14, 120, "#c9c4ba"),
+    rect(218, 80, 14, 120, "#c9c4ba"),
+    `<circle cx="128" cy="34" r="10" fill="#f7f4ee" stroke="#b52b24" stroke-width="3"/>`,
+  ].join(""),
+
+  // police station: grey civic stone, navy trim, badge + barred windows
+  police: [
+    rect(0, 0, 256, 256, "#dcdde0"),
+    Array.from({ length: 8 }, (_, r) => line(0, r * 32, 256, r * 32, "#c2c5ca", 1.5)).join(""),
+    rect(0, 0, 256, 24, "#33466b"),
+    [30, 98, 166].map((x) => [
+      rect(x, 50, 60, 66, "#e7e8ea", `stroke="#9aa0a8" stroke-width="3"`),
+      rect(x + 6, 56, 48, 54, "#3b4f68"),
+      line(x + 22, 56, x + 22, 110, "#d5d7db", 3),
+      line(x + 38, 56, x + 38, 110, "#d5d7db", 3),
+      line(x + 6, 83, x + 54, 83, "#d5d7db", 3),
+    ].join("")).join(""),
+    rect(96, 150, 64, 82, "#e9eaec", `stroke="#9aa0a8" stroke-width="3"`),
+    `<polygon points="128,166 140,178 128,198 116,178" fill="#e6c04a" stroke="#8d7322" stroke-width="3"/>`,
+    rect(126, 172, 4, 18, "#8d7322"),
+    rect(0, 236, 256, 20, "#b7bbc2"),
+  ].join(""),
 };
 
 /** The complete atlas as one SVG document (4×2 cells of 256px). */
 export function buildingAtlasSVG(): string {
   const cells = Object.keys(BUILDING_ATLAS_INDEX)
+    .filter((kind) => CELL_BODIES[kind] !== undefined)
     .sort((a, b) => BUILDING_ATLAS_INDEX[a] - BUILDING_ATLAS_INDEX[b]);
   const groups = cells.map((kind) => {
     const idx = BUILDING_ATLAS_INDEX[kind];
