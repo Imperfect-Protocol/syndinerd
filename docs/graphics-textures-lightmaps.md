@@ -125,7 +125,9 @@ milestone and wire it into Syndinerd:
   radiosity, scale 12, 20% ambient floor).
 - `app/src/render/clumps/{ground,box,wedge}-clump.ts` — group-1 material
   bindings; PBR albedo/normal/roughness sampling with per-instance
-  material layer; cotangent-frame normal mapping; `albedo × L` in linear
+  material layer (ground also blends dark green grass and animated dark
+  blue wavy water PBR albedo/normal into the terrain); cotangent-frame
+  normal mapping; `albedo × L` in linear
   space with `L = clamp(Ld·gain + 2·Lb·gain + ambient, 0, 1)` (direct
   stays full strength; radiosity is amplified; roughness drives
   roof/slope specular with grain-modulated reflections and a thin sunlit

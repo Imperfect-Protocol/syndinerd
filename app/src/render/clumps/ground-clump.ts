@@ -264,7 +264,29 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
   }
 
   // composite: normal rendering
-  let albedo = terrainColour(in.world, h);
+  var albedo = terrainColour(in.world, h);
+  if (material.flags.z > 0.5) {
+    let seed = worldSeed();
+    let waterMix = 1.0 - smoothstep(SEA - 0.006, SEA + 0.010, h);
+    let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
+    if (waterMix > 0.0) {
+      let waterUV = in.world * 0.5 + vec2<f32>(frame.camPos.x * 0.012, frame.camPos.x * 0.008);
+      let wp = materialSamplePbr(waterUV, 9);
+      let depthT = smoothstep(0.16, SEA, h);
+      let waveN = wp.normal * 2.0 - vec3<f32>(1.0);
+      let wave = 0.92 + 0.16 * waveN.x;
+      let waterCol = wp.albedo * mix(0.72, 1.18, depthT) * wave;
+      albedo = mix(albedo, waterCol, waterMix);
+    }
+    if (grassMix > 0.0) {
+      let grassUV = in.world;
+      let gp = materialSamplePbr(grassUV, 8);
+      let ore = value2(in.world, ${NOISE_LAYERS.ore.cells}, layerSalt(seed, ${NOISE_LAYERS.ore.mul}, ${NOISE_LAYERS.ore.add}));
+      let rockMix = smoothstep(0.70, 0.80, ore) * smoothstep(BEACH, BEACH + 0.05, h);
+      let mottle = 0.92 + 0.16 * value2(in.world, 1.7, seed + 909);
+      albedo = mix(albedo, gp.albedo * mottle, grassMix * (1.0 - rockMix));
+    }
+  }
   let sun = normalize(frame.sunDir.xyz);
   var n : vec3<f32>;
   if (material.flags.x > 0.5 && materialInPlot(in.world)) {
