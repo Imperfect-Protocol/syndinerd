@@ -22,11 +22,12 @@ import type {
 } from "imperfect-graphics";
 import type { Terrain } from "@/lib/world/terrain";
 import { TerrainField, WORLD_SIZE, elevationOf, type FlatPatch } from "@/lib/world/terrain";
-import { GroundClump, GROUND_RADIUS } from "./ground-clump";
-import { HighlightClump } from "./highlight-clump";
-import { BoxClump } from "./box-clump";
-import { WedgeClump } from "./wedge-clump";
+import { GroundClump } from "./clumps/ground-clump";
+import { HighlightClump } from "./clumps/highlight-clump";
+import { BoxClump } from "./clumps/box-clump";
+import { WedgeClump } from "./clumps/wedge-clump";
 import { expandBuildings, type BuildingRef } from "./templates";
+import { HALF_EXTENT, ViewModel } from "./view-model";
 import { rotatedFootprint, templateHeight } from "@/buildings/registry";
 import type { BuildingKind } from "@/buildings/spec";
 
@@ -108,7 +109,8 @@ export class WorldView {
   private fbW = 0;
   private fbH = 0;
   private lost = false;
-  private zoom = 1.0;
+  /** Camera + claim-window policy (zoom, pan, claim origin). */
+  private readonly view = new ViewModel();
   private mood: SkyMood = SKY_MOODS[DEFAULT_TIME_OF_DAY];
   private cityOrigin: { i: number; j: number } | null = null;
   private buildingRefs: BuildingRef[] = [];
@@ -282,7 +284,7 @@ export class WorldView {
 
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault();
-    this.zoom = Math.min(2.4, Math.max(0.55, this.zoom * Math.exp(event.deltaY * 0.0012)));
+    this.view.zoomBy(event.deltaY);
   };
 
   private onPointerDown = (event: PointerEvent): void => {
@@ -316,9 +318,8 @@ export class WorldView {
       this.dragY = event.clientY;
       if (!this.dragMoved) return;
       // The world follows the cursor, so the focus moves the other way.
-      // Ortho: one CSS pixel is 2·halfExtent / width metres on both axes.
-      const worldPerPx = (2 * 36 * this.zoom) / Math.max(1, this.canvas.clientWidth);
-      this.iso.pan(-dx * worldPerPx, dy * worldPerPx);
+      const [panX, panY] = this.view.panDelta(dx, dy, this.canvas.clientWidth);
+      this.iso.pan(panX, panY);
       return;
     }
     if (this.placing) this.previewAt(event.clientX, event.clientY);
@@ -362,14 +363,9 @@ export class WorldView {
   };
 
   /** The claim window's global origin: the view centre while unclaimed,
-   *  then the city plot once founded. */
+   *  then the city plot once founded (the view model's policy). */
   private claim(): [number, number] {
-    if (this.cityOrigin) return [this.cityOrigin.i, this.cityOrigin.j];
-    const half = WORLD_SIZE / 2;
-    return [
-      Math.round(this.iso.focus[0]) - half,
-      Math.round(this.iso.focus[1]) - half,
-    ];
+    return this.view.claimOrigin(this.iso.focus, this.cityOrigin);
   }
 
   /** Ground point under a CSS pixel, in world tile space. */
@@ -377,7 +373,7 @@ export class WorldView {
     const rect = this.canvas.getBoundingClientRect();
     const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     const sy = 1 - ((clientY - rect.top) / Math.max(1, rect.height)) * 2;
-    return this.iso.unproject(sx, sy, 36 * this.zoom, rect.width / Math.max(1, rect.height));
+    return this.iso.unproject(sx, sy, HALF_EXTENT * this.view.zoom, rect.width / Math.max(1, rect.height));
   }
 
   /** The object id under a CSS pixel, checked against the index map: the
@@ -674,11 +670,9 @@ export class WorldView {
 
   /** Re-focus the camera on the city (or the world origin). */
   centre(): void {
-    if (this.cityOrigin) {
-      this.iso.centreOn(this.cityOrigin.i + WORLD_SIZE / 2, this.cityOrigin.j + WORLD_SIZE / 2);
-    } else {
-      this.iso.centre();
-    }
+    const target = this.view.centreTarget(this.cityOrigin);
+    if (target) this.iso.centreOn(target[0], target[1]);
+    else this.iso.centre();
   }
 
   /** Move camera focus to a world tile coord. */
@@ -698,10 +692,10 @@ export class WorldView {
 
     // the iso VP + the Frame record (the sky reads the basis rows and
     // the sun; the tiles read the animation time off camPos.x)
-    const viewProj = this.iso.adopt(36 * this.zoom, aspect);
+    const viewProj = this.iso.adopt(HALF_EXTENT * this.view.zoom, aspect);
     const axes = this.iso.axes;
     this.record.viewProj = viewProj;
-    this.record.setCamPos([nowMs / 1000, this.zoom, aspect], 0);
+    this.record.setCamPos([nowMs / 1000, this.view.zoom, aspect], 0);
     this.record.setRight(axes.right, this.fbW * 0.8);
     this.record.setUp(axes.up, this.fbW);
     this.record.setFwd(axes.fwd, this.fbH);
@@ -709,8 +703,7 @@ export class WorldView {
     // params.xw: the ground mesh's integer window origin (the mesh lattice
     // snaps to whole tiles so the field never slides); params.yz: the claim
     // window's global origin (see ground-clump)
-    const viewX = Math.round(this.iso.focus[0]) - GROUND_RADIUS;
-    const viewY = Math.round(this.iso.focus[1]) - GROUND_RADIUS;
+    const [viewX, viewY] = this.view.viewOrigin(this.iso.focus);
     this.record.setParams(viewX, claimI, claimJ, viewY);
     this.record.setSunDir(this.mood.sunDir);
     // the debug maps are flat charts, not terrain: relief off whenever a

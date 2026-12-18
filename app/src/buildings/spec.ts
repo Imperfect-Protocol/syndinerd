@@ -12,7 +12,19 @@ export type BuildingKind =
   | "market"
   | "church"
   | "yard"
-  | "car_park";
+  | "car_park"
+  | "farm"
+  | "factory"
+  | "shopping_mall"
+  | "dentist"
+  | "hospital"
+  | "fire_services"
+  | "police"
+  | "park"
+  | "cinema"
+  | "stadium"
+  | "tourist_ship"
+  | "car_mechanic";
 
 export interface AssetSpec {
   kind: BuildingKind;
@@ -32,10 +44,24 @@ export interface AssetSpec {
   buildDays: number;
   /** Fish a completed boat lands per day. */
   catch?: number;
-  /** Fish a completed market can sell per day. */
+  /** Units a completed shop can sell per day (market: fish, mall: goods). */
   sells?: number;
   /** Fish a completed yard stores. */
   stores?: number;
+  /** Grain a completed farm produces per day. */
+  grain?: number;
+  /** Grain a completed factory converts into goods per day (1 grain → 1 goods). */
+  converts?: number;
+  /** Welfare points a completed civic service adds (raises the population cap). */
+  welfare?: number;
+  /** Leisure credits per day per population/4 unit when complete (cinema 3, stadium 1). */
+  leisure?: number;
+  /** Cap on population/4 units for the leisure revenue (cinema 30). */
+  leisureCap?: number;
+  /** Tourism credits a completed tourist ship earns per day. */
+  tourism?: number;
+  /** Repair credits a completed car mechanic earns per day while a complete car park stands. */
+  repairs?: number;
 }
 
 export interface Building {

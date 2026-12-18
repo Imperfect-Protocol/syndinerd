@@ -484,3 +484,236 @@ Changed: `app/package.json` (+ vitest/tsx scripts), `app/vitest.config.mts`,
 (typecheck clean, 30 vitest tests, 28 economy checks, 15 no-autoplace
 checks); `next build` clean. Values unchanged — no agent mirror diff needed
 until Phase 1 adds kinds.
+
+## nexus-phase-1-industry
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/nexus-phase-1-industry.md](docs/nexus-phase-1-industry.md)
+
+Nexus Phase 1 (from NEXUS_BUILDATHLON_PHASES.md): farm (9×9, 1,800cr, 20
+grain/day) → factory (5×5, 2,500cr, 20 grain→20 goods/day) → shopping_mall
+(7×3, 3,000cr, 60 goods/day at 6 credits, needs a road-connected factory;
+grain and unsold goods rot, no storage). New kinds landed directly as
+`buildings/farm.ts` (flat plains field patch), `buildings/factory.ts`,
+`buildings/shopping-mall.ts` + registry entries (aliases `grain farm`/`farm`,
+`factory`/`plant`, `shopping mall`/`mall`). `ledger.ts`: `GOODS_PRICE = 6`,
+optional grain/factory/mall inputs, grainUsed/goods* outputs, net includes
+goodsRevenue (defaults keep phase-0 fixtures identical). God: `mallSupply()`
+(factory-only mirror of marketSupply), advanceDay/status/catalogue/inspectById
+industry copy (only when industry kinds exist), `findSpot` farm grass+flat
+preference. `economy-check.mts`: +8 ledger + 9 God checks on a cumulative
+60-person industry town (45 checks total); vitest 43 tests (new ledger +
+registry cases).
+
+Changed: `app/src/buildings/{farm,factory,shopping-mall}.ts` (new),
+`buildings/{spec,registry}.ts`, `src/lib/economy/ledger.ts`,
+`src/lib/economy/god.ts`, `scripts/economy-check.mts`, `tests/*`,
+`docs/building-time-and-ledger.md`. Verified: `npm run check` exit 0
+(typecheck clean, 43 vitest, 45 economy, 15 no-autoplace), `next build`
+clean. Agent mirror re-diff (P1-AGENT-1/2) belongs to the Fetch Agent
+session — see SYNDINERD_MASTER.md.
+
+## refactor-r1-split-god
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/refactor-r1-split-god.md](docs/refactor-r1-split-god.md)
+
+R1 of SYNDINERD_PRODUCTION_REFACTOR.md: split the God (1,840 → 406 lines)
+into `economy/state.ts` (state/result types), `economy/placement/` (plot.ts
+Plot + stamp bitmaps, vertex-heights.ts VertexHeights, plaza.ts Plaza,
+road.ts RoadPlanner, spot-validator.ts SpotValidator, spot-finder.ts
+SpotFinder, facing.ts Facing + facingRot/facingName; water rules already in
+buildings/fishboat.ts from R0-2), `economy/people.ts` (People: isComplete/
+population/employed/committed/recomputePeople/marketSupply/mallSupply/
+completeCount/roadSquares/yardStores/count/has) and `economy/commands/`
+(context.ts CommandContext, format.ts, parser.ts, build.ts, found.ts,
+advance.ts, status.ts, catalogue.ts, random-city.ts, quote.ts — one handler
+per family; God.handle is a small dispatcher, read surface stays on God).
+`hashableJitter` deduped to `world/rng.ts` `hash01`; `frontPlazaTiles`
+geometry moved to `buildings/geometry.ts`.
+
+Changed: `app/src/lib/economy/{god,state,people,ledger}.ts`,
+`app/src/lib/economy/placement/*` (new), `app/src/lib/economy/commands/*`
+(new), `app/src/buildings/geometry.ts`, `scripts/economy-check.mts` (status
+via handle), `tests/commands-snapshot.test.ts` + fixture (new). Verified:
+`npm run check` exit 0 after every step (43 vitest incl. byte-identical
+17-command + click snapshot, 45 economy, 15 no-autoplace), `next build`
+clean; state shape and `/agent*` contract unchanged.
+
+## nexus-phase-2-services
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/nexus-phase-2-services.md](docs/nexus-phase-2-services.md)
+
+Nexus Phase 2 (from NEXUS_BUILDATHLON_PHASES.md): civic services — dentist
+(2×2, 400cr, 2d, 2 people/12, welfare +1), hospital (7×3, 2,000cr, 8d, 8
+people/20, welfare +2), fire_services (4×2, 600cr, 3d, 3 people/15,
+welfare +1), police (2×2, 500cr, 3d, 3 people/15, welfare +1). Welfare
+grows the population cap: `People.welfare()` (completed services only),
+`capacityMultiplier()` = min(2, 1 + welfare/20), `homeCapacities()` =
+floor(provides × multiplier) + remainder to largest fractional shares
+(sums to `population`), used by `recomputePeople`; demand (fish/goods)
+follows the larger population; balloons show `welfare +N` and scaled home
+capacity; status adds a welfare sentence; catalogue adds the welfare rule.
+New kinds land as `buildings/{dentist,hospital,fire-services,police}.ts` +
+registry entries (aliases dentist/dental, hospital/clinic, fire
+station/services/brigade, police station/police).
+
+Changed: `app/src/buildings/{dentist,hospital,fire-services,police}.ts`
+(new), `buildings/{spec,registry}.ts`, `src/lib/economy/people.ts`,
+`src/lib/economy/god.ts` (`welfare()` read surface + balloons),
+`src/lib/economy/commands/{status,catalogue}.ts`,
+`scripts/economy-check.mts` (+9 checks on the cumulative 75-person
+services town → 54 total), `tests/welfare.test.ts` (new, 7 tests),
+`tests/buildings-registry.test.ts`, `tests/fixtures/commands-snapshot.json`
+(regenerated for the new kinds/welfare copy), `docs/building-time-and-ledger.md`.
+Verified: `npm run check` exit 0 (typecheck clean, 52 vitest, 54 economy,
+15 no-autoplace), `next build` clean. Agent mirror re-diff (P2-AGENT-1/2)
+belongs to the Fetch Agent session — see SYNDINERD_MASTER.md.
+
+## refactor-r2-ui-split
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/refactor-r2-ui-split.md](docs/refactor-r2-ui-split.md)
+
+R2 of SYNDINERD_PRODUCTION_REFACTOR.md: R2-1 split `syndinerd-app.tsx`
+(502 → 92 lines shell) into `components/url-entry.tsx` (`readUrlCode`,
+`isValidCode`, `UrlCodeLoading`, `ConvexUrlResolver`),
+`components/game.tsx` (`Game`, `placementPreview`, `WELCOME`) and
+`lib/commands/ui-commands.ts` (`parseUiCommand` + `runUiCommand` for
+`/show`, `/enable|/disable`, `centre`, `goto`, `cancel`), deleted the dead
+duplicated slug helpers (`parsePlayerSlug`/`randomSeed`/`randomPassphrase`)
+and a dead duplicate `clientheightmap` branch; R2-2 split `lib/backend.ts`
+(150 lines) into `lib/backend/{backend,local-backend,convex-backend}.ts`
+(interface unchanged, old file deleted).
+
+Changed: `app/src/components/{syndinerd-app,game,url-entry}.tsx`,
+`app/src/lib/commands/ui-commands.ts`, `app/src/lib/backend/*` (old
+`src/lib/backend.ts` deleted). Verified: `npm run check` exit 0 (52 vitest,
+54 economy, 15 no-autoplace), `next build` clean.
+
+## nexus-phase-3-leisure
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/nexus-phase-3-leisure.md](docs/nexus-phase-3-leisure.md)
+
+Nexus Phase 3 (from NEXUS_BUILDATHLON_PHASES.md): leisure & culture — park
+(3×3, 300cr, 2d, peoplePer 24, no workers, welfare +1, flat green patch),
+cinema (3×2, 900cr, 4d, 5 people/20, leisure 3cr × min(pop/4, 30)/day),
+stadium (7×7, 5,000cr, 14d, 12 people/60, leisure pop/4/day). Leisure
+revenue is population-scaled; no new resource: `leisureUnits = floor(pop/4)`,
+`leisureRevenue = cinemas × 3 × min(units, 30) + stadiums × 1 × units`
+added to `settleDay` and `net`. New kinds land as
+`buildings/{park,cinema,stadium}.ts` + registry entries (aliases park;
+cinema/movie theatre/movie theater; stadium/arena — car_park still wins
+"car park"). advance/status/catalogue/balloons leisure copy (only when
+venues exist); park gets welfare +1 from the generic welfare line.
+
+Changed: `app/src/buildings/{park,cinema,stadium}.ts` (new),
+`buildings/{spec,registry}.ts`, `src/lib/economy/ledger.ts`,
+`src/lib/economy/god.ts`, `src/lib/economy/commands/{advance,status,catalogue}.ts`,
+`scripts/economy-check.mts` (+10 checks on the cumulative 98-settler
+leisure town → 64 total), `tests/{ledger,buildings-registry}.test.ts`,
+`tests/fixtures/commands-snapshot.json` (regenerated),
+`docs/building-time-and-ledger.md`. Verified: `npm run check` exit 0
+(typecheck clean, 59 vitest, 64 economy, 15 no-autoplace), `next build`
+clean. Agent mirror re-diff (P3-AGENT-1/2) belongs to the Fetch Agent
+session — see SYNDINERD_MASTER.md.
+
+## refactor-r3-render-cleanup
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/refactor-r3-render-cleanup.md](docs/refactor-r3-render-cleanup.md)
+
+R3 of SYNDINERD_PRODUCTION_REFACTOR.md: R3-1 `render/clumps/rot2.wgsl.ts`
+shared by the box/wedge clumps; all four clumps moved into `render/clumps/`;
+dead GPU picking removed (`drawPick`, `pickPipeline`, pick fragment
+functions/field); `MAX_BOX_INSTANCES`/`MAX_WEDGE_INSTANCES` exported from
+`render/templates.ts` and imported by the clumps. R3-2 `render/view-model.ts`
+(ViewModel: zoomBy/panDelta/claimOrigin/viewOrigin/centreTarget) drives
+world-view's camera/claim policy; `ground-clump.ts` overlay policy
+parameterised (`OverlayPolicy` cityLift/gridLift/maxCityTiles +
+DEFAULT_OVERLAY_POLICY, WGSL built by `groundWgsl(policy)`). R3-3 decided:
+removed the legacy local-mode agent bridge (`api/god/agent`, `api/god/state`,
+`lib/economy/god-server.ts`); kept stateless `POST /api/god` re-voicing.
+
+Changed: `app/src/render/clumps/*` (moved/new `rot2.wgsl.ts`),
+`app/src/render/{world-view,view-model,templates}.ts`,
+`app/src/app/api/god/{agent,state}` (deleted),
+`app/src/lib/economy/god-server.ts` (deleted). Verified: `npm run check`
+exit 0 (59 vitest, 64 economy, 15 no-autoplace), `next build` clean.
+
+## nexus-phase-4-waterfront
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/nexus-phase-4-waterfront.md](docs/nexus-phase-4-waterfront.md)
+
+Nexus Phase 4 (from NEXUS_BUILDATHLON_PHASES.md, final phase): tourist_ship
+(1×2 on water, 1,800cr, 4d, 2 people, requires dock, tourism 20/day,
+dock-served within 5, ≤2 per dock independent of fishboats' 4) and
+car_mechanic (2×2, 700cr, 3d, 2 people/12, requires car_park, repairs
+15/day while any car park is complete). New kinds land as
+`buildings/{tourist-ship,car-mechanic}.ts` + registry entries (tourist_ship
+precedes fishboat in alias order so "pleasure boat" resolves to it while
+"boat" stays fishboat). Shared `buildings/berths.ts` (`dockWaterBody`,
+`berthAtDock`) serves both boat kinds (4 / 2 berths). `ledger.ts`:
+`tourismRevenue = touristShips × 20`, `mechanicRevenue =
+hasCompleteCarPark ? carMechanics × 15 : 0`, both in `net`; God copy
+(advance/status/catalogue/balloons); `recomputePeople` walks any `dockId`
+job's crew to its dock.
+
+Changed: `app/src/buildings/{tourist-ship,car-mechanic,berths}.ts` (new),
+`buildings/{spec,registry,fishboat}.ts`, `src/lib/economy/ledger.ts`,
+`src/lib/economy/god.ts`, `src/lib/economy/people.ts`,
+`src/lib/economy/commands/{advance,status,catalogue}.ts`,
+`scripts/economy-check.mts` (+10 checks on the cumulative 98-settler
+waterfront town → 74 total), `tests/{ledger,buildings-registry}.test.ts`,
+`tests/fixtures/commands-snapshot.json` (regenerated),
+`docs/building-time-and-ledger.md`. Verified: `npm run check` exit 0
+(typecheck clean, 67 vitest, 74 economy, 15 no-autoplace), `next build`
+clean. Agent mirror re-diff (P4-AGENT-1/2) belongs to the Fetch Agent
+session — see SYNDINERD_MASTER.md.
+
+## refactor-r4-server-polish
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/refactor-r4-server-polish.md](docs/refactor-r4-server-polish.md)
+
+R4 of SYNDINERD_PRODUCTION_REFACTOR.md: R4-1 typed Convex — `convex/city.ts`
+helpers on `QueryCtx`/`MutationCtx`, handlers inferred from validators, no
+`: any`/`as any` left; `convex/http.ts` typed `httpAction`/`Request`,
+`httpRouter()` un-cast, `agentIdentity` typed state, `agentMaps` null guard;
+`/agent*` errors now `{ok:false, error, message}` via `fail(...)` with the
+same `error` strings the Fetch agent matches (success shapes unchanged).
+R4-2 `app/README.md` rewritten to the new tree (buildings/, economy/ split,
+render/clumps + view-model, backend/, commands/, tests/scripts, ledger
+phases, checks); `app/AGENTS.md` gained the "new building = one file in
+`src/buildings/` + registry entry" note + economy/checks notes.
+
+Changed: `app/convex/{city,http}.ts`, `app/README.md`, `app/AGENTS.md`.
+Verified: `npm run check` exit 0 (67 vitest, 74 economy, 15 no-autoplace),
+`next build` clean.

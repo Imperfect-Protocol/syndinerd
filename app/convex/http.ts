@@ -24,8 +24,13 @@ const json = (body: unknown, status = 200): Response =>
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
 
+/** The /agent* error envelope: { ok: false, error, message }. The `error`
+ *  string is the stable code the Fetch agent matches; `message` explains. */
+const fail = (error: string, message: string, status: number): Response =>
+  json({ ok: false, error, message }, status);
+
 /** GET /pair?sender=...&code=AB12CD — bind a sender to a player. */
-const pair = httpAction(async (ctx: any, req: any) => {
+const pair = httpAction(async (ctx, req) => {
   const url = new URL(req.url);
   const sender = url.searchParams.get("sender") ?? "";
   const code = (url.searchParams.get("code") ?? "").toUpperCase().trim();
@@ -37,7 +42,7 @@ const pair = httpAction(async (ctx: any, req: any) => {
 });
 
 /** POST /command { sender, text } — one command into the sender's town. */
-const command = httpAction(async (ctx: any, req: any) => {
+const command = httpAction(async (ctx, req) => {
   const body = await req.json().catch(() => null) as { sender?: string; text?: string } | null;
   const sender = body?.sender ?? "";
   const text = (body?.text ?? "").slice(0, 500);
@@ -54,7 +59,7 @@ const command = httpAction(async (ctx: any, req: any) => {
 });
 
 /** GET /state?sender=... — the agent can read the town's snapshot. */
-const state = httpAction(async (ctx: any, req: any) => {
+const state = httpAction(async (ctx, req) => {
   const url = new URL(req.url);
   const sender = url.searchParams.get("sender") ?? "";
   if (!sender) return json({ error: "sender is required" }, 400);
@@ -76,10 +81,10 @@ const corsHeadersWithAuth: Record<string, string> = {
 };
 
 /** Fail closed: no key configured ⇒ nobody gets in. */
-function hasAgentKey(req: any): boolean {
+function hasAgentKey(req: Request): boolean {
   const expected = process.env.SYNDINERD_API_KEY;
   if (!expected) return false;
-  const auth = (req.headers.get("authorization") ?? "") as string;
+  const auth = req.headers.get("authorization") ?? "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   const alt = (req.headers.get("x-api-key") ?? "").trim();
   return bearer === expected || alt === expected;
@@ -89,14 +94,14 @@ function hasAgentKey(req: any): boolean {
  *  Code opens. Exactly the chat box, addressed by code. The agent picks
  *  its own coordinates (`build <kind> at <x> <y>`, read from /agent/maps);
  *  a coords-less build stays pending for the player to click. */
-const agentCommand = httpAction(async (ctx: any, req: any) => {
-  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+const agentCommand = httpAction(async (ctx, req) => {
+  if (!hasAgentKey(req)) return fail("unauthorized", "Missing or invalid API key (Authorization: Bearer or x-api-key).", 401);
   const body = await req.json().catch(() => null) as { code?: string; command?: string } | null;
   const code = (body?.code ?? "").trim().toLowerCase();
   const command = (body?.command ?? "").slice(0, 500).trim();
-  if (!code || !command) return json({ error: "code and command are required" }, 400);
+  if (!code || !command) return fail("code and command are required", "Send JSON { code, command }.", 400);
   const player = await ctx.runQuery(api.city.byCode, { code });
-  if (!player) return json({ error: "unknown code" }, 404);
+  if (!player) return fail("unknown code", "No town answers that code.", 404);
   const result = await ctx.runMutation(api.city.command, { playerId: player.playerId, text: command });
   return json({ ok: true, reply: result.reply, effects: result.effects });
 });
@@ -105,14 +110,15 @@ const agentCommand = httpAction(async (ctx: any, req: any) => {
  *  over: the per-vertex heightmap, the painted tile grid, building
  *  occupancy and the building-id index, all derived from the same God
  *  the client mirrors, so the numbers and the God's verdicts agree. */
-const agentMaps = httpAction(async (ctx: any, req: any) => {
-  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+const agentMaps = httpAction(async (ctx, req) => {
+  if (!hasAgentKey(req)) return fail("unauthorized", "Missing or invalid API key (Authorization: Bearer or x-api-key).", 401);
   const url = new URL(req.url);
   const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
-  if (!code) return json({ error: "code is required" }, 400);
+  if (!code) return fail("code is required", "Pass ?code=0x… in the query string.", 400);
   const player = await ctx.runQuery(api.city.byCode, { code });
-  if (!player) return json({ error: "unknown code" }, 404);
+  if (!player) return fail("unknown code", "No town answers that code.", 404);
   const maps = await ctx.runQuery(api.city.maps, { playerId: player.playerId });
+  if (!maps) return fail("unknown code", "No town ledger answers that code.", 404);
   return json({
     ok: true,
     code,
@@ -131,32 +137,31 @@ const agentMaps = httpAction(async (ctx: any, req: any) => {
 });
 
 /** GET /agent/state?code=0x… — the town's authoritative ledger. */
-const agentState = httpAction(async (ctx: any, req: any) => {
-  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+const agentState = httpAction(async (ctx, req) => {
+  if (!hasAgentKey(req)) return fail("unauthorized", "Missing or invalid API key (Authorization: Bearer or x-api-key).", 401);
   const url = new URL(req.url);
   const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
-  if (!code) return json({ error: "code is required" }, 400);
+  if (!code) return fail("code is required", "Pass ?code=0x… in the query string.", 400);
   const player = await ctx.runQuery(api.city.byCode, { code });
-  if (!player) return json({ error: "unknown code" }, 404);
+  if (!player) return fail("unknown code", "No town answers that code.", 404);
   const city = await ctx.runQuery(api.city.getCity, { playerId: player.playerId });
   return json({ ok: true, city });
 });
 
 /** GET /agent/identity?code=0x… — who/where/day for the agent. */
-const agentIdentity = httpAction(async (ctx: any, req: any) => {
-  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+const agentIdentity = httpAction(async (ctx, req) => {
+  if (!hasAgentKey(req)) return fail("unauthorized", "Missing or invalid API key (Authorization: Bearer or x-api-key).", 401);
   const url = new URL(req.url);
   const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
-  if (!code) return json({ error: "code is required" }, 400);
+  if (!code) return fail("code is required", "Pass ?code=0x… in the query string.", 400);
   const player = await ctx.runQuery(api.city.byCodeFull, { code });
-  if (!player) return json({ error: "unknown code" }, 404);
+  if (!player) return fail("unknown code", "No town answers that code.", 404);
   const city = await ctx.runQuery(api.city.getCity, { playerId: player.playerId });
-  const state = city?.state as any;
-  const buildings = Array.isArray(state?.buildings) ? state.buildings : [];
+  const state = city?.state;
   const people = Array.isArray(state?.people) ? state.people : [];
   const population = people.length;
   // employed = people with a job slot; fall back to building people counts not stored directly here
-  const employed = people.filter((p: any) => p && p.job != null).length;
+  const employed = people.filter((p) => p && p.job != null).length;
   return json({
     ok: true,
     code,
@@ -172,7 +177,7 @@ const agentIdentity = httpAction(async (ctx: any, req: any) => {
   });
 });
 
-const http = (httpRouter as any)();
+const http = httpRouter();
 http.route({ path: "/pair", method: "GET", handler: pair });
 http.route({ path: "/command", method: "POST", handler: command });
 http.route({ path: "/state", method: "GET", handler: state });

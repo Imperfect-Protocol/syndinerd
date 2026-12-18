@@ -21,13 +21,15 @@ export interface BuildingRef {
   progress?: number;
 }
 
-const MAX_BOX_INSTANCES = 2048;
-const MAX_WEDGE_INSTANCES = 1024;
+/** Instance caps shared with the GPU clumps (BoxClump / WedgeClump). */
+export const MAX_BOX_INSTANCES = 2048;
+export const MAX_WEDGE_INSTANCES = 1024;
 
 /** Instance: v0=(centerX, centerY, rot, zBase) v1=(relX, relY, sizeX, sizeY)
  *  v2=(height, r, g, b) v3=(buildingId, -, -, -) — rel is the part centre
  *  relative to the footprint centre in the CANONICAL orientation. The id
- *  rides every instance so the GPU picking pass can name the building. */
+ *  rides every instance as building metadata (hover picking is the CPU
+ *  index-map ray test, not a GPU pass). */
 function writeInstance(
   data: Float32Array, n: number,
   cx: number, cy: number, rot: number, zBase: number,

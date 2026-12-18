@@ -1,0 +1,99 @@
+{
+  "script": [
+    {
+      "command": "what can I build?",
+      "reply": "These are the works I can raise:\n- **Town Hall** — 1,000 credits, 5/day upkeep. Houses **4 people**. The civic centre. Unlocks the rest of the town.\n- **Private House** — 500 credits, 2/day upkeep. Houses **8 people**. Homes for eight settlers.\n- **Dock** — 800 credits, 4/day upkeep. Needs 2 people, one per 12. Must touch the water, road side on dry land. Berths for 4 boats.\n- **Tourist Ship** — 1,800 credits, 6/day upkeep. Needs 2 people. Twice as long as a boat. Earns 20 credits a day in tourism. Moors within 5 tiles of its dock; max 2 per dock.\n- **Fishing Boat** — 1,200 credits, 5/day upkeep. Needs 4 people. Lands 24 fish a day near its dock (within 5 tiles of it). Max 4 per dock.\n- **Market** — 1,500 credits, 5/day upkeep. Needs 12 people, one per 30. Sells up to 40 fish a day. Needs a dock and a yard connected by road, or there are no sales.\n- **Church** — 1,000 credits, 3/day upkeep. Needs 8 people, one per 36. Raises the settlement's appeal.\n- **Yard** — 600 credits, 3/day upkeep. Needs 2 people, one per 12. Stores up to 50 fish. +10% market revenue per yard.\n- **Car Park** — 300 credits, 1/day upkeep. Needs 1 people, one per 12. Paved parking by the road. The carts finally have somewhere to go.\n- **Farm** — 1,800 credits, 4/day upkeep. Needs 4 people, one per 24. Grows 20 grain a day for the factories.\n- **Factory** — 2,500 credits, 8/day upkeep. Needs 10 people, one per 20. Turns up to 20 grain a day into 20 goods.\n- **Shopping Mall** — 3,000 credits, 10/day upkeep. Needs 16 people, one per 48. Sells up to 60 goods a day at 6 credits. Needs a road-connected factory, or there are no sales.\n- **Dentist** — 400 credits, 2/day upkeep. Needs 2 people, one per 12. A dental clinic. Welfare +1 — every home holds 5% more settlers per welfare point.\n- **Hospital** — 2,000 credits, 8/day upkeep. Needs 8 people, one per 20. The town hospital. Welfare +2 — every home holds 5% more settlers per welfare point.\n- **Fire Services** — 600 credits, 3/day upkeep. Needs 3 people, one per 15. The fire station. Welfare +1 — every home holds 5% more settlers per welfare point.\n- **Police** — 500 credits, 3/day upkeep. Needs 3 people, one per 15. The police station. Welfare +1 — every home holds 5% more settlers per welfare point.\n- **Park** — 300 credits, 1/day upkeep. A green park. Welfare +1 — every home holds 5% more settlers per welfare point.\n- **Cinema** — 900 credits, 4/day upkeep. Needs 5 people, one per 20. Shows films. Earns 3 credits a day per 4 settlers (capped at 30 units).\n- **Stadium** — 5,000 credits, 12/day upkeep. Needs 12 people, one per 60. The town stadium. Earns 1 credit a day per 4 settlers.\n- **Car Mechanic** — 700 credits, 3/day upkeep. Needs 2 people, one per 12. The garage. Earns 15 credits a day while a car park stands complete.\n\nThe Town Hall itself costs 1,000 credits to found. Treasury: 12,000. The land's prices: every settler buys a fish a day for 4 credits, and a supplied market sells up to 40 fish a day. Goods sell for 6 credits each: every settler buys one a day, and a supplied shopping mall sells up to 60 goods a day. Welfare raises every home's capacity by 5% per point (capped at double). Leisure: a cinema earns 3 credits a day per 4 settlers (capped at 30 units); a stadium earns 1 credit a day per 4 settlers. Tourism: a tourist ship earns 20 credits a day; a car mechanic earns 15 credits a day while a car park stands complete. Transport costs a credit per 10 road squares, a credit per 5 squares of haulage, and a credit per 20 squares a worker walks beyond the first 20."
+    },
+    {
+      "command": "how much for a market?",
+      "reply": "A **Market** costs **1,500 credits**, with 5 credits/day upkeep and 5 day(s) to raise. It requires Town Hall first. Treasury: 12,000."
+    },
+    {
+      "command": "build town hall",
+      "reply": "Point at the ground for the Town Hall, facing **south**. The bright 48×48 plot follows your view — hover to preview the footprint, then click to found the town for **1,000 credits**."
+    },
+    {
+      "command": "build town hall at 1 1",
+      "reply": "So it is written. The town is founded at 1,1 — the northern eastern ground: a Town Hall stands facing south. **1,000 credits** spent, 11,000 remain. Houses will bring settlers; boats will bring fish; the market will turn fish into credits. Advance the days and make this town profitable.",
+      "placed": "town_hall@41,0r0"
+    },
+    {
+      "command": "build town hall at 2 2",
+      "reply": "The Town Hall already stands. Its ledger holds 11,000 credits. Build upon it."
+    },
+    {
+      "command": "build house at 12 12",
+      "reply": "The **Private House** rises at 12,12 — the northern eastern ground. 500 credits spent; 10,500 remain in the treasury. It will stand complete in 2 day(s).",
+      "placed": "house@34,11r2"
+    },
+    {
+      "command": "advance day",
+      "reply": "**Day 2.** No boats sailed, so no fish were landed. Upkeep claimed 7 credits. Transport claimed 2 — 2 for 19 road squares, 0 for haulage and 0 in commutes. Net -9 credits. Treasury: **10,491**. A dock would open the sea."
+    },
+    {
+      "command": "advance day",
+      "reply": "**Day 3.** Finished: the Private House. No boats sailed, so no fish were landed. Upkeep claimed 7 credits. Transport claimed 2 — 2 for 19 road squares, 0 for haulage and 0 in commutes. Net -9 credits. Treasury: **10,482**. A dock would open the sea."
+    },
+    {
+      "command": "status",
+      "reply": "**Day 3.** Treasury **10,482** credits. The town employs **0 of 8 people**. The settlers demand 8 fish a day at 4 credits each; the markets can sell 0 a day, and the yards hold 0 of 0 fish. The roads run 19 squares (2 credits a day), haulage 0 and commutes 0 — transport 2 credits a day. The town holds: 1 Town Hall, 1 Private House. A dock would open the sea."
+    },
+    {
+      "command": "build dock",
+      "reply": "Point at the ground for the **Dock** — it will face the nearest road: hover to preview the footprint, then click to raise it for **800 credits**. For an exact spot, `build dock at 5,5` (1,1 is the plot's north-east corner)."
+    },
+    {
+      "command": "build dock at 9 4",
+      "reply": "The **Dock** rises at 9,4 — the northern eastern water's edge. 800 credits spent; 9,682 remain in the treasury. It will stand complete in 1 day(s).",
+      "placed": "dock@39,3r3"
+    },
+    {
+      "command": "build house at 10 10",
+      "reply": "That ground is taken — a building, a plaza or a road stands there, or it is water."
+    },
+    {
+      "command": "build fishboat",
+      "reply": "Point at the ground for the **Fishing Boat** — it will face the nearest road: hover to preview the footprint, then click to raise it for **1,200 credits**. For an exact spot, `build fishing boat at 5,5` (1,1 is the plot's north-east corner)."
+    },
+    {
+      "command": "build a house at the coast",
+      "reply": "The **Private House** rises at the central ground. 500 credits spent; 9,182 remain in the treasury. It will stand complete in 2 day(s).",
+      "placed": "house@28,28r2"
+    },
+    {
+      "command": "advance day",
+      "reply": "**Day 4.** Finished: the Dock. No boats sailed, so no fish were landed. Upkeep claimed 13 credits. Transport claimed 5 — 5 for 42 road squares, 0 for haulage and 0 in commutes. Net -18 credits. Treasury: **9,164**. A fishing boat would give the dock purpose."
+    },
+    {
+      "command": "build a random town",
+      "reply": "So it is written — a town raised in one breath: a **Car Park**, a **Car Mechanic**, a **Park**, a **Dentist**, a **Private House**. **2,200 credits** spent in all, 6,964 remain in the treasury. The works are rising — 7 site(s) stand under construction, and nothing employing can be hired until the Town Hall stands. `advance day` and watch the ledger move.",
+      "placed": "house@4,19r1"
+    },
+    {
+      "command": "what is the meaning of life",
+      "reply": "I am the Artificial God of this coast. I quote, I build, I keep the ledger. Try `build town hall`, then click a spot on the map."
+    }
+  ],
+  "clicks": [
+    {
+      "command": "placeAt (nothing pending)",
+      "reply": "Nothing awaits its ground. Say `build town hall` or `build a house` and choose a spot."
+    },
+    {
+      "command": "build town hall",
+      "reply": "Point at the ground for the Town Hall, facing **south**. The bright 48×48 plot follows your view — hover to preview the footprint, then click to found the town for **1,000 credits**."
+    },
+    {
+      "command": "placeAt found (41,0)",
+      "reply": "So it is written. The town is founded at the northern eastern ground: a Town Hall stands facing south, and a plaza of pale concrete surrounds it. **1,000 credits** spent, 11,000 remain. Houses will bring settlers; boats will bring fish; the market will turn fish into credits. Advance the days and make this town profitable."
+    },
+    {
+      "command": "build house",
+      "reply": "Point at the ground for the **Private House** — it will face the nearest road: hover to preview the footprint, then click to raise it for **500 credits**. For an exact spot, `build private house at 5,5` (1,1 is the plot's north-east corner)."
+    },
+    {
+      "command": "placeAt house (34,11)",
+      "reply": "The **Private House** rises at the northern eastern ground. 500 credits spent; 10,500 remain in the treasury. It will stand complete in 2 day(s)."
+    }
+  ]
+}

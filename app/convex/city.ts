@@ -1,31 +1,30 @@
-import { mutation, query } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { God } from "../src/lib/economy/god";
 import type { EconomyState, GodResult } from "../src/lib/economy/god";
-import { patchHeights } from "../src/lib/world/terrain";
 import type { Id } from "./_generated/dataModel";
 
 /** The engine runs INSIDE these mutations: construct the God from the
  *  stored ledger, run the deterministic command, persist the new
  *  ledger. No LLM anywhere near the numbers. */
 
-async function cityFor(ctx: { db: any }, playerId: Id<"players">) {
+async function cityFor(ctx: QueryCtx | MutationCtx, playerId: Id<"players">) {
   return await ctx.db
     .query("cities")
-    .withIndex("by_player", (q: any) => q.eq("playerId", playerId))
+    .withIndex("by_player", (q) => q.eq("playerId", playerId))
     .unique();
 }
 
 /** Keep the world clock at the highest day any of its players reached —
  *  that is where the next joiner's day 1 begins. */
-async function bumpWorld(ctx: { db: any }, seed: number, day: number) {
+async function bumpWorld(ctx: MutationCtx, seed: number, day: number) {
   const world = await ctx.db
     .query("worlds")
-    .withIndex("by_seed", (q: any) => q.eq("seed", seed))
+    .withIndex("by_seed", (q) => q.eq("seed", seed))
     .unique();
   if (!world) {
     await ctx.db.insert("worlds", { seed, day });
-  } else if (day > (world.day as number)) {
+  } else if (day > world.day) {
     await ctx.db.patch(world._id, { day });
   }
 }
@@ -38,10 +37,10 @@ async function bumpWorld(ctx: { db: any }, seed: number, day: number) {
  *  day — the highest day anyone in that world has reached. */
 export const ensurePlayer = mutation({
   args: { code: v.string(), playerName: v.string(), seed: v.number() },
-  handler: async (ctx: any, { code, playerName, seed }: any) => {
+  handler: async (ctx, { code, playerName, seed }) => {
     const existing = await ctx.db
       .query("players")
-      .withIndex("by_code", (q: any) => q.eq("code", code))
+      .withIndex("by_code", (q) => q.eq("code", code))
       .unique();
     if (existing) {
       const city = await cityFor(ctx, existing._id);
@@ -58,7 +57,7 @@ export const ensurePlayer = mutation({
     // reached (the max day anyone here has played to) for later use.
     const world = await ctx.db
       .query("worlds")
-      .withIndex("by_seed", (q: any) => q.eq("seed", seed))
+      .withIndex("by_seed", (q) => q.eq("seed", seed))
       .unique();
     const playerId = await ctx.db.insert("players", { code, playerName, seed, createdAt: Date.now() });
     const god = new God({ seed });
@@ -73,7 +72,7 @@ export const ensurePlayer = mutation({
  *  matching a prefix, newest first, capped. */
 export const listPlayerNames = query({
   args: { prefix: v.string() },
-  handler: async (ctx: any, { prefix }: any) => {
+  handler: async (ctx, { prefix }) => {
     const lower = prefix.toLowerCase();
     const seen = new Set<string>();
     const names: string[] = [];
@@ -83,7 +82,7 @@ export const listPlayerNames = query({
       .order("desc")
       .take(200);
     for (const row of rows) {
-      const name = row.playerName as string;
+      const name = row.playerName;
       if (name.toLowerCase().startsWith(lower) && !seen.has(name)) {
         seen.add(name);
         names.push(name);
@@ -98,12 +97,12 @@ export const listPlayerNames = query({
  *  whose decimal form matches the typed prefix. */
 export const listSeeds = query({
   args: { prefix: v.string() },
-  handler: async (ctx: any, { prefix }: any) => {
+  handler: async (ctx, { prefix }) => {
     const seen = new Set<number>();
     const seeds: number[] = [];
     const rows = await ctx.db.query("worlds").withIndex("by_seed").take(1000);
     for (const row of rows) {
-      const s = row.seed as number;
+      const s = row.seed;
       if (String(s).startsWith(prefix) && !seen.has(s)) {
         seen.add(s);
         seeds.push(s);
@@ -116,16 +115,16 @@ export const listSeeds = query({
 /** Everything the login dialog needs to resolve a typed code. */
 export const byCodeFull = query({
   args: { code: v.string() },
-  handler: async (ctx: any, { code }: any) => {
+  handler: async (ctx, { code }) => {
     const player = await ctx.db
       .query("players")
-      .withIndex("by_code", (q: any) => q.eq("code", code))
+      .withIndex("by_code", (q) => q.eq("code", code))
       .unique();
     if (!player) return null;
     return {
       playerId: player._id,
-      playerName: player.playerName as string,
-      seed: player.seed as number,
+      playerName: player.playerName,
+      seed: player.seed,
     };
   },
 });
@@ -142,7 +141,7 @@ export const terrain = query({
     originI: v.optional(v.number()),
     originJ: v.optional(v.number()),
   },
-  handler: async (ctx: any, { playerId, originI, originJ }: any) => {
+  handler: async (ctx, { playerId, originI, originJ }) => {
     const city = await cityFor(ctx, playerId);
     if (!city) return null;
     const state = city.state as EconomyState;
@@ -165,7 +164,7 @@ export const terrain = query({
 
 /** The live city ledger — every open browser subscribes. */
 export const getCity = query({  args: { playerId: v.id("players") },
-  handler: async (ctx: any, { playerId }: any) => {
+  handler: async (ctx, { playerId }) => {
     const city = await cityFor(ctx, playerId);
     return city ? { state: city.state as EconomyState, updatedAt: city.updatedAt } : null;
   },
@@ -178,7 +177,7 @@ export const getCity = query({  args: { playerId: v.id("players") },
  *  maps out. */
 export const maps = query({
   args: { playerId: v.id("players") },
-  handler: async (ctx: any, { playerId }: any) => {
+  handler: async (ctx, { playerId }) => {
     const city = await cityFor(ctx, playerId);
     if (!city) return null;
     const state = city.state as EconomyState;
@@ -219,10 +218,10 @@ export const maps = query({
 /** Look a pairing code up (the agent asks before binding). */
 export const byCode = query({
   args: { code: v.string() },
-  handler: async (ctx: any, { code }: any) => {
+  handler: async (ctx, { code }) => {
     const player = await ctx.db
       .query("players")
-      .withIndex("by_code", (q: any) => q.eq("code", code))
+      .withIndex("by_code", (q) => q.eq("code", code))
       .unique();
     return player ? { playerId: player._id } : null;
   },
@@ -231,10 +230,10 @@ export const byCode = query({
 /** Bind an agent's sender address to a player (idempotent). */
 export const bindSender = mutation({
   args: { sender: v.string(), playerId: v.id("players") },
-  handler: async (ctx: any, { sender, playerId }: any) => {
+  handler: async (ctx, { sender, playerId }) => {
     const existing = await ctx.db
       .query("senders")
-      .withIndex("by_sender", (q: any) => q.eq("sender", sender))
+      .withIndex("by_sender", (q) => q.eq("sender", sender))
       .unique();
     if (existing) {
       if (existing.playerId !== playerId) {
@@ -249,10 +248,10 @@ export const bindSender = mutation({
 /** Whose town is this sender's? Null when unbound. */
 export const senderPlayer = query({
   args: { sender: v.string() },
-  handler: async (ctx: any, { sender }: any) => {
+  handler: async (ctx, { sender }) => {
     const row = await ctx.db
       .query("senders")
-      .withIndex("by_sender", (q: any) => q.eq("sender", sender))
+      .withIndex("by_sender", (q) => q.eq("sender", sender))
       .unique();
     return row ? { playerId: row.playerId } : null;
   },
@@ -261,7 +260,7 @@ export const senderPlayer = query({
 /** One chat command through the God, authoritatively. */
 export const command = mutation({
   args: { playerId: v.id("players"), text: v.string() },
-  handler: async (ctx: any, { playerId, text }: any) => {
+  handler: async (ctx, { playerId, text }) => {
     const city = await cityFor(ctx, playerId);
     if (!city) {
       return { reply: "No city answers that pairing — say your pairing code again.", effects: {} as GodResult["effects"] };
@@ -270,8 +269,8 @@ export const command = mutation({
     const result = god.handle(text);
     const state = god.snapshot();
     await ctx.db.patch(city._id, { state, updatedAt: Date.now() });
-    const player: any = await ctx.db.get(playerId);
-    await bumpWorld(ctx, player.seed as number, state.day as number);
+    const player = await ctx.db.get(playerId);
+    if (player) await bumpWorld(ctx, player.seed, state.day);
     return { reply: result.reply, effects: result.effects };
   },
 });
@@ -285,7 +284,7 @@ export const place = mutation({
     i: v.number(),
     j: v.number(),
   },
-  handler: async (ctx: any, { playerId, claimI, claimJ, i, j }: any) => {
+  handler: async (ctx, { playerId, claimI, claimJ, i, j }) => {
     const city = await cityFor(ctx, playerId);
     if (!city) {
       return { reply: "No city answers that pairing.", tilesChanged: false };
@@ -294,8 +293,8 @@ export const place = mutation({
     const result = god.placeAt(claimI, claimJ, i, j);
     const state = god.snapshot();
     await ctx.db.patch(city._id, { state, updatedAt: Date.now() });
-    const player: any = await ctx.db.get(playerId);
-    await bumpWorld(ctx, player.seed as number, state.day as number);
+    const player = await ctx.db.get(playerId);
+    if (player) await bumpWorld(ctx, player.seed, state.day);
     return { reply: result.reply, tilesChanged: result.effects.tilesChanged === true };
   },
 });

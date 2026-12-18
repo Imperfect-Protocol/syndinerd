@@ -36,3 +36,19 @@ export function roadStripTiles(spot: Spot, rw: number, rh: number): Array<[numbe
   }
   return strip;
 }
+
+/** The front plaza's tiles: exactly 1 tile deep, exactly the front
+ *  side's width (no overhang). The canonical front is the +Y edge;
+ *  frontOffset(rot) turns it. */
+export function frontPlazaTiles(spot: Spot, rw: number, rh: number): Array<[number, number]> {
+  const [fx, fy] = frontOffset(spot.rot);
+  const across = fx !== 0 ? rh : rw;
+  const tiles: Array<[number, number]> = [];
+  for (let a = 0; a < across; a++) {
+    tiles.push([
+      fx > 0 ? spot.i + rw : fx < 0 ? spot.i - 1 : spot.i + a,
+      fy > 0 ? spot.j + rh : fy < 0 ? spot.j - 1 : spot.j + a,
+    ]);
+  }
+  return tiles;
+}

@@ -28,21 +28,34 @@ import type {
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
 import { NOISE_LAYERS, TILE, WORLD_SIZE } from "@/lib/world/terrain";
-import { TERRAIN_WGSL } from "./terrain-wgsl";
-import type { BuildingRef } from "./templates";
+import { TERRAIN_WGSL } from "../terrain-wgsl";
+import type { BuildingRef } from "../templates";
 import { rotatedFootprint } from "@/buildings/registry";
 import type { BuildingKind } from "@/buildings/spec";
 
 /** Half the ground mesh, in tiles — covers the view at maximum zoom. */
 export const GROUND_RADIUS = 208;
 const GROUND_CELLS = GROUND_RADIUS * 2;
-/** The most edited tiles a city plot can overlay (48x48). */
-const MAX_CITY = WORLD_SIZE * WORLD_SIZE;
-/** Vertical offsets that keep the overlays above the ground mesh. */
-const CITY_LIFT = 0.03;
-const GRID_LIFT = 0.08;
+/** Overlay policy: how the ground clump draws the economy's overlays
+ *  (the city's edited tiles and the 48×48 claim grid). Pass a custom
+ *  policy to the constructor to change the lifts or the tile cap. */
+export interface OverlayPolicy {
+  /** Vertical offset of the city (concrete/road) quads above the ground. */
+  cityLift: number;
+  /** Vertical offset of the claim-grid hairlines above the ground. */
+  gridLift: number;
+  /** The most edited tiles a city plot can overlay (48×48). */
+  maxCityTiles: number;
+}
 
-const GROUND_WGSL = /* wgsl */ `
+export const DEFAULT_OVERLAY_POLICY: OverlayPolicy = {
+  cityLift: 0.03,
+  gridLift: 0.08,
+  maxCityTiles: WORLD_SIZE * WORLD_SIZE,
+};
+
+function groundWgsl(policy: OverlayPolicy): string {
+  return /* wgsl */ `
 struct VOut {
   @builtin(position) clip : vec4<f32>,
   @location(0) world : vec2<f32>,
@@ -254,7 +267,7 @@ fn cityVs(@builtin(vertex_index) vi : u32,
   );
   let world = inst.xy + quad[vi];
   var out : CityOut;
-  out.clip = frame.viewProj * vec4<f32>(world, surfaceZ(world) + ${CITY_LIFT}, 1.0);
+  out.clip = frame.viewProj * vec4<f32>(world, surfaceZ(world) + ${policy.cityLift}, 1.0);
   out.kind = inst.z;
   return out;
 }
@@ -284,7 +297,7 @@ fn gridVs(@builtin(vertex_index) vi : u32,
           @location(0) local : vec2<f32>) -> VOut {
   let world = frame.params.yz + local;
   var out : VOut;
-  out.clip = frame.viewProj * vec4<f32>(world, surfaceZ(world) + ${GRID_LIFT}, 1.0);
+  out.clip = frame.viewProj * vec4<f32>(world, surfaceZ(world) + ${policy.gridLift}, 1.0);
   out.world = world;
   out.normal = vec3<f32>(0.0, 0.0, 1.0);
   return out;
@@ -301,6 +314,7 @@ fn gridFs(in : VOut) -> @location(0) vec4<f32> {
   return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.34);
 }
 `;
+}
 
 /** A regular triangle grid of local tile coordinates, diagonal (i,j)->(i+1,j+1)
  *  to match the city and highlight quads exactly. */
@@ -343,7 +357,7 @@ export class GroundClump extends RenderClump {
   private readonly gridVerts: GpuBuffer;
   private readonly gridIndices: GpuBuffer;
   private readonly cityVerts: GpuBuffer;
-  private readonly cityData = new Float32Array(MAX_CITY * 4);
+  private readonly cityData: Float32Array;
   private cityCount = 0;
   private cityTiles: Uint8Array | null = null;
   private cityOrigin = { i: 0, j: 0 };
@@ -354,18 +368,21 @@ export class GroundClump extends RenderClump {
    *  object-id quads instead of the city/grid overlays. */
   private debugIndex = 0;
   private readonly indexVerts: GpuBuffer;
-  private readonly indexData = new Float32Array(MAX_CITY * 4);
+  private readonly indexData: Float32Array;
   private indexCount = 0;
 
   constructor(
     private readonly gpu: GpuDevice,
     canvasFormat: string,
     private readonly group0: WgpuBindGroup,
-    group0Layout: WgpuBindGroupLayout
+    group0Layout: WgpuBindGroupLayout,
+    private readonly policy: OverlayPolicy = DEFAULT_OVERLAY_POLICY
   ) {
     super("ground");
     const dev = gpu.device;
-    const module = dev.createShaderModule({ code: WGSL_COMMON + TERRAIN_WGSL + GROUND_WGSL });
+    this.cityData = new Float32Array(policy.maxCityTiles * 4);
+    this.indexData = new Float32Array(policy.maxCityTiles * 4);
+    const module = dev.createShaderModule({ code: WGSL_COMMON + TERRAIN_WGSL + groundWgsl(policy) });
     const layout = dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] });
     const base = {
       layout,
@@ -423,8 +440,8 @@ export class GroundClump extends RenderClump {
     const grid = gridMesh(WORLD_SIZE);
     this.gridVerts = GpuBuffer.seeded(gpu, grid.verts, BUF.VERTEX);
     this.gridIndices = GpuBuffer.seeded(gpu, grid.indices, BUF.INDEX);
-    this.cityVerts = GpuBuffer.create(gpu, MAX_CITY * 16, BUF.VERTEX | BUF.COPY_DST);
-    this.indexVerts = GpuBuffer.create(gpu, MAX_CITY * 16, BUF.VERTEX | BUF.COPY_DST);
+    this.cityVerts = GpuBuffer.create(gpu, policy.maxCityTiles * 16, BUF.VERTEX | BUF.COPY_DST);
+    this.indexVerts = GpuBuffer.create(gpu, policy.maxCityTiles * 16, BUF.VERTEX | BUF.COPY_DST);
   }
 
   /** The active /show debug index; 1 (indexmap) swaps the city/grid
@@ -443,7 +460,7 @@ export class GroundClump extends RenderClump {
       const [rw, rh] = rotatedFootprint(b.kind as BuildingKind, b.rot);
       for (let y = 0; y < rh; y++) {
         for (let x = 0; x < rw; x++) {
-          if (n >= MAX_CITY) break;
+          if (n >= this.policy.maxCityTiles) break;
           const o = n * 4;
           this.indexData[o] = originI + b.i + x;
           this.indexData[o + 1] = originJ + b.j + y;
