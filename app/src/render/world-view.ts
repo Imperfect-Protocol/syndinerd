@@ -789,7 +789,8 @@ export class WorldView {
       ? (this.fbH * 0.5) / Math.max(this.iso.tanHalfVertical, 1e-6)
       : this.fbW * 0.8;
     this.record.viewProj = viewProj;
-    this.record.setCamPos([nowMs / 1000, this.view.zoom, aspect], 0);
+    // camPos.x = animation time; camPos.yz = camera ground focus (visibility/haze center)
+    this.record.setCamPos([nowMs / 1000, this.iso.focus[0], this.iso.focus[1]], 0);
     this.record.setRight(axes.right, focal);
     this.record.setUp(axes.up, this.fbW);
     this.record.setFwd(axes.fwd, this.fbH);

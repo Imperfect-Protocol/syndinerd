@@ -9,6 +9,13 @@ import { hash01, tileNoise2D } from "./rng";
 
 export const WORLD_SIZE = 48;
 
+/** World scale: one tile = 10 m; visibility fades out at a 2 km radius. */
+export const TILE_METRES = 10;
+export const VISIBILITY_RANGE_M = 2000;
+export const VISIBILITY_RADIUS_TILES = VISIBILITY_RANGE_M / TILE_METRES;
+/** Haze begins at 500 m and reaches full fog at 2 km. */
+export const HAZE_START_TILES = 50;
+
 /** The economy's working window default: centred on the world origin. */
 export const DEFAULT_ORIGIN = -WORLD_SIZE / 2;
 

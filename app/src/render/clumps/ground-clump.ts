@@ -27,7 +27,9 @@ import type {
   WgpuBindGroup, WgpuBindGroupLayout,
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
-import { NOISE_LAYERS, TILE, WORLD_SIZE } from "@/lib/world/terrain";
+import {
+  HAZE_START_TILES, NOISE_LAYERS, TILE, VISIBILITY_RADIUS_TILES, WORLD_SIZE,
+} from "@/lib/world/terrain";
 import { TERRAIN_WGSL } from "../terrain-wgsl";
 import type { BuildingRef } from "../templates";
 import { rotatedFootprint } from "@/buildings/registry";
@@ -301,7 +303,18 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
     n = albedo * (lit / max(flat, 1e-4));
   }
   let dim = select(0.5, 1.0, inClaim(in.world));
-  return vec4<f32>(n * dim, 1.0);
+  var col = n * dim;
+  // Circular 2 km visibility around the camera focus, fading into haze.
+  let focus = frame.camPos.yz;
+  let dist = distance(in.world, focus);
+  if (dist > ${VISIBILITY_RADIUS_TILES}.0) {
+    discard;
+  }
+  if (frame.features.x > 0.5) {
+    let haze = smoothstep(${HAZE_START_TILES}.0, ${VISIBILITY_RADIUS_TILES}.0, dist);
+    col = mix(col, frame.fog.xyz / 255.0, haze);
+  }
+  return vec4<f32>(col, 1.0);
 }
 
 // --- the city's edits, one draped quad per concrete/road tile ----------
