@@ -1,14 +1,15 @@
 # Building time, the settler ledger and the fish economy
 
 - **Who:** ASI:One (ASI:Work session, 2026-12-13)
-- **Status:** Done
+- **Status:** Done (extended by `nexus-phase-1-industry`, 2026-12-18)
 - **Details:** implements the user's spec of 2026-12-13 ("time dependency of
   things", transport costs, per-person job ledger, market supply competition,
   the fish economy, and the hover balloon).
 
 ## Construction time
 
-Every asset has `buildDays` (`ASSETS` in `src/lib/economy/god.ts`):
+Every asset has `buildDays` — the specs live one file per kind in
+`src/buildings/<kind>.ts`, assembled by `src/buildings/registry.ts`:
 
 | work | days | | work | days |
 |---|---|---|---|---|
@@ -16,6 +17,12 @@ Every asset has `buildDays` (`ASSETS` in `src/lib/economy/god.ts`):
 | Church | 12 | | Market | 5 |
 | House | 2 | | Car Park | 2 (assumed — not in the user's list) |
 | Dock | 1 | | Fishing Boat | 3 |
+| Farm | 6 | | Factory | 8 |
+| Shopping Mall | 10 | | Dentist | 2 |
+| Hospital | 8 | | Fire Services | 3 |
+| Police | 3 | | Park | 2 |
+| Cinema | 4 | | Stadium | 14 |
+| Tourist Ship | 4 | | Car Mechanic | 3 |
 
 - A work functions only once complete: `isComplete(b)` is
   `day >= placedDay + buildDays`. Until then it houses nobody, employs
@@ -56,6 +63,36 @@ its dock.
   `FISH_PRICE` (4 credits); a supplied market sells up to `sells` (40)
   fish a day; the surplus waits in the yards (`stores`, 50 each) and
   what does not fit rots.
+- **industry (phase 1)**: complete farms grow `grain` (20) grain each a
+  day; complete factories turn up to `converts` (20) grain each into
+  goods 1:1 (`grainUsed = min(grain, factories × converts)`); demand is
+  one goods per settler a day at `GOODS_PRICE` (6 credits); a supplied
+  shopping mall sells up to `sells` (60) goods a day; surplus grain and
+  unsold goods rot — there is no store for either (`settleDay` fields
+  `grainProduced/grainUsed/grainRotted/goodsProduced/goodsDemand/
+  goodsCapacity/goodsSold/goodsRevenue/goodsRotted`; `net` includes
+  `goodsRevenue`).
+- **welfare (phase 2)**: each completed civic service adds its `welfare`
+  points (dentist 1, hospital 2, fire_services 1, police 1). Housing
+  capacity multiplier = `min(2, 1 + welfare / 20)` (+5% per point, cap
+  2×). Town `population = floor(totalProvides × multiplier)`; per-home
+  capacities (the `recomputePeople` vacant map) are `floor(provides ×
+  multiplier)` each plus the integer remainder to the homes with the
+  largest fractional share (ties by home id), so they sum to
+  `population`. Demand (fish/goods) follows the larger population;
+  employment stays ≤ population.
+- **leisure (phase 3)**: `leisureUnits = floor(population / 4)`; a complete
+  cinema earns `leisure × min(leisureUnits, leisureCap)` (3 × min(units,
+  30)); a complete stadium earns `leisure × leisureUnits` (1 × units). No
+  new resource — credits only (`settleDay` fields `leisureUnits`,
+  `leisureRevenue`; `net` includes it). The park is welfare only (+1).
+- **waterfront & motoring (phase 4)**: each complete tourist ship earns
+  `tourism` (20) credits a day; each complete car mechanic earns `repairs`
+  (15) credits a day **while any complete car park stands**
+  (`settleDay` fields `tourismRevenue`, `mechanicRevenue`; `net` includes
+  both). Tourist ships are 1×2 on water, dock-served (same water body,
+  within 5 tiles) with 2 berths per dock independent of the fishboats' 4
+  (`buildings/berths.ts` `berthAtDock`); their crew walks to the dock.
 
 ## Market supply competition
 
@@ -65,13 +102,27 @@ each dock and yard serves exactly one market. A market without either
 connection is **UNSUPPLIED** — no sales, only upkeep (its haulage is
 also not charged).
 
+`mallSupply()` mirrors it factory-only: each complete shopping mall (in
+placement order) claims the nearest unused complete factory by road
+distance; each factory serves one mall. A mall without one is
+**UNSUPPLIED** — no sales, only upkeep.
+
 ## Hover balloon
 
 Hovering a building shows a balloon with its numbers (`God.inspectAt`
 — an O(1) hit on the per-tile building-id bitmap `bids`, stamped by
 `stampFootprint`): label, days left, upkeep, housed settlers / jobs and
 their commute cost, fish/day for boats, yard storage, and for markets
-their supply state with route lengths.
+their supply state with route lengths. Farms show `grows 20 grain/day`,
+factories `turns up to 20 grain/day into goods`, and malls their supply
+state (`supplied — factory N squares`, `sells up to 60 goods/day at 6
+credits each` / `UNSUPPLIED — no factory by road`). Civic services show
+`welfare +N` (dentist +1, hospital +2, fire services +1, police +1, park
++1), and homes show their welfare-scaled capacity (`houses n/10 settlers`).
+Cinemas show `leisure: 3 credits/day per 4 settlers (cap 30 units)` and
+stadiums `leisure: 1 credit/day per 4 settlers`. Tourist ships show
+`tourism: 20 credits/day`; car mechanics `repairs: 15 credits/day while a
+car park stands`.
 
 ## Verified
 

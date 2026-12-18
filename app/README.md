@@ -50,7 +50,9 @@ Start: **12,000 credits**. Founding a city: **1,000**.
 
 Every work takes time to raise and renders as a building site of small
 concrete boxes until complete. Build days: Town Hall 7, Church 12,
-Market 5, Yard 5, Fishing Boat 3, House 2, Car Park 2, Dock 1.
+Market 5, Yard 5, Fishing Boat 3, Tourist Ship 4, House 2, Car Park 2,
+Car Mechanic 3, Dock 1, Farm 6, Factory 8, Shopping Mall 10, Dentist 2,
+Hospital 8, Fire Services 3, Police 3, Park 2, Cinema 4, Stadium 14.
 
 Each day the settlement moves (`settleDay()` in
 `src/lib/economy/ledger.ts` — one pure function, integer credits):
@@ -64,36 +66,81 @@ Each day the settlement moves (`settleDay()` in
   ledger (home, job, commute in road squares);
 - **fish** — a boat lands 24 fish a day; each settler buys one fish a
   day at 4 credits; a supplied market sells up to 40 fish a day; the
-  surplus waits in the yards (50 fish each) or rots.
+  surplus waits in the yards (50 fish each) or rots;
+- **industry** — farms grow 20 grain/day; factories turn up to 20
+  grain/day into 20 goods; a road-connected factory supplies a shopping
+  mall selling up to 60 goods/day at 6 credits; surplus grain and unsold
+  goods rot;
+- **welfare** — completed civic services (dentist +1, hospital +2, fire
+  services +1, police +1, park +1) scale every home's capacity by 5% per
+  point, capped at double;
+- **leisure** — `floor(population/4)` units: a cinema earns 3 credits
+  per unit (capped at 30 units), a stadium 1 credit per unit;
+- **waterfront** — a tourist ship earns 20 credits/day in tourism; a car
+  mechanic earns 15 credits/day while a complete car park stands.
 
-Each market claims the nearest free dock and yard by road distance —
-a market with neither connection has no sales, only upkeep. Hover a
-building for its numbers.
+Each market claims the nearest free dock and yard by road distance, and
+each shopping mall the nearest unused factory; a market/mall without its
+connection has no sales, only upkeep. Tourist ships moor within 5 tiles of
+a dock (2 per dock, independent of the fishboats' 4). Hover a building for
+its numbers.
 
 ## Architecture
 
 ```
-src/lib/world/terrain.ts     terrain law (CPU twin of terrain-wgsl.ts): value noise,
-                             tile ids, FlatPatch cuts, heightAt
-src/lib/world/rng.ts         mulberry32 + value noise
-src/lib/economy/god.ts       THE authoritative God: quotes, placement, daily ledger,
-                             per-tile occupancy + plaza bitmaps, road pathing
-src/lib/economy/ledger.ts    the daily settlement as one pure function: prices,
-                             transport rates, settleDay (integer credits)
+src/buildings/               ONE FILE PER BUILDING KIND: spec + template + aliases + kind rules
+  spec.ts                    AssetSpec / BuildingKind / Building / template + placement types
+  geometry.ts                frontOffset / rotatedDims / roadStripTiles / frontPlazaTiles
+  berths.ts                  dockWaterBody + berthAtDock (fishboat 4, tourist ship 2)
+  town-hall.ts house.ts dock.ts fishboat.ts tourist-ship.ts market.ts church.ts yard.ts
+  car-park.ts farm.ts factory.ts shopping-mall.ts dentist.ts hospital.ts fire-services.ts
+  police.ts park.ts cinema.ts stadium.ts car-mechanic.ts
+  registry.ts                kinds (alias-priority order), ASSETS, TEMPLATES, ALIASES, findAsset,
+                             rulesFor, footprint helpers
+src/lib/world/terrain.ts     terrain law (CPU twin of terrain-wgsl.ts): value noise, tile ids,
+                             FlatPatch cuts, heightAt
+src/lib/world/rng.ts         mulberry32 + value noise + hash01
+src/lib/economy/state.ts     EconomyState / snapshot / supply / GodResult types
+src/lib/economy/god.ts       thin God orchestrator: owns the plot + modules, handle() dispatcher,
+                             read surface (snapshot, maps, inspect, preview, patchVertexHeights)
+src/lib/economy/ledger.ts    the daily settlement as one pure function (prices, transport,
+                             industry, welfare, leisure, tourism/repairs)
+src/lib/economy/people.ts    People: isComplete/population/employed/committed/recomputePeople/
+                             marketSupply/mallSupply/welfare/homeCapacities/counts
+src/lib/economy/placement/   plot (bitmaps) + vertex-heights + plaza + road + spot-validator +
+                             spot-finder + facing
+src/lib/economy/commands/    context + format + parser + build + found + advance + status +
+                             catalogue + random-city + quote
+src/render/clumps/           box/wedge/ground/highlight clumps + shared rot2.wgsl.ts
 src/render/terrain-wgsl.ts   the terrain law in WGSL + the elevation bitmaps (binding 5)
-src/render/ground-clump.ts   infinite ground mesh, road/concrete overlay, claim grid
-src/render/templates.ts      canonical building templates → GPU instances
-src/render/world-view.ts     renderer conductor: bind groups, placement preview,
-                             the bitmap bake (setFlats)
-src/components/…             city view, navbar, folding chat console
+src/render/templates.ts      canonical templates → GPU instances (expandBuildings)
+src/render/view-model.ts     camera + claim-window policy (zoom, pan, claimOrigin, viewOrigin)
+src/render/world-view.ts     renderer conductor: bind groups, placement preview, the bitmap bake
+src/components/              syndinerd-app (shell) + game + url-entry + city-view + navbar +
+                             chat-console + login-dialog
+src/lib/backend/             backend.ts (interface) + local-backend.ts + convex-backend.ts
+src/lib/commands/ui-commands.ts  client-side /show, /enable, centre, goto, cancel
+src/lib/identity.ts          code = keccak256(player, seed, passphrase) + recent codes
+src/lib/slug-entry.ts        /<player_name> slug parsing + random seed/passphrase + greeting
 src/app/api/god/route.ts     Nebius voice with hard 8s timeout, fails soft
-src/app/api/god/agent/       Fetch.ai agent bridge (AGENT_TOKEN) + state endpoint
+convex/                      the authoritative God: city.ts (queries/mutations), http.ts (/agent*)
+tests/                       vitest: ledger, welfare, buildings registry, command snapshot
+scripts/                     economy-check.mts (74 checks) + no-autoplace-check.ts
 ```
 
-Design rules (Rust model, JS output): one concept, one type; explicit state
-transitions (`propose → pending → confirm`); the deterministic tool owns state,
-the model owns tone. Pipeline inspired by `skynerd_genesis` (single render pass,
-instanced clumps), reduced to a flat world.
+Adding a building = **one file in `src/buildings/` + one entry in
+`registry.ts`**. Design rules (Rust model, JS output): one concept, one
+type; explicit state transitions (`propose → pending → confirm`); the
+deterministic tool owns state, the model owns tone. Pipeline inspired by
+`skynerd_genesis` (single render pass, instanced clumps), reduced to a flat
+world.
+
+## Checks
+
+```bash
+npm run check        # typecheck + vitest + economy-check + no-autoplace-check
+npm run build        # next build
+```
 
 ## The elevation bitmaps
 
@@ -145,16 +192,20 @@ them — a cut square is closed, so its far edges clamp its corners too.
   from the God's `FlatPatch` list — **once per terrain change**, never
   per frame. `FlatPatch` is `{ x, y, w, d, z, layer }` with
   `layer ∈ "building" | "road" | "boat"`.
-- `God` (`src/lib/economy/god.ts`) keeps two more 48×48 bitmaps for
-  placement — `occ` (1 where a building's or boat's footprint stands)
-  and `plazaBits` (1 on sacred front-plaza concrete). They are stamped
-  when a thing is placed and read per tile by `spotInvalid`,
-  `planRoad`, `findSpot` and `layPlaza`; the game-object lists stay the
-  record but are never scanned during placement or pathfinding.
+- `God` (`src/lib/economy/god.ts`) owns a `Plot`
+  (`src/lib/economy/placement/plot.ts`) with two more 48×48 bitmaps for
+  placement — `occ` (1 where a building's or boat's footprint stands) and
+  `plazaBits` (1 on sacred front-plaza concrete), plus the building-id
+  `bids` index. They are stamped when a thing is placed and read per tile
+  by the placement modules (`spot-validator`, `spot-finder`, `plaza`,
+  `road`); the game-object lists stay the record but are never scanned
+  during placement or pathfinding.
 
 ## Next steps
 
 - Sim humans walking the plazas (instanced small boxes on a tick path).
-- Wire the chat to the live Fetch.ai agent (`../../shipmas-starter/fetch-agent`)
-  so ASI:One sessions share the same `god.ts` economy.
+- The Fetch.ai agent talks to the authoritative God through the Convex
+  `/agent*` HTTP door (`convex/http.ts`); the old Next `/api/god/agent`
+  bridge is gone (R3-3). The legacy sender-bound `/pair`, `/command`,
+  `/state` routes remain for compatibility.
 - WebRTC multiplayer islands (SyndiNERD's Imperfect Network).

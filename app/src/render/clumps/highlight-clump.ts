@@ -9,7 +9,7 @@ import type {
   WgpuBindGroup, WgpuBindGroupLayout,
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
-import { TERRAIN_WGSL } from "./terrain-wgsl";
+import { TERRAIN_WGSL } from "../terrain-wgsl";
 
 const MAX_TILES = 192;
 

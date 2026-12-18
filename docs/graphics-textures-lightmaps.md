@@ -168,10 +168,11 @@ resolved the conflicts:
   `/show lightmap|radiosity|clientheightmap|serverheightmap`, `/show caps`,
   `/disable lightmap` and `/disable|enable relief` — zero WebGPU errors.
 
-Remaining uncommitted work in the main work tree (industry kinds
-`farm`/`factory`/`shopping_mall`, Phase 2 services
-`dentist`/`hospital`/`fire_services`/`police`, R1 god split) is not on
-`origin/syndinerd-convex`. The SVG atlas was proactively expanded to a
-4×4 grid with cells for those seven kinds (indices 8–14) so they get
-proper artwork as soon as their templates/registries land; unknown kinds
-still fall back to atlas cell 0. Phase 3/4 kinds are not authored yet.
+Merged `origin/syndinerd-convex` (`e8445fd`, "Big refactor and new
+buildings") on 2026-12-18: resolved conflicts in `render/clumps/*`,
+`templates.ts`, and `WORK.md`, keeping main's clump/overlay policy
+refactor, CPU hover picking (no GPU pick pass), 20 building kinds and
+UI/economy refactors alongside the material bindings, textures, lightmap
+and radiosity. The SVG atlas is now 4×5 (20 cells) covering all 20 kinds:
+existing 0–7, industry 8–10, civic services 11–14, leisure 15–17,
+waterfront/motoring 18–19; unknown kinds still fall back to cell 0.

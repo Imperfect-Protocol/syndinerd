@@ -1,0 +1,54 @@
+/** The WorldView's camera and claim-window policy: where the 48×48 claim
+ *  plot sits for a given camera focus, the ground-mesh window origin, the
+ *  zoom clamp and the pan scale. Pure policy — WorldView owns the camera
+ *  and the GPU and asks this for the answers. */
+import { WORLD_SIZE } from "@/lib/world/terrain";
+import { GROUND_RADIUS } from "./clumps/ground-clump";
+
+/** Ortho camera half-extent in world units at zoom 1. */
+export const HALF_EXTENT = 36;
+export const MIN_ZOOM = 0.55;
+export const MAX_ZOOM = 2.4;
+
+export interface CityOrigin {
+  i: number;
+  j: number;
+}
+
+export class ViewModel {
+  /** Camera zoom (multiplies the half extent). */
+  zoom = 1.0;
+
+  /** Zoom by a wheel delta (exponential, clamped to [MIN_ZOOM, MAX_ZOOM]). */
+  zoomBy(deltaY: number): void {
+    this.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.zoom * Math.exp(deltaY * 0.0012)));
+  }
+
+  /** Ortho pan: CSS pixels → world units. One CSS pixel is
+   *  2·HALF_EXTENT·zoom / width metres on both axes; the world follows the
+   *  cursor, so the focus moves the other way. */
+  panDelta(dx: number, dy: number, canvasWidth: number): [number, number] {
+    const worldPerPx = (2 * HALF_EXTENT * this.zoom) / Math.max(1, canvasWidth);
+    return [-dx * worldPerPx, dy * worldPerPx];
+  }
+
+  /** The claim window's global origin: the view centre while unclaimed,
+   *  then the city plot once founded. */
+  claimOrigin(focus: readonly number[], cityOrigin: CityOrigin | null): [number, number] {
+    if (cityOrigin) return [cityOrigin.i, cityOrigin.j];
+    const half = WORLD_SIZE / 2;
+    return [Math.round(focus[0]) - half, Math.round(focus[1]) - half];
+  }
+
+  /** The ground mesh's integer window origin for a camera focus (the mesh
+   *  lattice snaps to whole tiles so the field never slides). */
+  viewOrigin(focus: readonly number[]): [number, number] {
+    return [Math.round(focus[0]) - GROUND_RADIUS, Math.round(focus[1]) - GROUND_RADIUS];
+  }
+
+  /** Where the centre command puts the camera: the city plot's centre
+   *  when founded, else null (the camera's own origin). */
+  centreTarget(cityOrigin: CityOrigin | null): [number, number] | null {
+    return cityOrigin ? [cityOrigin.i + WORLD_SIZE / 2, cityOrigin.j + WORLD_SIZE / 2] : null;
+  }
+}

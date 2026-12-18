@@ -10,7 +10,7 @@
  * `svg-rasterizer.ts`, uploaded to one GPU atlas texture.
  */
 export const ATLAS_COLS = 4;
-export const ATLAS_ROWS = 4;
+export const ATLAS_ROWS = 5;
 export const ATLAS_CELL = 256;
 export const ATLAS_WIDTH = ATLAS_COLS * ATLAS_CELL;
 export const ATLAS_HEIGHT = ATLAS_ROWS * ATLAS_CELL;
@@ -33,6 +33,13 @@ export const BUILDING_ATLAS_INDEX: Record<string, number> = {
   hospital: 12,
   fire_services: 13,
   police: 14,
+  // leisure & culture (Nexus Phase 3)
+  park: 15,
+  cinema: 16,
+  stadium: 17,
+  // waterfront & motoring (Nexus Phase 4)
+  tourist_ship: 18,
+  car_mechanic: 19,
 };
 
 const rect = (x: number, y: number, w: number, h: number, fill: string, extra = ""): string =>
@@ -289,6 +296,87 @@ const CELL_BODIES: Record<string, string> = {
     `<polygon points="128,166 140,178 128,198 116,178" fill="#e6c04a" stroke="#8d7322" stroke-width="3"/>`,
     rect(126, 172, 4, 18, "#8d7322"),
     rect(0, 236, 256, 20, "#b7bbc2"),
+  ].join(""),
+
+  // park: lawn, winding gravel path, flower beds + bushes
+  park: [
+    rect(0, 0, 256, 256, "#6f9a52"),
+    Array.from({ length: 32 }, (_, i) => {
+      const x = (i * 53) % 256, y = (i * 97 + 13) % 256;
+      return line(x, y, x + 5, y - 8, i % 2 ? "#86b363" : "#5d8744", 2, `opacity="0.6"`);
+    }).join(""),
+    `<path d="M0 190 Q80 160 128 128 Q176 96 256 70" fill="none" stroke="#d6c8a4" stroke-width="26"/>`,
+    `<path d="M0 190 Q80 160 128 128 Q176 96 256 70" fill="none" stroke="#b8a782" stroke-width="3" stroke-dasharray="8 10"/>`,
+    [46, 196].map((x, i) => [
+      `<circle cx="${x}" cy="${56 + i * 140}" r="30" fill="#4b7a3d"/>`,
+      `<circle cx="${x - 8}" cy="${48 + i * 140}" r="20" fill="#5d8f48"/>`,
+      `<circle cx="${x + 10}" cy="${66 + i * 140}" r="16" fill="#426f36"/>`,
+    ].join("")).join(""),
+    [176, 100].map((x, i) => [
+      `<circle cx="${x}" cy="${44 + i * 150}" r="9" fill="#d66a72"/>`,
+      `<circle cx="${x + 16}" cy="${54 + i * 150}" r="8" fill="#e8c45a"/>`,
+      `<circle cx="${x - 14}" cy="${58 + i * 150}" r="8" fill="#e8c45a"/>`,
+    ].join("")).join(""),
+  ].join(""),
+
+  // cinema: dark plum picture house, golden marquee, film-strip lights
+  cinema: [
+    rect(0, 0, 256, 256, "#4c465e"),
+    Array.from({ length: 16 }, (_, i) => line(0, i * 16, 256, i * 16, "#3f3a50", 1.5)).join(""),
+    rect(0, 0, 256, 28, "#8a3d63"),
+    Array.from({ length: 16 }, (_, i) => `<circle cx="${8 + i * 16}" cy="14" r="4" fill="#ffe9a6"/>`).join(""),
+    rect(36, 56, 184, 76, "#d8aa3c", `stroke="#8e6a1c" stroke-width="4"`),
+    rect(46, 66, 164, 56, "#f4e6b4"),
+    Array.from({ length: 9 }, (_, i) => rect(56 + i * 17, 76, 9, 36, "#5c4a2c")).join(""),
+    rect(68, 168, 120, 88, "#2e2a3c", `stroke="#8a3d63" stroke-width="4"`),
+    line(128, 168, 128, 256, "#8a3d63", 4),
+    `<polygon points="128,188 146,206 128,228 110,206" fill="#e7c45a" opacity="0.85"/>`,
+  ].join(""),
+
+  // stadium: grey stands, green pitch stripes, white lines, floodlights
+  stadium: [
+    rect(0, 0, 256, 256, "#c6c9cd"),
+    Array.from({ length: 8 }, (_, i) => line(0, i * 32, 256, i * 32, "#a9adb3", 1.5)).join(""),
+    rect(34, 44, 188, 168, "#4f8a42", `stroke="#e8e8e2" stroke-width="6"`),
+    Array.from({ length: 8 }, (_, i) => rect(40, 50 + i * 20, 176, 10, i % 2 === 0 ? "#5a9a4b" : "#4b8440")).join(""),
+    line(128, 44, 128, 212, "#e8e8e2", 4),
+    `<circle cx="128" cy="128" r="28" fill="none" stroke="#e8e8e2" stroke-width="4"/>`,
+    rect(28, 38, 14, 180, "#e2e2de"),
+    rect(214, 38, 14, 180, "#e2e2de"),
+    rect(46, 24, 164, 14, "#b0b4ba"),
+    rect(46, 218, 164, 14, "#b0b4ba"),
+    [58, 198].map((x) => [
+      rect(x, 8, 6, 22, "#8b8f95"),
+      rect(x - 8, 2, 22, 10, "#f5efc0"),
+    ].join("")).join(""),
+  ].join(""),
+
+  // tourist ship: long blue hull, deck planks, portholes + cabin
+  tourist_ship: [
+    rect(0, 0, 256, 256, "#e2ded4"),
+    Array.from({ length: 6 }, (_, i) => [
+      rect(0, i * 42, 256, 40, i % 2 === 0 ? "#dbe6f0" : "#c7d6e6"),
+      line(0, i * 42 + 41, 256, i * 42 + 41, "#6a7a8c", 3),
+    ].join("")).join(""),
+    rect(0, 0, 256, 26, "#3f6592"),
+    Array.from({ length: 7 }, (_, i) => `<circle cx="${24 + i * 34}" cy="98" r="10" fill="#f2efe6" stroke="#4b5d72" stroke-width="3"/>`).join(""),
+    Array.from({ length: 7 }, (_, i) => `<circle cx="${24 + i * 34}" cy="168" r="8" fill="#35506b" stroke="#d9d4c8" stroke-width="2"/>`).join(""),
+    Array.from({ length: 12 }, (_, i) => line(i * 22, 200, i * 22 + 30, 256, "#ffffff", 1, `opacity="0.15"`)).join(""),
+  ].join(""),
+
+  // car mechanic: garage wall, roll-up shutter, tyre + wrench motif
+  car_mechanic: [
+    rect(0, 0, 256, 256, "#d8dadd"),
+    Array.from({ length: 8 }, (_, i) => line(0, i * 32, 256, i * 32, "#bfc3c8", 1.5)).join(""),
+    rect(0, 0, 256, 22, "#4a4f56"),
+    rect(54, 54, 148, 174, "#c7cace", `stroke="#8d9197" stroke-width="4"`),
+    Array.from({ length: 11 }, (_, i) => line(54, 62 + i * 15, 202, 62 + i * 15, "#9da2a8", 3)).join(""),
+    line(128, 54, 128, 228, "#8d9197", 4),
+    `<circle cx="34" cy="128" r="18" fill="none" stroke="#33373d" stroke-width="7"/>`,
+    `<circle cx="34" cy="128" r="6" fill="#6a7078"/>`,
+    line(208, 86, 232, 110, "#33373d", 7),
+    line(232, 86, 208, 110, "#33373d", 7),
+    rect(0, 236, 256, 20, "#b0b4b9"),
   ].join(""),
 };
 

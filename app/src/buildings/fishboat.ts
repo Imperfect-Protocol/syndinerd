@@ -1,13 +1,14 @@
-import { TILE } from "../lib/world/terrain";
 import {
   boxes,
   wedges,
   type AssetSpec,
-  type Building,
   type BuildingTemplate,
   type KindRules,
   type PlacementContext,
 } from "./spec";
+import { berthAtDock } from "./berths";
+
+export { dockWaterBody } from "./berths";
 
 export const spec: AssetSpec = {
   kind: "fishboat",
@@ -40,61 +41,10 @@ export const aliases = ["fishing boat", "fishboat", "fish boat", "boat"];
 /** Boats berthed per dock. */
 const BERTHS_PER_DOCK = 4;
 
-/** The water body a dock opens (flood fill from its shore), as tile ids. */
-export function dockWaterBody(ctx: PlacementContext, dock: Building): Set<number> {
-  const size = ctx.size;
-  const [rw, rh] = ctx.footprint(dock.kind, dock.rot);
-  const seen = new Set<number>();
-  const stack: Array<[number, number]> = [];
-  for (let y = dock.j - 1; y <= dock.j + rh; y++) {
-    for (let x = dock.i - 1; x <= dock.i + rw; x++) {
-      if (x < 0 || y < 0 || x >= size || y >= size) continue;
-      if (x >= dock.i && x < dock.i + rw && y >= dock.j && y < dock.j + rh) continue;
-      if (ctx.tiles[y * size + x] !== TILE.WATER) continue;
-      const idx = y * size + x;
-      if (!seen.has(idx)) {
-        seen.add(idx);
-        stack.push([x, y]);
-      }
-    }
-  }
-  while (stack.length) {
-    const [x, y] = stack.pop()!;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-      const idx = ny * size + nx;
-      if (seen.has(idx) || ctx.tiles[idx] !== TILE.WATER) continue;
-      seen.add(idx);
-      stack.push([nx, ny]);
-    }
-  }
-  return seen;
-}
-
 /** The dock that would berth a boat at this tile: on the same water
  *  body, within 5 tiles, and with a free berth (max 4 boats each). */
-export function servingDock(ctx: PlacementContext, x: number, y: number): Building | null {
-  const size = ctx.size;
-  let best: Building | null = null;
-  let bestDist = Infinity;
-  for (const dock of ctx.buildings) {
-    if (dock.kind !== "dock") continue;
-    const berthed = ctx.buildings.filter((b) => b.kind === "fishboat" && b.dockId === dock.id).length;
-    if (berthed >= BERTHS_PER_DOCK) continue;
-    const body = dockWaterBody(ctx, dock);
-    if (!body.has(y * size + x)) continue;
-    const [rw, rh] = ctx.footprint(dock.kind, dock.rot);
-    let dist = Infinity;
-    for (let dy = 0; dy < rh; dy++)
-      for (let dx = 0; dx < rw; dx++)
-        dist = Math.min(dist, Math.max(Math.abs(x - (dock.i + dx)), Math.abs(y - (dock.j + dy))));
-    if (dist > 5 || dist >= bestDist) continue;
-    bestDist = dist;
-    best = dock;
-  }
-  return best;
+export function servingDock(ctx: PlacementContext, x: number, y: number) {
+  return berthAtDock(ctx, x, y, "fishboat", BERTHS_PER_DOCK);
 }
 
 export const rules: KindRules = {

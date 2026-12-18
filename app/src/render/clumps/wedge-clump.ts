@@ -14,29 +14,21 @@ import type {
   WgpuBindGroup, WgpuBindGroupLayout,
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
-import type { MaterialResources } from "./materials";
-
-const ROT2 = /* wgsl */ `
-fn rot2(v : vec2<f32>, k : u32) -> vec2<f32> {
-  if (k == 1u) { return vec2<f32>(-v.y, v.x); }
-  if (k == 2u) { return vec2<f32>(-v.x, -v.y); }
-  if (k == 3u) { return vec2<f32>(v.y, -v.x); }
-  return v;
-}
-`;
+import { MAX_WEDGE_INSTANCES } from "../templates";
+import { ROT2_WGSL } from "./rot2.wgsl";
+import type { MaterialResources } from "../materials";
 
 const WEDGE_WGSL = /* wgsl */ `
 struct WOut {
   @builtin(position) clip : vec4<f32>,
   @location(0) normal : vec3<f32>,
   @location(1) @interpolate(flat) color : vec3<f32>,
-  @location(2) @interpolate(flat) pick : f32,
-  @location(3) uv : vec2<f32>,
-  @location(4) world : vec2<f32>,
-  @location(5) @interpolate(flat) atlas : f32,
+  @location(2) uv : vec2<f32>,
+  @location(3) world : vec2<f32>,
+  @location(4) @interpolate(flat) atlas : f32,
 };
 
-${ROT2}
+${ROT2_WGSL}
 
 @vertex
 fn wedgeVs(@builtin(vertex_index) vi : u32,
@@ -80,7 +72,6 @@ fn wedgeVs(@builtin(vertex_index) vi : u32,
   out.clip = frame.viewProj * vec4<f32>(world, 1.0);
   out.normal = vec3<f32>(nr.x, nr.y, n.z);
   out.color = v2.yzw;
-  out.pick = v3.x;
   out.uv = vec2<f32>(p.x + 0.5, p.z);
   out.world = world.xy;
   out.atlas = v3.y;
@@ -110,24 +101,10 @@ fn wedgeFs(out : WOut) -> @location(0) vec4<f32> {
   let spec = materialSpecular(n, vis, out.world, out.uv);
   return vec4<f32>(col * L + spec, 1.0);
 }
-
-// the picking pass: the building's id in R (low byte) and G (high byte)
-@fragment
-fn wedgePickFs(out : WOut) -> @location(0) vec4<f32> {
-  let id = max(out.pick, 0.0);
-  return vec4<f32>(
-    (id % 256.0 + 0.5) / 255.0,
-    (floor(id / 256.0) + 0.5) / 255.0,
-    0.0, 1.0
-  );
-}
 `;
-
-const MAX_INSTANCES = 1024;
 
 export class WedgeClump extends RenderClump {
   private readonly pipeline: WgpuRenderPipeline;
-  private readonly pickPipeline: WgpuRenderPipeline;
   private readonly instances: GpuBuffer;
   private count = 0;
 
@@ -165,29 +142,11 @@ export class WedgeClump extends RenderClump {
         depthCompare: "less",
       },
     });
-    this.pickPipeline = dev.createRenderPipeline({
-      layout: pipelineLayout,
-      vertex: { module, entryPoint: "wedgeVs", buffers: [
-        { arrayStride: 64, stepMode: "instance", attributes: [
-          { shaderLocation: 0, offset: 0, format: "float32x4" },
-          { shaderLocation: 1, offset: 16, format: "float32x4" },
-          { shaderLocation: 2, offset: 32, format: "float32x4" },
-          { shaderLocation: 3, offset: 48, format: "float32x4" },
-        ] },
-      ] },
-      fragment: { module, entryPoint: "wedgePickFs", targets: [{ format: "rgba8unorm" }] },
-      primitive: { topology: "triangle-list", cullMode: "none" },
-      depthStencil: {
-        format: "depth24plus",
-        depthWriteEnabled: true,
-        depthCompare: "less",
-      },
-    });
-    this.instances = GpuBuffer.create(gpu, MAX_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
+    this.instances = GpuBuffer.create(gpu, MAX_WEDGE_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
   }
 
   setInstances(data: Float32Array, count: number): void {
-    this.count = Math.min(count, MAX_INSTANCES);
+    this.count = Math.min(count, MAX_WEDGE_INSTANCES);
     if (this.count > 0) {
       this.gpu.queue.writeBuffer(this.instances.raw, 0, data);
     }
@@ -200,16 +159,6 @@ export class WedgeClump extends RenderClump {
   override drawPass(pass: WgpuRenderPassEncoder): void {
     if (this.count === 0) return;
     pass.setPipeline(this.pipeline);
-    pass.setBindGroup(0, this.group0);
-    pass.setBindGroup(1, this.materials.bindGroup);
-    pass.setVertexBuffer(0, this.instances.raw);
-    pass.draw(18, this.count);
-  }
-
-  /** The picking pass: same instances, id colours instead of shading. */
-  drawPick(pass: WgpuRenderPassEncoder): void {
-    if (this.count === 0) return;
-    pass.setPipeline(this.pickPipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
