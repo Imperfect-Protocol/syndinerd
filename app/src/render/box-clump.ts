@@ -8,13 +8,14 @@
  * vertex_index — the draw pattern proven in this app.
  */
 import {
-  BUF, GpuBuffer, RenderClump, WGSL_COMMON,
+  BUF, GpuBuffer, RenderClump, WGSL_COMMON, WGSL_MATERIAL,
 } from "imperfect-graphics";
 import type { GpuDevice } from "imperfect-graphics";
 import type {
   WgpuBindGroup, WgpuBindGroupLayout,
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
+import type { MaterialResources } from "./materials";
 
 const ROT2 = /* wgsl */ `
 fn rot2(v : vec2<f32>, k : u32) -> vec2<f32> {
@@ -31,6 +32,9 @@ struct BOut {
   @location(0) normal : vec3<f32>,
   @location(1) @interpolate(flat) color : vec3<f32>,
   @location(2) @interpolate(flat) pick : f32,
+  @location(3) uv : vec2<f32>,
+  @location(4) world : vec2<f32>,
+  @location(5) @interpolate(flat) atlas : f32,
 };
 
 ${ROT2}
@@ -61,14 +65,14 @@ fn boxVs(@builtin(vertex_index) vi : u32,
     vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(1.0, 0.0, 0.0),
     vec3<f32>(-1.0, 0.0, 0.0), vec3<f32>(-1.0, 0.0, 0.0), vec3<f32>(-1.0, 0.0, 0.0),
     vec3<f32>(-1.0, 0.0, 0.0), vec3<f32>(-1.0, 0.0, 0.0), vec3<f32>(-1.0, 0.0, 0.0),
-    vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0),
-    vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0),
-    vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0),
-    vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0),
     vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 1.0, 0.0),
     vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 1.0, 0.0),
     vec3<f32>(0.0, -1.0, 0.0), vec3<f32>(0.0, -1.0, 0.0), vec3<f32>(0.0, -1.0, 0.0),
-    vec3<f32>(0.0, -1.0, 0.0), vec3<f32>(0.0, -1.0, 0.0), vec3<f32>(0.0, -1.0, 0.0)
+    vec3<f32>(0.0, -1.0, 0.0), vec3<f32>(0.0, -1.0, 0.0), vec3<f32>(0.0, -1.0, 0.0),
+    vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0),
+    vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0), vec3<f32>(0.0, 0.0, 1.0),
+    vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0),
+    vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0), vec3<f32>(0.0, 0.0, -1.0)
   );
   let p = cubeP[vi];
   let rot = u32(v0.z + 0.5);
@@ -87,15 +91,37 @@ fn boxVs(@builtin(vertex_index) vi : u32,
   out.normal = vec3<f32>(nr.x, nr.y, n.z);
   out.color = v2.yzw * (1.0 + (jitter - 0.5) * 0.12);
   out.pick = v3.x;
+  let an = abs(n);
+  if (an.x > 0.5) {
+    out.uv = vec2<f32>(p.y + 0.5, p.z + 0.5);
+  } else if (an.y > 0.5) {
+    out.uv = vec2<f32>(p.x + 0.5, p.z + 0.5);
+  } else {
+    out.uv = vec2<f32>(p.x + 0.5, p.y + 0.5);
+  }
+  out.world = world.xy;
+  out.atlas = v3.y;
   return out;
 }
 
 @fragment
 fn boxFs(out : BOut) -> @location(0) vec4<f32> {
-  let ndl = max(dot(out.normal, normalize(frame.sunDir.xyz)), 0.0);
+  let tex = materialSampleAtlas(out.uv, i32(out.atlas + 0.5));
+  let col = out.color * tex;
+  let n = normalize(out.normal);
+  let sun = normalize(frame.sunDir.xyz);
+  if (material.flags.x > 0.5 && materialInPlot(out.world)) {
+    let d = materialDirectAt(out.world);
+    let b = materialRadioAt(out.world);
+    let vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
+    let direct = vis * max(dot(n, sun), 0.0) * material.flags.w;
+    let L = clamp(direct + b + material.ambient.x, 0.0, 1.0);
+    return vec4<f32>(col * L, 1.0);
+  }
+  let ndl = max(dot(n, sun), 0.0);
   let flat = 0.78 + 0.22 * frame.sunDir.z;
   let shade = (0.78 + 0.22 * ndl) / flat;
-  return vec4<f32>(out.color * shade, 1.0);
+  return vec4<f32>(col * shade, 1.0);
 }
 
 // the picking pass: the building's id in R (low byte) and G (high byte)
@@ -122,13 +148,17 @@ export class BoxClump extends RenderClump {
     private readonly gpu: GpuDevice,
     canvasFormat: string,
     private readonly group0: WgpuBindGroup,
-    group0Layout: WgpuBindGroupLayout
+    group0Layout: WgpuBindGroupLayout,
+    private readonly materials: MaterialResources
   ) {
     super("boxes");
     const dev = gpu.device;
-    const module = dev.createShaderModule({ code: WGSL_COMMON + BOX_WGSL });
+    const module = dev.createShaderModule({ code: WGSL_COMMON + WGSL_MATERIAL + BOX_WGSL });
+    const pipelineLayout = dev.createPipelineLayout({
+      bindGroupLayouts: [group0Layout, materials.layout],
+    });
     this.pipeline = dev.createRenderPipeline({
-      layout: dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] }),
+      layout: pipelineLayout,
       vertex: {
         module, entryPoint: "boxVs",
         buffers: [
@@ -149,7 +179,7 @@ export class BoxClump extends RenderClump {
       },
     });
     this.pickPipeline = dev.createRenderPipeline({
-      layout: dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] }),
+      layout: pipelineLayout,
       vertex: { module, entryPoint: "boxVs", buffers: [
         { arrayStride: 64, stepMode: "instance", attributes: [
           { shaderLocation: 0, offset: 0, format: "float32x4" },
@@ -184,6 +214,7 @@ export class BoxClump extends RenderClump {
     if (this.count === 0) return;
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
     pass.draw(36, this.count);
   }
@@ -193,6 +224,7 @@ export class BoxClump extends RenderClump {
     if (this.count === 0) return;
     pass.setPipeline(this.pickPipeline);
     pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
     pass.draw(36, this.count);
   }

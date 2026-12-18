@@ -21,7 +21,7 @@
  * rides the biome texture's single u32 texel (binding 2). Only syndinerd
  * reads any of these.
  */
-import { BUF, GpuBuffer, RenderClump, WGSL_COMMON } from "imperfect-graphics";
+import { BUF, GpuBuffer, RenderClump, WGSL_COMMON, WGSL_MATERIAL } from "imperfect-graphics";
 import type { GpuDevice } from "imperfect-graphics";
 import type {
   WgpuBindGroup, WgpuBindGroupLayout,
@@ -31,6 +31,7 @@ import { NOISE_LAYERS, TILE, WORLD_SIZE } from "@/lib/world/terrain";
 import { TERRAIN_WGSL } from "./terrain-wgsl";
 import { rotatedFootprint, type BuildingRef } from "./templates";
 import type { BuildingKind } from "@/lib/economy/god";
+import type { MaterialResources } from "./materials";
 
 /** Half the ground mesh, in tiles — covers the view at maximum zoom. */
 export const GROUND_RADIUS = 208;
@@ -51,6 +52,7 @@ struct VOut {
 struct CityOut {
   @builtin(position) clip : vec4<f32>,
   @location(0) @interpolate(flat) kind : f32,
+  @location(1) world : vec2<f32>,
 };
 
 // params.xw is the integer origin of the ground mesh's local lattice
@@ -184,9 +186,23 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(c, 1.0);
   }
 
+  // lightmap: the baked direct term (V · N·L), white lit / black shadowed
+  if (idx == 8.0) {
+    let ld = materialDirectAt(in.world);
+    let v = clamp(ld * material.flags.w, 0.0, 1.0);
+    return vec4<f32>(vec3<f32>(v), 1.0);
+  }
+
+  // radiosity: the baked bounce map (boosted so faint fill reads)
+  if (idx == 9.0) {
+    let lb = materialRadioAt(in.world);
+    let v = clamp(lb * 4.0, 0.0, 1.0);
+    return vec4<f32>(vec3<f32>(v), 1.0);
+  }
+
   // any other /show name (encoded >= 100 by WorldView): a generated colour
   // from the name's hash, with a per-tile shade wobble so tiles read apart
-  if (idx >= 6.0) {
+  if (idx >= 100.0) {
     let seed = i32(idx);
     let base = vec3<f32>(
       0.25 + 0.65 * hash01(seed, 101),
@@ -199,11 +215,17 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
   }
 
   // composite: normal rendering
-  var n = terrainColour(in.world, h);
+  let albedo = terrainColour(in.world, h);
   let sun = normalize(frame.sunDir.xyz);
-  let lit = SHADE_AMBIENT + SHADE_SUN * max(dot(normalize(in.normal), sun), 0.0);
-  let flat = SHADE_AMBIENT + SHADE_SUN * max(sun.z, 0.0);
-  n *= lit / max(flat, 1e-4);
+  var n : vec3<f32>;
+  if (material.flags.x > 0.5 && materialInPlot(in.world)) {
+    let L = materialGroundLight(in.world);
+    n = albedo * L;
+  } else {
+    let lit = SHADE_AMBIENT + SHADE_SUN * max(dot(normalize(in.normal), sun), 0.0);
+    let flat = SHADE_AMBIENT + SHADE_SUN * max(sun.z, 0.0);
+    n = albedo * (lit / max(flat, 1e-4));
+  }
   let dim = select(0.5, 1.0, inClaim(in.world));
   return vec4<f32>(n * dim, 1.0);
 }
@@ -220,6 +242,7 @@ fn cityVs(@builtin(vertex_index) vi : u32,
   var out : CityOut;
   out.clip = frame.viewProj * vec4<f32>(world, surfaceZ(world) + ${CITY_LIFT}, 1.0);
   out.kind = inst.z;
+  out.world = world;
   return out;
 }
 
@@ -227,7 +250,10 @@ fn cityVs(@builtin(vertex_index) vi : u32,
 fn cityFs(in : CityOut) -> @location(0) vec4<f32> {
   let concrete = vec3<f32>(0.82, 0.84, 0.88);
   let road = vec3<f32>(0.30, 0.31, 0.34);
-  let c = mix(road, concrete, step(0.5, in.kind));
+  var c = mix(road, concrete, step(0.5, in.kind));
+  if (material.flags.x > 0.5 && materialInPlot(in.world)) {
+    c *= materialGroundLight(in.world);
+  }
   return vec4<f32>(c, 1.0);
 }
 
@@ -325,12 +351,17 @@ export class GroundClump extends RenderClump {
     private readonly gpu: GpuDevice,
     canvasFormat: string,
     private readonly group0: WgpuBindGroup,
-    group0Layout: WgpuBindGroupLayout
+    group0Layout: WgpuBindGroupLayout,
+    private readonly materials: MaterialResources
   ) {
     super("ground");
     const dev = gpu.device;
-    const module = dev.createShaderModule({ code: WGSL_COMMON + TERRAIN_WGSL + GROUND_WGSL });
-    const layout = dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] });
+    const module = dev.createShaderModule({
+      code: WGSL_COMMON + TERRAIN_WGSL + WGSL_MATERIAL + GROUND_WGSL,
+    });
+    const layout = dev.createPipelineLayout({
+      bindGroupLayouts: [group0Layout, materials.layout],
+    });
     const base = {
       layout,
       primitive: { topology: "triangle-list", cullMode: "none" },
@@ -470,6 +501,7 @@ export class GroundClump extends RenderClump {
 
   override drawPass(pass: WgpuRenderPassEncoder): void {
     pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.bindGroup);
 
     pass.setVertexBuffer(0, this.groundVerts.raw);
     pass.setIndexBuffer(this.groundIndices.raw, "uint32");

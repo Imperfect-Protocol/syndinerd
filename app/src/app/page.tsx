@@ -98,6 +98,22 @@ function Game({ backend }: { backend: Backend }) {  // The mirror God: rebuilt s
         return;
       }
 
+      // /enable | /disable <feature> — renderer feature toggles
+      // (lightmap, radiosity, textures).
+      const toggle = text.match(/^\/(enable|disable)\s+(.+?)\s*$/i);
+      if (toggle) {
+        const enabled = toggle[1].toLowerCase() === "enable";
+        const name = toggle[2].trim();
+        const known = cityRef.current?.setFeature(name, enabled) ?? false;
+        setMessages((prev) => [...prev, { role: "god", text:
+          known
+            ? `${enabled ? "Enabled" : "Disabled"} ${name}.`
+            : `Unknown feature "${name}". Features: lightmap, radiosity, textures.` }]);
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+
       try {
         // 1. Deterministic ledger: the fact — local God or a Convex
         //    mutation; the LLM never touches credits either way.

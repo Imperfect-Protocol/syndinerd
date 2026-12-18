@@ -27,6 +27,8 @@ import { BoxClump } from "./box-clump";
 import { WedgeClump } from "./wedge-clump";
 import { expandBuildings, rotatedFootprint, templateHeight, type BuildingRef } from "./templates";
 import type { BuildingKind } from "@/lib/economy/god";
+import { MaterialResources } from "./materials";
+import { LightMapController } from "./lightmap";
 
 /** Debug map name -> index carried in frame.extras.w by the /show command.
  *  Any other name is encoded as 100 + hash(name) % 9000 so the shader can
@@ -38,6 +40,9 @@ export const DEBUG_MAPS: Record<string, number> = {
   buildingsmap: 3,
   roadsmap: 4,
   heightmap: 5,
+  // 6/7 are reserved for the server/client height maps on the main branch
+  lightmap: 8,
+  radiosity: 9,
 };
 
 export function debugIndexFor(name: string): number {
@@ -99,6 +104,9 @@ export class WorldView {
   private readonly boxes: BoxClump;
   private readonly wedges: WedgeClump;
   private readonly highlight: HighlightClump;
+  private readonly materials: MaterialResources;
+  private readonly lightMaps: LightMapController;
+  private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
   private fbW = 0;
@@ -138,10 +146,12 @@ export class WorldView {
     group0: WgpuBindGroup,
     group0Layout: WgpuBindGroupLayout,
     frameUniform: GpuBuffer,
-    flatsUniform: GpuBuffer
+    flatsUniform: GpuBuffer,
+    materials: MaterialResources
   ) {
     this.frameUniform = frameUniform;
     this.flatsUniform = flatsUniform;
+    this.materials = materials;
     void this.gpu.device.lost.then(() => {
       this.lost = true;
     });
@@ -155,11 +165,12 @@ export class WorldView {
     this.sky = new SkyClump(gpu, format, group0, group0Layout);
     this.scene.addClump(this.sky);
     this.field = new TerrainField(terrain.seed);
-    this.ground = new GroundClump(gpu, format, group0, group0Layout);
+    this.lightMaps = new LightMapController(gpu);
+    this.ground = new GroundClump(gpu, format, group0, group0Layout, materials);
     this.scene.addClump(this.ground);
-    this.boxes = new BoxClump(gpu, format, group0, group0Layout);
+    this.boxes = new BoxClump(gpu, format, group0, group0Layout, materials);
     this.scene.addClump(this.boxes);
-    this.wedges = new WedgeClump(gpu, format, group0, group0Layout);
+    this.wedges = new WedgeClump(gpu, format, group0, group0Layout, materials);
     this.scene.addClump(this.wedges);
     this.highlight = new HighlightClump(gpu, format, group0, group0Layout);
     this.scene.addClump(this.highlight);
@@ -224,8 +235,10 @@ export class WorldView {
       ],
     });
 
+    const materials = await MaterialResources.create(gpu);
+
     return new WorldView(gpu, canvas, context, format,
-      terrain, founded, group0, group0Layout, frameUniform, flatsUniform);
+      terrain, founded, group0, group0Layout, frameUniform, flatsUniform, materials);
   }
 
   private static upload(
@@ -512,6 +525,7 @@ export class WorldView {
       }
     }
     this.gpu.queue.writeBuffer(this.flatsUniform.raw, 0, data);
+    this.requestLightMapBake();
   }
 
   setBuildings(buildings: BuildingRef[]): void {
@@ -524,13 +538,56 @@ export class WorldView {
     this.boxes.setInstances(boxData, boxCount);
     this.wedges.setInstances(wedgeData, wedgeCount);
     this.ground.setObjects(buildings, originI, originJ);
+    this.requestLightMapBake();
   }
 
   /** Adopt the economy's terrain window; a founded city pins the claim. */
   setTerrain(terrain: Terrain, founded: boolean): void {
+    this.terrainOrigin = { i: terrain.originI, j: terrain.originJ };
     this.cityOrigin = founded ? { i: terrain.originI, j: terrain.originJ } : null;
     if (founded) this.ground.setCity(terrain.originI, terrain.originJ, terrain.tiles);
     this.setBuildings(this.buildingRefs);
+  }
+
+  /** Queue an on-demand lightmap bake (coalesced; runs at next render). */
+  private requestLightMapBake(): void {
+    const origin = this.cityOrigin ?? this.terrainOrigin;
+    this.materials.setPlot(origin.i, origin.j, WORLD_SIZE);
+    this.lightMaps.request({
+      field: this.field,
+      originI: origin.i,
+      originJ: origin.j,
+      buildings: this.buildingRefs,
+      sunDir: this.mood.sunDir,
+    });
+  }
+
+  /** `/enable` / `/disable` feature toggles (lightmap, radiosity, textures). */
+  setFeature(name: string, enabled: boolean): boolean {
+    const key = name.trim().toLowerCase().replace(/[\s_-]+/g, "");
+    if (key === "lightmap" || key === "lightmaps" || key === "light") {
+      this.materials.setFlags({ lightmap: enabled });
+      return true;
+    }
+    if (key === "radiosity" || key === "bounce") {
+      this.materials.setFlags({ radiosity: enabled });
+      return true;
+    }
+    if (key === "textures" || key === "texture") {
+      this.materials.setFlags({ textures: enabled });
+      return true;
+    }
+    return false;
+  }
+
+  /** Change the sun direction (also re-bakes the light maps on demand). */
+  setSunDirection(dir: readonly [number, number, number]): void {
+    const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    this.mood = {
+      ...this.mood,
+      sunDir: [dir[0] / len, dir[1] / len, dir[2] / len],
+    };
+    this.requestLightMapBake();
   }
 
   beginPlacement(
@@ -587,6 +644,16 @@ export class WorldView {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null) return;
     const aspect = this.fbW / this.fbH;
+
+    // on-demand lightmap bake: only when buildings/flats/sun changed
+    if (this.lightMaps.stale) {
+      const maps = this.lightMaps.bakeIfNeeded();
+      if (maps) this.materials.setLightMaps(maps.direct, maps.radiosity);
+    }
+    const plotOrigin = this.cityOrigin ?? this.terrainOrigin;
+    this.materials.setPlot(plotOrigin.i, plotOrigin.j, WORLD_SIZE);
+    this.materials.setLightGain(1 / Math.max(this.mood.sunDir[2], 0.2));
+    this.materials.sync();
 
     // the iso VP + the Frame record (the sky reads the basis rows and
     // the sun; the tiles read the animation time off camPos.x)
@@ -648,6 +715,8 @@ export class WorldView {
     this.canvas.removeEventListener("pointercancel", this.onPointerEnd);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.depthTexture?.destroy();
+    this.lightMaps.dispose();
+    this.materials.dispose();
     this.gpu.device.destroy();
   }
 }

@@ -32,6 +32,8 @@ export interface CityViewHandle {
   /** Switch the ground shader to a /show debug map ("composite" or any key
    *  of DEBUG_MAPS). Unknown names fall back to a hash color. */
   setDebugMap(name: string): void;
+  /** `/enable` / `/disable` feature toggle; false when the name is unknown. */
+  setFeature(name: string, enabled: boolean): boolean;
 }
 
 /** The balloon's text with its numerals in gold — the same emphasis the
@@ -91,6 +93,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
     setDebugMap: (name) => viewRef.current?.setDebugMap(name),
+    setFeature: (name, enabled) => viewRef.current?.setFeature(name, enabled) ?? false,
   }), []);
 
   useEffect(() => {

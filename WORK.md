@@ -262,3 +262,13 @@ abbreviated Code chip that copies on click. Worlds table `{seed, day}` keeps
 the world clock (max day reached); each player's own day counter starts at
 1 independently — my day 10 can be your day 1. Verified in headless Chrome:
 create flow, live hash, navbar chips, reload-to-login prefill.
+
+## graphics-textures-lightmaps
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/graphics-textures-lightmaps.md](docs/graphics-textures-lightmaps.md)
+
+Implements the four chapters of `/Users/sadhbh/.opencode/plan/IMPERFECT_GRAPHICS_MASTER.md`: imperfect-graphics foundations (extended WebGPU types, Texture/Material/TextureCache, UV geometry channel, off-screen bake queue), SVG building textures sampled through an app rasterizer seam, GPU UV-space direct light map with raytraced OBB + terrain occlusion, and a lower-res Jacobi ping-pong radiosity bounce map; Syndinerd wires atlas textures, light maps, `/show lightmap|radiosity` and `/enable|/disable lightmap|radiosity`, retiring the old CPU shadow path. Verified: both library tsconfigs + app `tsc --noEmit` clean, `next build` clean, economy-check 28/28, headless Chrome WebGPU screenshots show textured buildings, directional shadows and radiosity fill with zero WebGPU errors.
