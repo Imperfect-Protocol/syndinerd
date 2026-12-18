@@ -68,6 +68,8 @@ struct CityOut {
   @builtin(position) clip : vec4<f32>,
   @location(0) @interpolate(flat) kind : f32,
   @location(1) world : vec2<f32>,
+  @location(2) local : vec2<f32>,
+  @location(3) @interpolate(flat) mask : f32,
 };
 
 // params.xw is the integer origin of the ground mesh's local lattice
@@ -315,20 +317,78 @@ fn cityVs(@builtin(vertex_index) vi : u32,
   out.clip = frame.viewProj * vec4<f32>(world, surfaceZ(world) + ${policy.cityLift}, 1.0);
   out.kind = inst.z;
   out.world = world;
+  out.local = quad[vi];
+  out.mask = inst.w;
   return out;
+}
+
+fn sdBox2(p : vec2<f32>, b : vec2<f32>) -> f32 {
+  let q = abs(p) - b;
+  return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0);
+}
+
+fn sdRoundBox2(p : vec2<f32>, b : vec2<f32>, r : f32) -> f32 {
+  let q = abs(p) - b + vec2<f32>(r);
+  return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+fn sdSegment2(p : vec2<f32>, a : vec2<f32>, b : vec2<f32>) -> f32 {
+  let pa = p - a;
+  let ba = b - a;
+  let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+// Road tarmac mask: 80% of the tile width, rounded outer corners via the
+// central rounded square, arms reaching connected neighbours.
+fn roadMask(local : vec2<f32>, mask : i32) -> f32 {
+  let p = local - vec2<f32>(0.5, 0.5);
+  var d = sdRoundBox2(p, vec2<f32>(0.4, 0.4), 0.24);
+  if ((mask & 1) != 0) { d = min(d, sdBox2(local - vec2<f32>(0.5, 0.25), vec2<f32>(0.4, 0.25))); }
+  if ((mask & 2) != 0) { d = min(d, sdBox2(local - vec2<f32>(0.75, 0.5), vec2<f32>(0.25, 0.4))); }
+  if ((mask & 4) != 0) { d = min(d, sdBox2(local - vec2<f32>(0.5, 0.75), vec2<f32>(0.4, 0.25))); }
+  if ((mask & 8) != 0) { d = min(d, sdBox2(local - vec2<f32>(0.25, 0.5), vec2<f32>(0.25, 0.4))); }
+  let aa = 0.018;
+  return 1.0 - smoothstep(-aa, aa, d);
+}
+
+// White centre line along the connected arms.
+fn roadCenterLine(local : vec2<f32>, mask : i32) -> f32 {
+  let c = vec2<f32>(0.5, 0.5);
+  var d = 1e9;
+  if ((mask & 1) != 0) { d = min(d, sdSegment2(local, c, vec2<f32>(0.5, 0.0))); }
+  if ((mask & 2) != 0) { d = min(d, sdSegment2(local, c, vec2<f32>(1.0, 0.5))); }
+  if ((mask & 4) != 0) { d = min(d, sdSegment2(local, c, vec2<f32>(0.5, 1.0))); }
+  if ((mask & 8) != 0) { d = min(d, sdSegment2(local, c, vec2<f32>(0.0, 0.5))); }
+  return 1.0 - smoothstep(0.016, 0.028, d);
 }
 
 @fragment
 fn cityFs(in : CityOut) -> @location(0) vec4<f32> {
   let concrete = vec3<f32>(0.82, 0.84, 0.88);
   let road = vec3<f32>(0.30, 0.31, 0.34);
+  if (in.kind < 0.5) {
+    let mask = i32(in.mask + 0.5);
+    let m = roadMask(in.local, mask);
+    if (m < 0.01) {
+      discard;
+    }
+    let pbr = materialSamplePbr(in.world, 6);
+    var c = select(road, pbr.albedo, material.flags.z > 0.5);
+    let line = roadCenterLine(in.local, mask);
+    c = mix(c, vec3<f32>(0.92, 0.92, 0.88), line * 0.9);
+    if (material.flags.x > 0.5 && materialInPlot(in.world)) {
+      c *= materialGroundLight(in.world);
+    }
+    return vec4<f32>(c, m);
+  }
   var c : vec3<f32>;
   if (in.kind > 1.5) {
     // mud pad under market / farm / dock (PBR dark brown mud layer 7)
     let pbr = materialSamplePbr(in.world * 0.75, 7);
     c = select(vec3<f32>(0.36, 0.27, 0.19), pbr.albedo, material.flags.z > 0.5);
   } else {
-    c = mix(road, concrete, step(0.5, in.kind));
+    c = concrete;
   }
   if (material.flags.x > 0.5 && materialInPlot(in.world)) {
     c *= materialGroundLight(in.world);
@@ -475,7 +535,16 @@ export class GroundClump extends RenderClump {
         module, entryPoint: "cityVs",
         buffers: [{ arrayStride: 16, stepMode: "instance", attributes: [{ shaderLocation: 0, offset: 0, format: "float32x4" }] }],
       },
-      fragment: { module, entryPoint: "cityFs", targets: [{ format: canvasFormat }] },
+      fragment: {
+        module, entryPoint: "cityFs",
+        targets: [{
+          format: canvasFormat,
+          blend: {
+            color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
+            alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
+          },
+        }],
+      },
       depthStencil: depth,
     });
     this.indexPipeline = dev.createRenderPipeline({
@@ -588,6 +657,9 @@ export class GroundClump extends RenderClump {
         mark(px, py);
       }
     }
+    const isRoad = (x: number, y: number): boolean =>
+      x >= 0 && y >= 0 && x < WORLD_SIZE && y < WORLD_SIZE
+      && tiles[y * WORLD_SIZE + x] === TILE.ROAD;
     let n = 0;
     for (let j = 0; j < WORLD_SIZE; j++) {
       for (let i = 0; i < WORLD_SIZE; i++) {
@@ -597,7 +669,13 @@ export class GroundClump extends RenderClump {
         this.cityData[o] = baseI + i;
         this.cityData[o + 1] = baseJ + j;
         this.cityData[o + 2] = t === TILE.ROAD ? 0 : (mud.has(j * WORLD_SIZE + i) ? 2 : 1);
-        this.cityData[o + 3] = 0;
+        // N=1, E=2, S=4, W=8 road-connection mask for rounded corners/arms
+        this.cityData[o + 3] = t === TILE.ROAD
+          ? (isRoad(i, j - 1) ? 1 : 0)
+            | (isRoad(i + 1, j) ? 2 : 0)
+            | (isRoad(i, j + 1) ? 4 : 0)
+            | (isRoad(i - 1, j) ? 8 : 0)
+          : 0;
         n++;
       }
     }
