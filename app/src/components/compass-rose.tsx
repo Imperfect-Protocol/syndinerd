@@ -29,7 +29,7 @@ export default function CompassRose({
   getElevation: () => number;
 }) {
   const [yaw, setYaw] = useState(-Math.PI / 4);
-  const [elevation, setElevation] = useState(Math.asin(Math.sqrt(1 / 3)));
+  const [elevation, setElevation] = useState(1.0);
 
   useEffect(() => {
     const tick = () => {

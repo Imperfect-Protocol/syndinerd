@@ -247,7 +247,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
       />
       <CompassRose
         getYaw={() => cityRef.current?.getViewYaw() ?? -Math.PI / 4}
-        getElevation={() => cityRef.current?.getViewElevation() ?? Math.asin(Math.sqrt(1 / 3))}
+        getElevation={() => cityRef.current?.getViewElevation() ?? 1.0}
       />
       <ChatConsole
         messages={messages}

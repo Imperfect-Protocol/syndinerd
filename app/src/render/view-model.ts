@@ -12,6 +12,8 @@ export const MAX_ZOOM = 2.4;
 /** Camera tilt limits for Ctrl/Cmd vertical drag. */
 export const MIN_ELEVATION = (10 * Math.PI) / 180;
 export const MAX_ELEVATION = (80 * Math.PI) / 180;
+/** Perspective camera cone: 1 radian full horizontal field of view. */
+export const CAMERA_CONE_RADIANS = 1.0;
 
 export interface CityOrigin {
   i: number;
@@ -25,8 +27,8 @@ export class ViewModel {
   /** Camera yaw around the vertical axis (default true-isometric -45°). */
   yaw = -Math.PI / 4;
 
-  /** Camera elevation above the ground plane (default true-isometric). */
-  elevation = Math.asin(Math.sqrt(1 / 3));
+  /** Camera elevation above the ground plane (default 1 radian cone). */
+  elevation = 1.0;
 
   /** Orbit the camera by a horizontal drag delta in CSS pixels. */
   rotateBy(deltaPx: number): void {

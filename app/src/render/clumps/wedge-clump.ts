@@ -105,10 +105,27 @@ fn wedgeFs(out : WOut) -> @location(0) vec4<f32> {
   let spec = materialSpecular(n, vis, out.world, uv, pbr.roughness);
   return vec4<f32>(col * L + spec, 1.0);
 }
+
+@fragment
+fn wedgeGlareFs(out : WOut) -> @location(0) vec4<f32> {
+  let uv = out.uv * 2.0;
+  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5));
+  let geomN = normalize(out.normal);
+  let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
+  let sun = normalize(frame.sunDir.xyz);
+  let useLightMap = material.flags.x > 0.5 && materialInPlot(out.world);
+  var vis = 1.0;
+  if (useLightMap) {
+    let d = materialDirectAt(out.world);
+    vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
+  }
+  return vec4<f32>(materialSpecularGlare(n, vis, out.world, uv, pbr.roughness), 1.0);
+}
 `;
 
 export class WedgeClump extends RenderClump {
   private readonly pipeline: WgpuRenderPipeline;
+  private readonly glarePipeline: WgpuRenderPipeline;
   private readonly instances: GpuBuffer;
   private count = 0;
 
@@ -146,6 +163,27 @@ export class WedgeClump extends RenderClump {
         depthCompare: "less",
       },
     });
+    this.glarePipeline = dev.createRenderPipeline({
+      layout: pipelineLayout,
+      vertex: {
+        module, entryPoint: "wedgeVs",
+        buffers: [
+          { arrayStride: 64, stepMode: "instance", attributes: [
+            { shaderLocation: 0, offset: 0, format: "float32x4" },
+            { shaderLocation: 1, offset: 16, format: "float32x4" },
+            { shaderLocation: 2, offset: 32, format: "float32x4" },
+            { shaderLocation: 3, offset: 48, format: "float32x4" },
+          ] },
+        ],
+      },
+      fragment: { module, entryPoint: "wedgeGlareFs", targets: [{ format: "rgba8unorm" }] },
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: {
+        format: "depth24plus",
+        depthWriteEnabled: false,
+        depthCompare: "less-equal",
+      },
+    });
     this.instances = GpuBuffer.create(gpu, MAX_WEDGE_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
   }
 
@@ -163,6 +201,16 @@ export class WedgeClump extends RenderClump {
   override drawPass(pass: WgpuRenderPassEncoder): void {
     if (this.count === 0) return;
     pass.setPipeline(this.pipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.bindGroup);
+    pass.setVertexBuffer(0, this.instances.raw);
+    pass.draw(18, this.count);
+  }
+
+  /** Specular-only pass into the off-screen glare source texture. */
+  drawGlare(pass: WgpuRenderPassEncoder): void {
+    if (this.count === 0) return;
+    pass.setPipeline(this.glarePipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);

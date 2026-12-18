@@ -27,11 +27,12 @@ import { HighlightClump } from "./clumps/highlight-clump";
 import { BoxClump } from "./clumps/box-clump";
 import { WedgeClump } from "./clumps/wedge-clump";
 import { expandBuildings, type BuildingRef } from "./templates";
-import { HALF_EXTENT, ViewModel } from "./view-model";
+import { CAMERA_CONE_RADIANS, HALF_EXTENT, ViewModel } from "./view-model";
 import { rotatedFootprint, templateHeight } from "@/buildings/registry";
 import type { BuildingKind } from "@/buildings/spec";
 import { MaterialResources } from "./materials";
 import { LightMapController } from "./lightmap";
+import { GlarePass } from "./glare-pass";
 
 /** Debug map name -> index carried in frame.extras.w by the /show command.
  *  Any other name is encoded as 100 + hash(name) % 9000 so the shader can
@@ -110,6 +111,7 @@ export class WorldView {
   private readonly highlight: HighlightClump;
   private readonly materials: MaterialResources;
   private readonly lightMaps: LightMapController;
+  private readonly glare: GlarePass;
   private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
@@ -181,6 +183,7 @@ export class WorldView {
     this.scene.addClump(this.sky);
     this.field = new TerrainField(terrain.seed);
     this.lightMaps = new LightMapController(gpu);
+    this.glare = new GlarePass(gpu, format);
     this.ground = new GroundClump(gpu, format, group0, group0Layout, materials);
     this.scene.addClump(this.ground);
     this.boxes = new BoxClump(gpu, format, group0, group0Layout, materials);
@@ -412,21 +415,25 @@ export class WorldView {
   private pickObject(clientX: number, clientY: number): number {
     if (this.buildingRefs.length === 0) return 0;
     const [gx, gy] = this.groundAt(clientX, clientY);
-    const fwd = this.iso.axes.fwd;
-    const dx = -fwd[0];
-    const dy = -fwd[1];
-    const dz = -fwd[2];
-    if (dz < 1e-6) return 0;
+    const eye = this.iso.position;
+    const rx = gx - eye[0];
+    const ry = gy - eye[1];
+    const rz = -eye[2];
+    const rl = Math.hypot(rx, ry, rz);
+    if (rl < 1e-6) return 0;
+    const dx = rx / rl;
+    const dy = ry / rl;
+    const dz = rz / rl;
     const originI = this.cityOrigin?.i ?? 0;
     const originJ = this.cityOrigin?.j ?? 0;
-    const axis = (g: number, lo: number, hi: number, d: number): [number, number] | null => {
-      if (Math.abs(d) < 1e-9) return g >= lo && g <= hi ? [-Infinity, Infinity] : null;
-      const a = (lo - g) / d;
-      const c = (hi - g) / d;
+    const axis = (o: number, d: number, lo: number, hi: number): [number, number] | null => {
+      if (Math.abs(d) < 1e-9) return o >= lo && o <= hi ? [-Infinity, Infinity] : null;
+      const a = (lo - o) / d;
+      const c = (hi - o) / d;
       return a < c ? [a, c] : [c, a];
     };
     let bestId = 0;
-    let bestLambda = Infinity;
+    let bestT = Infinity;
     for (const b of this.buildingRefs) {
       const id = b.id ?? 0;
       if (id < 1) continue;
@@ -445,16 +452,16 @@ export class WorldView {
       const height = b.complete === false
         ? 0.25 + 0.55 * Math.max(0, Math.min(1, b.progress ?? 0))
         : full;
-      const ixv = axis(gx, x0, x0 + rw, dx);
+      const ixv = axis(eye[0], dx, x0, x0 + rw);
       if (!ixv) continue;
-      const iyv = axis(gy, y0, y0 + rh, dy);
+      const iyv = axis(eye[1], dy, y0, y0 + rh);
       if (!iyv) continue;
-      const izv = axis(0, lift, lift + height, dz);
+      const izv = axis(eye[2], dz, lift, lift + height);
       if (!izv) continue;
       const lo = Math.max(ixv[0], iyv[0], izv[0], 0);
       const hi = Math.min(ixv[1], iyv[1], izv[1]);
-      if (lo <= hi && lo < bestLambda) {
-        bestLambda = lo;
+      if (lo <= hi && lo < bestT) {
+        bestT = lo;
         bestId = id;
       }
     }
@@ -522,6 +529,7 @@ export class WorldView {
       usage: TEXU.RENDER_ATTACHMENT,
     });
     this.depthView = this.depthTexture.createView();
+    this.glare.resize(w, h);
   }
 
   get ready(): boolean {
@@ -772,13 +780,17 @@ export class WorldView {
 
     // the iso VP + the Frame record (the sky reads the basis rows and
     // the sun; the tiles read the animation time off camPos.x)
-    const viewProj = this.iso.adopt(
+    const viewProj = this.iso.adoptPerspective(
       HALF_EXTENT * this.view.zoom, aspect, this.view.yaw, this.view.elevation,
+      CAMERA_CONE_RADIANS,
     );
     const axes = this.iso.axes;
+    const focal = this.iso.perspective
+      ? (this.fbH * 0.5) / Math.max(this.iso.tanHalfVertical, 1e-6)
+      : this.fbW * 0.8;
     this.record.viewProj = viewProj;
     this.record.setCamPos([nowMs / 1000, this.view.zoom, aspect], 0);
-    this.record.setRight(axes.right, this.fbW * 0.8);
+    this.record.setRight(axes.right, focal);
     this.record.setUp(axes.up, this.fbW);
     this.record.setFwd(axes.fwd, this.fbH);
     const [claimI, claimJ] = this.claim();
@@ -807,9 +819,10 @@ export class WorldView {
 
     const encoder = this.gpu.device.createCommandEncoder();
     this.scene.generate(this.queue, encoder);
+    const canvasView = this.context.getCurrentTexture().createView();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
-        view: this.context.getCurrentTexture().createView(),
+        view: canvasView,
         clearValue: { r: 0.72, g: 0.78, b: 0.84, a: 1.0 },
         loadOp: "clear",
         storeOp: "store",
@@ -823,6 +836,9 @@ export class WorldView {
     });
     this.scene.draw(pass);
     pass.end();
+    if (!debugActive) {
+      this.glare.render(encoder, canvasView, this.depthView, this.boxes, this.wedges);
+    }
     this.gpu.queue.submit([encoder.finish()]);
   }
 
@@ -835,6 +851,7 @@ export class WorldView {
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     this.depthTexture?.destroy();
+    this.glare.dispose();
     this.lightMaps.dispose();
     this.materials.dispose();
     this.gpu.device.destroy();
