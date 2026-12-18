@@ -16,8 +16,9 @@ import type {
 } from "imperfect-graphics";
 import type { TerrainField } from "@/lib/world/terrain";
 import { WORLD_SIZE, elevationOf } from "@/lib/world/terrain";
-import { TEMPLATES, type BuildingRef } from "./templates";
-import type { BuildingKind } from "@/lib/economy/god";
+import type { BuildingRef } from "./templates";
+import { TEMPLATES } from "@/buildings/registry";
+import type { BuildingKind } from "@/buildings/spec";
 
 export interface LightMapRequest {
   field: TerrainField;

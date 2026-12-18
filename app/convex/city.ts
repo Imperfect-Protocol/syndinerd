@@ -2,6 +2,7 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { God } from "../src/lib/economy/god";
 import type { EconomyState, GodResult } from "../src/lib/economy/god";
+import { patchHeights } from "../src/lib/world/terrain";
 import type { Id } from "./_generated/dataModel";
 
 /** The engine runs INSIDE these mutations: construct the God from the
@@ -129,12 +130,89 @@ export const byCodeFull = query({
   },
 });
 
+/** The client downloads the patch heightmap: the SAME procedural
+ *  function the client runs (lib/world/terrain.ts patchHeights) — 49×49
+ *  per-vertex heights. Once the town is founded the ledger's pinned
+ *  (originI, originJ) is used; before founding the town has no patch, so
+ *  the caller passes its currently-highlighted claim origin. No terrain
+ *  is generated or stored — a pure function evaluation server-side. */
+export const terrain = query({
+  args: {
+    playerId: v.id("players"),
+    originI: v.optional(v.number()),
+    originJ: v.optional(v.number()),
+  },
+  handler: async (ctx: any, { playerId, originI, originJ }: any) => {
+    const city = await cityFor(ctx, playerId);
+    if (!city) return null;
+    const state = city.state as EconomyState;
+    const oi = state.founded ? state.originI : (originI ?? state.originI);
+    const oj = state.founded ? state.originJ : (originJ ?? state.originJ);
+    // Founded: the vertex law lives in the God — construct it from the
+    // stored ledger and read its replayed per-vertex heightmap (the very
+    // code the client's mirror runs). Before founding the town has no
+    // placements: the pure procedural field at the requested origin.
+    const god = new God({ ...state, originI: oi, originJ: oj });
+    const heights = god.patchVertexHeights();
+    return {
+      seed: state.seed,
+      originI: oi,
+      originJ: oj,
+      heights: Array.from(heights),
+    };
+  },
+});
+
 /** The live city ledger — every open browser subscribes. */
-export const getCity = query({
-  args: { playerId: v.id("players") },
+export const getCity = query({  args: { playerId: v.id("players") },
   handler: async (ctx: any, { playerId }: any) => {
     const city = await cityFor(ctx, playerId);
     return city ? { state: city.state as EconomyState, updatedAt: city.updatedAt } : null;
+  },
+});
+
+/** The agent's maps: the God rebuilt from the ledger derives the
+ *  per-vertex heightmap, the painted tile grid, occupancy and the
+ *  building-id index — the very code the client's mirror runs, so the
+ *  numbers agree square for square. Deterministic: same state in, same
+ *  maps out. */
+export const maps = query({
+  args: { playerId: v.id("players") },
+  handler: async (ctx: any, { playerId }: any) => {
+    const city = await cityFor(ctx, playerId);
+    if (!city) return null;
+    const state = city.state as EconomyState;
+    const god = new God(state);
+    const m = god.maps();
+    const buildingsById: Record<string, Record<string, unknown>> = {};
+    for (const b of state.buildings) {
+      const rec: Record<string, unknown> = { kind: b.kind, i: b.i, j: b.j, rot: b.rot };
+      if (b.dockId !== undefined) rec.dockId = b.dockId;
+      buildingsById[String(b.id)] = rec;
+    }
+    return {
+      seed: state.seed,
+      originI: state.originI,
+      originJ: state.originJ,
+      founded: state.founded,
+      day: state.day,
+      heightmap: Array.from(god.patchVertexHeights()),
+      tiles: Array.from(m.tiles),
+      buildings: Array.from(m.buildings),
+      index: Array.from(m.index),
+      buildingsById,
+      labels: {
+        tiles: "roadsmap values are painted tile ids: 0 water, 1 sand, 2 coast, 3 grass, 4 gravel, 5 concrete, 6 road",
+        roadsmap: "the painted 48×48 tile grid; road squares are 6 (TILE.ROAD), water squares are 0",
+        buildingsmap: "1 where a building's or boat's footprint stands, else 0",
+        indexmap: "building id per tile, 0 when empty; ids are the keys of buildingsById",
+        serverheightmap: "49×49 per-vertex heights, values[j*49+i]; the ground the client draws",
+        buildingsById: "ledger records: kind, local tile i/j, rot 0..3, and dockId for boats",
+        coords: "God coords are 1-based: (1,1) is the plot's north-east corner; local tile = { i: 48 - x - footprintW + 1, j: y - 1 }; map index = j*48 + i with (0,0) at the window's north-west corner",
+        rules: "buildable land = tile != water(0); taken = buildingsmap 1, or front-plaza concrete (roadsmap 5 with buildingsmap 0), or road (6), or water; docks need water within reach and their road strip (2 tiles beyond the front edge) on dry land; boats float on free water within 5 tiles of a dock on the same water body, max 4 boats per dock",
+        founding: "before founding, only `build town hall at x y` is valid and it always pins the plot at world origin (0,0); the maps above describe the window at originI/originJ — found first, then re-fetch the maps",
+      },
+    };
   },
 });
 

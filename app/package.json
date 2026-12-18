@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "next dev -p 3100",
     "build": "next build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "economy-check": "tsx scripts/economy-check.mts",
+    "no-autoplace-check": "tsx scripts/no-autoplace-check.ts",
+    "check": "npm run typecheck && npm run test && npm run economy-check && npm run no-autoplace-check",
     "bundle": "npx next-bundle",
     "bundle-wasmer": "npm run bundle && cp wasmer.toml app.yaml .next-bundle/",
     "start": "next start -p 3100",
@@ -26,6 +31,8 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@webgpu/types": "^0.1.74",
-    "typescript": "^5.7.0"
+    "tsx": "^4.23.16",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,5 +1,48 @@
 # WORK
 
+## agent-apikey-endpoint (syndinerd)
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/agent-apikey-endpoint.md](docs/agent-apikey-endpoint.md)
+
+Added/verified the Convex code-direct agent door for the Fetch.ai agent (@ArtificialGod): `POST /agent` `{code, command}` and `GET /agent/state?code=...`, both guarded by `SYNDINERD_API_KEY` (`Authorization: Bearer` or `x-api-key`, fail-closed when unset). Reuses `city.byCode` → `city.command` / `city.getCity`; existing sender-bound `/pair`, `/command`, `/state` routes unchanged. Implementation is in `app/convex/http.ts` with CORS/OPTIONS preflights.
+
+## agent-apikey-endpoint (syndinerd) — follow-up
+
+- Renamed Convex env/agent key to a single name: `SYNDINERD_API_KEY` (was `ARTIFICIALGOD_APIKEY`). Update Convex env: `npx convex env set SYNDINERD_API_KEY '<secret>'`.
+- Code: `app/convex/http.ts` reads `process.env.SYNDINERD_API_KEY` (Bearer/x-api-key, fail-closed).
+- Docs updated: `docs/agent-apikey-endpoint.md`, `INSTRUCTIONS.md` (and ENDPOINT.md/FETCHAI.md as needed).
+
+## url-code-entry (syndinerd)
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-16
+- **Status:** Done
+- **Completed:** 2026-12-16
+- **Details:** [docs/url-code-entry.md](docs/url-code-entry.md)
+
+Allow opening a town directly via `/?code=0x...`: resolve the code client-side and auto-enter in Convex mode; fall back to login (prefilled + error) for unknown/invalid code. Local mode (no `NEXT_PUBLIC_CONVEX_URL`) ignores the param and keeps existing local auto-entry behavior (no Convex resolver).
+
+- Follow-up: centre the map on initial load (`WorldView.centre()` once after GPU view creation) so the town/claim is in view.
+- Follow-up 2: fixed initial-centre race (default unfounded state could win) by centering on the first synced terrain and re-centering once when a founded city arrives. Changed Centre button to show current map location (`x, y`) and poll camera focus; new map shows `(0,0)` when at origin.
+- Follow-up 3: restored immediate centre on view creation (so first paint is centred) while keeping the terrain-sync recentre when founded state arrives.
+- Follow-up 4: when a command enters map-pick mode (`effects.select`), temporarily hide chat console; on map pick restore console only if it was open before picking. Canceling/sending a new command while picking also restores prior open state.
+- Follow-up 5: added map-pick cancel via `cancel` command and `Escape` key (restores chat if it was open before pick, clears placement preview). Removed "Artificial God" from navbar brand.
+- Follow-up 6: made navbar buttons/chips a consistent fixed height; centre button shows location and has hover/focus balloon "Click to centre the map". Added `centre/center` and `goto x y` (also `go to`, comma/space) local commands to move camera.
+
+## url-player-slug-entry (syndinerd)
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-17
+- **Status:** Done
+- **Completed:** 2026-12-17
+- **Details:** [docs/url-player-slug-entry.md](docs/url-player-slug-entry.md)
+
+`/<player_name>` (e.g. `/merry_shipmas`) slug entry: parse/capitalise slug, generate random seed + random passphrase client-side, derive code via existing `makeCode`, and auto-enter (Convex `ensurePlayer` flow) with no login dialog. Adds one-time console greeting: `@syndinerd join <code>`. `/` and `/?code=` unchanged. Local mode (no Convex) falls back to normal local app (no slug auto-create; safe/non-breaking). Ref-guard prevents Fast Refresh double-create; hard reload creates a fresh game. `npm`/typecheck: `tsc --noEmit` passed (run unsandboxed if full build needed).
+
 ## multi-tile-rotated-templates
 
 - **Who:** ASI:One (ASI:Work session, 2026-12-12)
@@ -64,6 +107,32 @@ Fetch.ai agent bridge: `GET /api/god/state` (ledger + terrain) and
 `POST /api/god/agent` (run a God command in the player's name; optional
 `AGENT_TOKEN`; CORS open). Wasmer + Cloudflare domain deployment documented
 in the same file. Phase 2 moves the player's chat onto the shared server city.
+
+## url-player-slug-entry
+
+- **Who:** (syndinerd app coding session)
+- **Started:** 2026-12-17
+- **Status:** Planned
+- **Details:** [docs/url-player-slug-entry.md](docs/url-player-slug-entry.md)
+
+Open a fresh game via player-name slug: `/<player_name>` (e.g. `/merry_shipmas`) derives player name "Merry Shipmas" (`_`/`-` -> space, capitalise words), generates a random seed + random passphrase, derives code via existing `makeCode`, and auto-enters (ensurePlayer) with no login dialog. `/` unchanged; existing `/?code=` unchanged. On entry show a one-time console greeting with the pairing instruction: `@syndinerd join 0x...` (code from this town). No planner/scheduling logic in app; God/Convex unchanged.
+
+### Tasks (syndinerd app session)
+1. **Workflow:** create `docs/url-player-slug-entry.md` and keep this chapter updated before/during coding (branch/worktree; repo has uncommitted changes).
+2. **Slug route:** add `app/src/app/[player]/page.tsx` (or equivalent) that parses slug -> player name; rejects empty/invalid safely. Keep `/` and `/?code=` behaviour intact.
+3. **New-game auto-entry:** generate random seed (uint32, `crypto.getRandomValues`) + random passphrase (crypto-random, not stored/shown), compute `code = makeCode(name, seed, passphrase)`, persist via `rememberCode`, auto-enter with `GameEntry {code, playerName, seed}` (reuse existing ensurePlayer/backend flow). Guard against dev Fast Refresh double-create (ref). Hard reload creating a fresh game is acceptable.
+4. **Console greeting:** on this slug-created entry prepend a one-time God console message telling the player to pair the agent: `Tell @syndinerd on ASI:One: \`@syndinerd join 0x...\`` (include the real code). Do not log the code.
+5. **Coexistence/local mode:** no conflict with existing routes/assets; local mode (no `NEXT_PUBLIC_CONVEX_URL`) follows current safe local behaviour (document choice). No schema/economy/Convex changes, no planner logic.
+6. **Verify:** manual - `/merry_shipmas` lands in new town named "Merry Shipmas" with random seed + join greeting; `/` unchanged; `/?code=0x...` still resolves; typecheck/build clean (npm unsandboxed with approval per AGENTS).
+
+## agent-pairing-greeting (syndinerd)
+
+- **Who:** (syndinerd app coding session)
+- **Started:** 2026-12-17
+- **Status:** Planned
+- **Depends on:** url-player-slug-entry
+
+Ensure the pairing handoff matches agent contract (`join 0x<code>` / `@syndinerd join 0x<code>`). Greeting text must show the exact command and the town code. No other pairing logic in app (binding lives in fetch-ai agent; God unchanged).
 
 ## roadside-placement-and-preview
 
@@ -227,6 +296,7 @@ The building hover balloon now uses the chat console's glass theme: `var(--glass
 
 ## terrain-noise-salt-sync## terrain-noise-salt-sync
 
+
 - **Who:** Big Pickle (opencode)
 - **Started:** 2026-12-13
 - **Status:** Done
@@ -234,6 +304,16 @@ The building hover balloon now uses the chat console's glass theme: `var(--glass
 - **Details:** [docs/terrain-noise-salt-sync.md](docs/terrain-noise-salt-sync.md)
 
 The reseeded CPU terrain (`seed * mul + add`) and its WGSL twin are back in sync: `NOISE_LAYERS` in `lib/world/terrain.ts` is now the single salt schedule, and `terrain-wgsl.ts` (low/mid/fine) plus `ground-clump.ts` (ore) interpolate it instead of the stale `s + 101/202/303/404` literals. Placement, the drawn ground and `/show` maps agree again. Verified in-browser (grass tile places a house, water tile refuses) and `tsc --noEmit` is clean.
+
+## roads-survive-state-round-trip
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/roads-survive-state-round-trip.md](docs/roads-survive-state-round-trip.md)
+
+Roads lived only in `terrain.tiles`, which `EconomyState` never carried — so the Convex migration's `new God(snapshot)` rebuilds (server + browser mirror) regenerated pristine terrain and wiped every road and concrete mark (68 road tiles → 0). The tile grid now travels in the state (`tiles: number[]` in `EconomyState`, emitted by `snapshot()`, restored in the constructor when it has the full 48×48 length). Verified: JSON round-trips keep road/concrete counts across repeated rebuilds, new buildings on a rebuilt God still connect to the hall, `tsc --noEmit` clean, 28 economy checks pass, in-browser render clean. NOTE: the same one-file change must land in the main workspace's god.ts, where the migration lives.
 
 ## convex-migration
 
@@ -263,6 +343,148 @@ the world clock (max day reached); each player's own day counter starts at
 1 independently — my day 10 can be your day 1. Verified in headless Chrome:
 create flow, live hash, navbar chips, reload-to-login prefill.
 
+## patch-origin-and-serverheight
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/patch-origin-and-serverheight.md](docs/patch-origin-and-serverheight.md)
+
+Two mismatches broke the master rule (server heightmap == client heightmap): the terrain window origin was lost on rebuild (maps drew different patches), and the mirror God never re-applied the heightmap cuts. Fixes: `originI/originJ` now travel in `EconomyState`; the constructor re-applies every `state.flats` cut with min() (order-free — exact). The client can download its patch: Convex query `city.terrain` returns `{seed, originI, originJ, heights[2304], tiles[2304]}`, `Backend.terrain()` on both backends, and `/show serverheightmap` (debug index 6, new group-0 binding 6, r32float texture) draws the server's heights against `/show heightmap` (client). Relief mapping is force-disabled in every debug map — the salt-sync rewrite had dropped the `frame.features.y` gate from `surfaceZ`; restored. Also: "Login with code" now carries the freshly computed code over instead of blanking the form. Verified: 8/8 random-seed round-trips keep origin, tiles and all 2,304 heights; `/show serverheightmap` vs `/show heightmap` = 0 differing pixels across 1,024,000 sampled — before AND after a full logout/login round-trip through Convex; relief flat in debug maps; `tsc` clean, `next build` clean, 28 economy checks pass.
+
+## heightmap-one-law
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/patch-origin-and-serverheight.md](docs/patch-origin-and-serverheight.md)
+
+Reworked to the agreed heightmap spec. ONE procedural law: `patchHeights(seed, originI, originJ)` in `lib/world/terrain.ts` — `terrainHeightMap[x,y] = terrainFunction(x,y)`, no terrain generated, nothing stored — called verbatim by BOTH the Convex query `city.terrain` (server's view) and the client (`/show clientheightmap`, the mirror God's state). Three maps now: `/show heightmap` = the GPU's smooth full-screen view (shader `fieldHeight`); `/show clientheightmap` and `/show serverheightmap` = the SAME per-tile 48×48 cutout rendering of the shared heights texture (group-0 binding 6), fed by client state vs the Convex download — identical images whenever the states agree. Relief is ON by default in composite; debug maps always render flat (the salt-sync rewrite had dropped the `frame.features.y` gate from `surfaceZ` — restored). `/show caps`, `/enable <feature>` and `/disable <feature>` are back (lost in the Convex migration): feature toggles live on `WorldView.features`, and disabling relief reseats the buildings flat. Verified with real screenshot pixel-compare: server vs client heightmap = 0 differing pixels; caps lists relief mapping: on; disable/enable flip the composite; `tsc` clean, `next build` clean, 28 economy checks pass. GPU view matching the client view is the next step.
+
+## vertex-heightmaps-and-gpu-reseed
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14, secondary workspace)
+- **Started:** 2026-12-14
+- **Status:** Done
+- **Completed:** 2026-12-14
+- **Details:** [docs/patch-origin-and-serverheight.md](docs/patch-origin-and-serverheight.md)
+
+Heightmaps are now 49×49 PER VERTEX (PATCH_VERTS = 48 squares + 1 shared edge); building/road/index maps stay 48×48 per square. The vertex law lives in the shared God: a placed square's height is the min of its four corner vertices, and placing overwrites all four corners (buildings and roads both, so roads meet terraces flush through shared corners) — applied live by layPlaza/layRoad and replayed from the ledger in the constructor (`patchVertexHeights()`), so client mirror and Convex server run the identical code on the identical state. Maps are live at all times: pre-founding both `/show clientheightmap` and `/show serverheightmap` show the highlighted claim patch (the Convex query takes an optional origin; the shader reads the claim origin from frame.params.yz), and the founding pins and re-syncs them (state-change effect re-uploads the active map). The GPU-mismatch root cause was found and fixed: WorldView uploaded the world seed and built its TerrainField ONCE at canvas mount — before the backend state arrived, so it rendered a random seed forever; setTerrain now re-seeds the biome texel + CPU field whenever the seed changes. Verified: client vs server = 0 differing pixels (pre-founding, post-founding, and on the user's code 0x9818a6b713b10b09); GPU vs client went from 6.8% to 89.1% of patch pixels within 12 RGB (median 3 — residual is bilinear-vs-continuous interpolation and the flats-vs-vertex cut law around buildings); tsc clean; 28 economy checks pass.
+
+## agent-apikey-endpoint
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-14)
+- **Started:** 2026-12-14
+- **Status:** Duplicate (Won't Do)
+- **Details:** [docs/agent-apikey-endpoint.md](docs/agent-apikey-endpoint.md)
+
+Code-addressed, API-key-guarded HTTP door for the Fetch.ai agent:
+POST /agent {code, command} and GET /agent/state?code=…, authenticated by
+`Authorization: Bearer $SYNDINERD_API_KEY` (Convex env var, fail
+closed). Same God command path as the in-game chat; sender-bound routes
+unchanged.
+
+## autoplacement-dock-road-strip
+
+- **Who:** ASI:One (ASI:Work session, 2026-12-17)
+- **Started:** 2026-12-17
+- **Status:** Done
+- **Completed:** 2026-12-17
+- **Details:** [docs/autoplacement-dock-road-strip.md](docs/autoplacement-dock-road-strip.md)
+
+Live failure from the Fetch agent bridge: agent `build dock` auto-placed via
+`autoPlacePending()` → `findSpot()` returned a shoreline spot whose ROAD
+STRIP (1 tile beyond the plaza) was water; `spotInvalid()` refused it
+("The dock's road side must stand on dry land") and the build failed. Root
+cause: findSpot validates footprint + front plaza only and never looks at
+the road strip the dock's road will occupy. Fix: run the same road-strip
+check inside findSpot's candidate scan for docks, so the auto-placer only
+proposes spots that survive spotInvalid.
+
+Changed: `findSpot()` in `app/src/lib/economy/god.ts` now rejects dock
+candidates whose road strip (2 tiles beyond the front edge) is water or out
+of bounds before scoring them.
+
+## no-autoplace-agent-maps
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-17
+- **Status:** Done
+- **Completed:** 2026-12-17
+- **Details:** [docs/no-autoplace-agent-maps.md](docs/no-autoplace-agent-maps.md)
+
+Remove server-side auto-place for agent commands: `POST /agent` no longer
+passes `autoPlace` or calls `God.autoPlacePending()` (method removed; the
+legacy `/api/god/agent` Next route loses its auto-place call too), so
+`build <kind>` without coords stays pending/select for the UI and
+`build <kind> at <x> <y>` is the agent's way to build. Add
+`GET /agent/maps?code=…` (same key auth, fail closed) serving
+server-produced maps from the Convex-side God: 49×49 per-vertex
+`serverheightmap`, 48×48 painted-tile `roadsmap`, `buildingsmap` occupancy,
+`indexmap` building ids with `buildingsById`, and a `labels` dictionary.
+
+Changed: `app/convex/city.ts` (`command` drops `autoPlace`, new `maps`
+query), `app/convex/http.ts` (`/agent` plain response, new `GET /agent/maps`
++ OPTIONS), `app/src/lib/economy/god.ts` (`autoPlacePending()` removed, new
+`maps()` bitmap accessor), `app/src/app/api/god/agent/route.ts` (legacy
+auto-place call removed). Verified: `npx tsc --noEmit` and `next build`
+clean; 15 offline God checks pass; deployed to dev and live-verified —
+`/agent/maps` 401/404/200 + OPTIONS 204, and an end-to-end maps-picked
+`build dock at 9 4` placed at local (39,3) with no `autoPlaced` in any
+response. Test town `ZZ NoAutoPlace Test` (0xdeadbeef00000001) stays in the
+dev DB as evidence; no delete path exists.
+
+## agent-builds-where-you-look
+
+- **Who:** Big Pickle (opencode) — queued for the Syndinerd session
+- **Started:** 2026-12-17
+- **Status:** Planned
+- **Details:** [docs/agent-builds-where-you-look.md](docs/agent-builds-where-you-look.md)
+
+User report from the agent flow: scrolling the map somewhere and asking the
+agent to build founds the town at world origin (0,0) — the agent's
+coordinate-founding path (`foundAtCoords`) hardcodes the origin while the
+click path uses the camera, and the camera lives only in the browser (no
+server-side field). Fix: persist the client's camera window origin
+(throttled), surface it via `/agent/identity` (+ maps for unfounded towns),
+and let the agent's coordinate founding resolve against the stored camera
+window. The Fetch agent needs no change once the server reports the window.
+
+## refactor-r0-harness
+
+- **Who:** Big Pickle (opencode)
+- **Started:** 2026-12-18
+- **Status:** Done
+- **Completed:** 2026-12-18
+- **Details:** [docs/refactor-r0-harness.md](docs/refactor-r0-harness.md)
+
+R0 groundwork from SYNDINERD_PRODUCTION_REFACTOR.md. R0-1 test harness:
+installed `vitest` + `tsx`; promoted `.tmp-test/*` into `scripts/`
+(`no-autoplace-check.ts`, `convex-live.mjs`) and deleted `.tmp-test/`;
+`vitest.config.mts` + `tests/ledger.test.ts` (12 tests); removed the now-dead
+`scripts/alias-loader.mjs`; wired
+`npm run check` = typecheck + test + economy-check + no-autoplace-check
+(tsx runner — also fixes the old strip-types failure on TerrainField's
+parameter property). R0-2 `buildings/` scaffold: `spec.ts`, `geometry.ts`,
+8 per-kind files (spec + template + aliases + kind rules for dock/fishboat),
+`registry.ts` (kinds, ASSETS, TEMPLATES, ALIASES, rulesFor, findAsset,
+footprint helpers); `god.ts` (1840→1685 lines) re-exports ASSETS/
+FOUNDING_COST/types and calls the kind rules via the registry;
+`render/templates.ts` (318→123) is now only the GPU expander and import
+sites use `buildings/` directly. `tests/buildings-registry.test.ts` (18
+tests incl. dock road-strip + fishboat water-body/berth rules).
+
+Changed: `app/package.json` (+ vitest/tsx scripts), `app/vitest.config.mts`,
+`app/scripts/*`, `app/src/buildings/*` (new), `app/tests/*` (new),
+`app/src/lib/economy/god.ts`, `app/src/render/templates.ts`,
+`app/src/render/world-view.ts`, `app/src/render/ground-clump.ts`,
+`app/src/components/syndinerd-app.tsx`. Verified: `npm run check` exit 0
+(typecheck clean, 30 vitest tests, 28 economy checks, 15 no-autoplace
+checks); `next build` clean. Values unchanged — no agent mirror diff needed
+until Phase 1 adds kinds.
+
 ## graphics-textures-lightmaps
 
 - **Who:** Nexus Auto (opencode)
@@ -272,3 +494,4 @@ create flow, live hash, navbar chips, reload-to-login prefill.
 - **Details:** [docs/graphics-textures-lightmaps.md](docs/graphics-textures-lightmaps.md)
 
 Implements the four chapters of `/Users/sadhbh/.opencode/plan/IMPERFECT_GRAPHICS_MASTER.md`: imperfect-graphics foundations (extended WebGPU types, Texture/Material/TextureCache, UV geometry channel, off-screen bake queue), SVG building textures sampled through an app rasterizer seam, GPU UV-space direct light map with raytraced OBB + terrain occlusion, and a lower-res Jacobi ping-pong radiosity bounce map; Syndinerd wires atlas textures, light maps, `/show lightmap|radiosity` and `/enable|/disable lightmap|radiosity`, retiring the old CPU shadow path. Verified: both library tsconfigs + app `tsc --noEmit` clean, `next build` clean, economy-check 28/28, headless Chrome WebGPU screenshots show textured buildings, directional shadows and radiosity fill with zero WebGPU errors.
+

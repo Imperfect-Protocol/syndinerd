@@ -9,8 +9,6 @@
  * Authored once at startup, rasterized through the browser seam in
  * `svg-rasterizer.ts`, uploaded to one GPU atlas texture.
  */
-import type { BuildingKind } from "@/lib/economy/god";
-
 export const ATLAS_COLS = 4;
 export const ATLAS_ROWS = 2;
 export const ATLAS_CELL = 256;

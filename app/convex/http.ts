@@ -6,10 +6,10 @@ import { api } from "./_generated/api";
  * The Fetch.ai agent's door into Convex.
  *
  * Identity is two-part: the agent's stable ASI:One sender address is the
- * identity, and the player's 6-character pairing code is the capability
- * that binds it. Flow: an unbound sender asks, the player says their
- * code, the agent calls /pair once — from then on every /command from
- * that sender lands in that player's town.
+ * identity, and the player's pairing Code is the capability. Two doors:
+ * sender-bound (after /pair) for the conversational agent, and
+ * code-direct (POST /agent, guarded by SYNDINERD_API_KEY) where the
+ * Code itself is the login token.
  */
 
 const corsHeaders: Record<string, string> = {
@@ -64,13 +64,145 @@ const state = httpAction(async (ctx: any, req: any) => {
   return json({ ok: true, city });
 });
 
+// ------------------------------------------------------------------
+// The code-direct door: POST /agent { code, command } with the shared
+// SYNDINERD_API_KEY. The Code IS the login token — keccak256 of
+// (player, seed, passphrase) — so no pairing dance is needed here.
+// The API key keeps the door for our Fetch.ai agent and us only.
+
+const corsHeadersWithAuth: Record<string, string> = {
+  ...corsHeaders,
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, x-api-key",
+};
+
+/** Fail closed: no key configured ⇒ nobody gets in. */
+function hasAgentKey(req: any): boolean {
+  const expected = process.env.SYNDINERD_API_KEY;
+  if (!expected) return false;
+  const auth = (req.headers.get("authorization") ?? "") as string;
+  const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const alt = (req.headers.get("x-api-key") ?? "").trim();
+  return bearer === expected || alt === expected;
+}
+
+/** POST /agent { code, command } — one chat command into the town the
+ *  Code opens. Exactly the chat box, addressed by code. The agent picks
+ *  its own coordinates (`build <kind> at <x> <y>`, read from /agent/maps);
+ *  a coords-less build stays pending for the player to click. */
+const agentCommand = httpAction(async (ctx: any, req: any) => {
+  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+  const body = await req.json().catch(() => null) as { code?: string; command?: string } | null;
+  const code = (body?.code ?? "").trim().toLowerCase();
+  const command = (body?.command ?? "").slice(0, 500).trim();
+  if (!code || !command) return json({ error: "code and command are required" }, 400);
+  const player = await ctx.runQuery(api.city.byCode, { code });
+  if (!player) return json({ error: "unknown code" }, 404);
+  const result = await ctx.runMutation(api.city.command, { playerId: player.playerId, text: command });
+  return json({ ok: true, reply: result.reply, effects: result.effects });
+});
+
+/** GET /agent/maps?code=0x… — the server-produced maps the agent reasons
+ *  over: the per-vertex heightmap, the painted tile grid, building
+ *  occupancy and the building-id index, all derived from the same God
+ *  the client mirrors, so the numbers and the God's verdicts agree. */
+const agentMaps = httpAction(async (ctx: any, req: any) => {
+  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+  const url = new URL(req.url);
+  const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
+  if (!code) return json({ error: "code is required" }, 400);
+  const player = await ctx.runQuery(api.city.byCode, { code });
+  if (!player) return json({ error: "unknown code" }, 404);
+  const maps = await ctx.runQuery(api.city.maps, { playerId: player.playerId });
+  return json({
+    ok: true,
+    code,
+    seed: maps.seed,
+    originI: maps.originI,
+    originJ: maps.originJ,
+    founded: maps.founded,
+    day: maps.day,
+    serverheightmap: { width: 49, height: 49, format: "float32-row-major", values: maps.heightmap },
+    roadsmap: { width: 48, height: 48, format: "u8-row-major", values: maps.tiles },
+    buildingsmap: { width: 48, height: 48, format: "u8-row-major", values: maps.buildings },
+    indexmap: { width: 48, height: 48, format: "i16-row-major", values: maps.index },
+    buildingsById: maps.buildingsById,
+    labels: maps.labels,
+  });
+});
+
+/** GET /agent/state?code=0x… — the town's authoritative ledger. */
+const agentState = httpAction(async (ctx: any, req: any) => {
+  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+  const url = new URL(req.url);
+  const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
+  if (!code) return json({ error: "code is required" }, 400);
+  const player = await ctx.runQuery(api.city.byCode, { code });
+  if (!player) return json({ error: "unknown code" }, 404);
+  const city = await ctx.runQuery(api.city.getCity, { playerId: player.playerId });
+  return json({ ok: true, city });
+});
+
+/** GET /agent/identity?code=0x… — who/where/day for the agent. */
+const agentIdentity = httpAction(async (ctx: any, req: any) => {
+  if (!hasAgentKey(req)) return json({ error: "unauthorized" }, 401);
+  const url = new URL(req.url);
+  const code = (url.searchParams.get("code") ?? "").trim().toLowerCase();
+  if (!code) return json({ error: "code is required" }, 400);
+  const player = await ctx.runQuery(api.city.byCodeFull, { code });
+  if (!player) return json({ error: "unknown code" }, 404);
+  const city = await ctx.runQuery(api.city.getCity, { playerId: player.playerId });
+  const state = city?.state as any;
+  const buildings = Array.isArray(state?.buildings) ? state.buildings : [];
+  const people = Array.isArray(state?.people) ? state.people : [];
+  const population = people.length;
+  // employed = people with a job slot; fall back to building people counts not stored directly here
+  const employed = people.filter((p: any) => p && p.job != null).length;
+  return json({
+    ok: true,
+    code,
+    playerName: player.playerName,
+    seed: player.seed,
+    day: state?.day ?? 1,
+    originI: state?.originI ?? 0,
+    originJ: state?.originJ ?? 0,
+    founded: state?.founded === true,
+    credits: state?.credits ?? 0,
+    population,
+    employed,
+  });
+});
+
 const http = (httpRouter as any)();
 http.route({ path: "/pair", method: "GET", handler: pair });
 http.route({ path: "/command", method: "POST", handler: command });
 http.route({ path: "/state", method: "GET", handler: state });
+http.route({ path: "/agent", method: "POST", handler: agentCommand });
+http.route({ path: "/agent/state", method: "GET", handler: agentState });
+http.route({ path: "/agent/identity", method: "GET", handler: agentIdentity });
+http.route({ path: "/agent/maps", method: "GET", handler: agentMaps });
 http.route({
   path: "/command",
   method: "OPTIONS",
   handler: httpAction(async () => new Response(null, { status: 204, headers: corsHeaders })),
+});
+http.route({
+  path: "/agent",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: corsHeadersWithAuth })),
+});
+http.route({
+  path: "/agent/state",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: corsHeadersWithAuth })),
+});
+http.route({
+  path: "/agent/identity",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: corsHeadersWithAuth })),
+});
+http.route({
+  path: "/agent/maps",
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: corsHeadersWithAuth })),
 });
 export default http;

@@ -27,25 +27,28 @@ export interface GameEntry {
 
 interface Props {
   onEnter: (entry: GameEntry) => void;
+  initialCode?: string;
+  initialError?: string;
 }
 
-export default function LoginDialog({ onEnter }: Props) {
-  const [mode, setMode] = useState<"create" | "login">("create");
+export default function LoginDialog({ onEnter, initialCode, initialError }: Props) {
+  const [mode, setMode] = useState<"create" | "login">(initialCode ? "login" : "create");
   const [playerName, setPlayerName] = useState("");
   const [seedText, setSeedText] = useState("");
   const [passphrase, setPassphrase] = useState("");
-  const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState(initialCode ?? "");
+  const [error, setError] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);
 
   // If the browser remembers a code, open in login view with it filled.
   useEffect(() => {
+    if (initialCode) return;
     const recents = loadRecentCodes();
     if (recents.length > 0) {
       setMode("login");
       setCode(recents[0].code);
     }
-  }, []);
+  }, [initialCode]);
 
   const seed = useMemo(() => {
     const n = Number(seedText);
@@ -252,7 +255,10 @@ export default function LoginDialog({ onEnter }: Props) {
             className="login-btn secondary"
             disabled={busy}
             onClick={() => {
-              setMode((m) => (m === "create" ? "login" : "create"));
+              // leaving the create view: carry the freshly computed code
+              // over so Login resolves immediately instead of showing "…"
+              if (mode === "create" && liveCode) setCode(liveCode);
+              setMode(mode === "create" ? "login" : "create");
               setError(null);
             }}
           >

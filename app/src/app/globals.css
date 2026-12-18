@@ -93,23 +93,27 @@ html, body {
   align-items: center;
 }
 .stat-chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 14px;
+  height: 32px;
+  padding: 0 14px;
   border-radius: 999px;
   background: var(--glass);
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(10px);
   font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
 }
-.stat-chip .label { color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
-.stat-chip .value { font-weight: 700; }
+.stat-chip .label { color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; line-height: 1; }
+.stat-chip .value { font-weight: 700; line-height: 1; }
 .stat-chip.credits .value { color: var(--gold); }
 .nav-btn {
   display: inline-flex;
   align-items: center;
-  padding: 6px 14px;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
   border-radius: 999px;
   background: var(--glass);
   border: 1px solid var(--glass-border);
@@ -120,8 +124,54 @@ html, body {
   letter-spacing: 0.08em;
   cursor: pointer;
   backdrop-filter: blur(10px);
+  box-sizing: border-box;
+  position: relative;
 }
 .nav-btn:hover { color: var(--text); border-color: var(--accent); }
+.nav-centre-btn { position: relative; overflow: visible; }
+.nav-btn-main { line-height: 1; }
+.nav-balloon {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(20, 24, 30, 0.96);
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.3;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  box-shadow: 0 8px 18px rgba(0,0,0,0.25);
+  z-index: 40;
+}
+.nav-balloon::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-bottom-color: var(--glass-border);
+}
+.nav-balloon::after {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: -1px;
+  border: 6px solid transparent;
+  border-bottom-color: rgba(20, 24, 30, 0.96);
+}
+.nav-centre-btn:hover .nav-balloon,
+.nav-centre-btn:focus-visible .nav-balloon { opacity: 1; }
 
 /* ---------- chat ---------- */
 .chat-dock {

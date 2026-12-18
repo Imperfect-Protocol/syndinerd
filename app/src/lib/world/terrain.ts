@@ -10,7 +10,7 @@ import { hash01, tileNoise2D } from "./rng";
 export const WORLD_SIZE = 48;
 
 /** The economy's working window default: centred on the world origin. */
-const DEFAULT_ORIGIN = -WORLD_SIZE / 2;
+export const DEFAULT_ORIGIN = -WORLD_SIZE / 2;
 
 export const SEA = 0.34;
 export const BEACH = 0.43;
@@ -189,6 +189,30 @@ export function generateTerrain(
 ): Terrain {
   const region = new TerrainField(seed).region(originI, originJ, WORLD_SIZE);
   return { size: WORLD_SIZE, seed, originI, originJ, tiles: region.tiles, heights: region.heights };
+}
+
+/** The patch heightmap: the ONE procedural height law, shared verbatim by
+ *  Convex server and browser client. terrainHeightMap is PER VERTEX: the
+ *  patch is 48×48 squares, the map is 49×49 corner heights (the GPU
+ *  evaluates the field at exactly these lattice points), h[j*49+i] =
+ *  field(originI+i, originJ+j). Pure procedural — no cuts, nothing
+ *  generated or stored. Server and client call this same function with
+ *  the same (seed, origin), so their heightmaps are the same array. */
+export const PATCH_VERTS = WORLD_SIZE + 1;
+
+export function patchHeights(
+  seed: number,
+  originI: number,
+  originJ: number
+): Float32Array {
+  const field = new TerrainField(seed);
+  const h = new Float32Array(PATCH_VERTS * PATCH_VERTS);
+  for (let j = 0; j < PATCH_VERTS; j++) {
+    for (let i = 0; i < PATCH_VERTS; i++) {
+      h[j * PATCH_VERTS + i] = field.heightAt(originI + i, originJ + j);
+    }
+  }
+  return h;
 }
 
 export function isWater(terrain: Terrain, i: number, j: number): boolean {

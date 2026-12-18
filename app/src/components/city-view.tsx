@@ -27,13 +27,27 @@ export interface PlacementPreview {
 
 export interface CityViewHandle {
   centre(): void;
+  goto(x: number, y: number): void;
+  /** Current camera focus in world tile coords (rounded). */
+  focus(): [number, number];
   beginPlacement(kind: BuildingKind, rot: number, preview?: (tiles: Array<[number, number]>) => PlacementPreview | null): void;
   cancelPlacement(): void;
+  isPlacing(): boolean;
   /** Switch the ground shader to a /show debug map ("composite" or any key
    *  of DEBUG_MAPS). Unknown names fall back to a hash color. */
   setDebugMap(name: string): void;
-  /** `/enable` / `/disable` feature toggle; false when the name is unknown. */
-  setFeature(name: string, enabled: boolean): boolean;
+  /** Upload a 48×48 patch heightmap for /show serverheightmap (server
+   *  download) or /show clientheightmap (the client's own law). */
+  setPatchHeights(heights: ArrayLike<number>): void;
+  /** Toggle a rendering feature; returns the God's reply. */
+  setFeature(name: string, on: boolean): string;
+  /** The feature toggles, one line each — /show caps. */
+  featureCaps(): string;
+  /** The claim window's global origin — the highlighted 48×48 patch
+   *  (follows the view before founding, pinned after). */
+  claimOrigin(): [number, number];
+  /** The active debug map name ("composite" when normal). */
+  getDebugMap(): string;
 }
 
 /** The balloon's text with its numerals in gold — the same emphasis the
@@ -89,11 +103,18 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
 
   useImperativeHandle(ref, () => ({
     centre: () => viewRef.current?.centre(),
+    goto: (x, y) => viewRef.current?.goto(x, y),
+    focus: () => viewRef.current?.focus() ?? [0, 0],
     beginPlacement: (kind, rot, preview) =>
       viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
+    isPlacing: () => viewRef.current?.isPlacing() ?? false,
     setDebugMap: (name) => viewRef.current?.setDebugMap(name),
-    setFeature: (name, enabled) => viewRef.current?.setFeature(name, enabled) ?? false,
+    setPatchHeights: (heights) => viewRef.current?.setPatchHeights(heights),
+    setFeature: (name, on) => viewRef.current?.setFeature(name, on) ?? "The GPU world is not ready yet.",
+    featureCaps: () => viewRef.current?.featureCaps() ?? "The GPU world is not ready yet.",
+    claimOrigin: () => viewRef.current?.claimOrigin() ?? [0, 0],
+    getDebugMap: () => viewRef.current?.getDebugMap() ?? "composite",
   }), []);
 
   useEffect(() => {
@@ -119,6 +140,8 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
           return;
         }
         viewRef.current = result;
+        // Centre immediately so first paint is not at a stale origin.
+        result.centre();
         setViewReady((v) => v + 1); // the sync effects below now have a view
         result.onInspect = (objectId, cx, cy) => {
           if (objectId < 1 || !inspectRef.current) { setBalloon(null); return; }
@@ -153,8 +176,23 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
 
 
   // founding moves the terrain window; every tile edit replaces the plot.
+  // Centre once on initial load. If state arrives async (Convex), the first
+  // sync may be the default unfounded world; when a founded city arrives,
+  // centre on it once.
+  const didInitialCentre = useRef(false);
+  const centredFounded = useRef(false);
   useEffect(() => {
     viewRef.current?.setTerrain(terrain, founded);
+    if (viewReady > 0) {
+      if (founded && !centredFounded.current) {
+        viewRef.current?.centre();
+        centredFounded.current = true;
+        didInitialCentre.current = true;
+      } else if (!didInitialCentre.current) {
+        viewRef.current?.centre();
+        didInitialCentre.current = true;
+      }
+    }
   }, [terrain, founded, tilesVersion, viewReady]);
 
   return (

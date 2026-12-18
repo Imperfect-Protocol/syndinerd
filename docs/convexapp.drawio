@@ -1,0 +1,48 @@
+<mxfile host="Electron" agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/24.7.8 Chrome/128.0.6613.36 Electron/32.0.1 Safari/537.36" version="24.7.8">
+  <diagram name="Page-1" id="pmm_VLM9XjvRzBGS4vDL">
+    <mxGraphModel dx="984" dy="615" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-11" value="&lt;h1&gt;SyndiNERD&lt;/h1&gt;" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#f5f5f5;fontColor=#333333;strokeColor=#666666;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="760" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-10" value="&lt;h4&gt;Web Server&lt;/h4&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="120" y="120" width="200" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-7" value="&lt;h4&gt;Convex Development&lt;/h4&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="120" y="320" width="200" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-5" value="&lt;h4&gt;Web Browser&lt;/h4&gt;" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="560" y="120" width="200" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-1" value="Convex (BE+DB)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="160" y="400" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-2" value="NextJs (SSR)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="160" y="200" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-6" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;HTTP&lt;/font&gt;" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;labelBackgroundColor=none;" edge="1" parent="1" source="KTt7RPnuJACSm4mUPc1S-3" target="KTt7RPnuJACSm4mUPc1S-2">
+          <mxGeometry y="-10" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;" edge="1" parent="1" source="KTt7RPnuJACSm4mUPc1S-3" target="KTt7RPnuJACSm4mUPc1S-1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="660" y="430" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-13" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;WebSocket&lt;/font&gt;" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];labelBackgroundColor=none;" vertex="1" connectable="0" parent="KTt7RPnuJACSm4mUPc1S-12">
+          <mxGeometry x="-0.0643" y="-1" relative="1" as="geometry">
+            <mxPoint x="-133" y="-15" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KTt7RPnuJACSm4mUPc1S-3" value="NextJs (FE)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="600" y="200" width="120" height="60" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -2,8 +2,11 @@
 // may phrase replies, but credits, placement and daily ledger are decided HERE,
 // never by the model. Runs identically in the browser and in the /api/god route.
 
-import { TILE, generateTerrain, isBuildable, isWater, WORLD_SIZE, FLATS_CAPACITY, type Terrain, type FlatPatch } from "../world/terrain";
-import { rotatedFootprint } from "../../render/templates";
+import { TILE, generateTerrain, isBuildable, isWater, WORLD_SIZE, FLATS_CAPACITY, DEFAULT_ORIGIN, patchHeights, type Terrain, type FlatPatch } from "../world/terrain";
+import { ASSETS, findAsset, rotatedFootprint, rulesFor } from "../../buildings/registry";
+import { frontOffset, roadStripTiles as roadStripTilesFor } from "../../buildings/geometry";
+import { FOUNDING_COST } from "../../buildings/town-hall";
+import type { AssetSpec, Building, BuildingKind, PlacementContext } from "../../buildings/spec";
 import {
   COMMUTE_FREE_SQUARES,
   COMMUTE_SQUARES_PER_CREDIT,
@@ -18,71 +21,11 @@ import {
 } from "./ledger";
 
 export { DEMAND_DAYS, FISH_PRICE } from "./ledger";
+export { ASSETS } from "../../buildings/registry";
+export { FOUNDING_COST };
+export type { AssetSpec, Building, BuildingKind } from "../../buildings/spec";
 
 export const STARTING_CREDITS = 12_000;
-export const FOUNDING_COST = 1_000;
-
-export type BuildingKind =
-  | "town_hall"
-  | "house"
-  | "dock"
-  | "fishboat"
-  | "market"
-  | "church"
-  | "yard"
-  | "car_park";
-export interface AssetSpec {
-  kind: BuildingKind;
-  label: string;
-  cost: number;
-  upkeep: number;
-  requires: BuildingKind[];
-  needsWater: boolean;
-  description: string;
-  /** People this building houses (the Town Hall 4, each house 8). */
-  provides?: number;
-  /** People required before this may be built. */
-  people?: number;
-  /** The town may hold one of these per this many people. */
-  peoplePer?: number;
-  /** Days of construction before the work functions. */
-  buildDays: number;
-  /** Fish a completed boat lands per day. */
-  catch?: number;
-  /** Fish a completed market can sell per day. */
-  sells?: number;
-  /** Fish a completed yard stores. */
-  stores?: number;
-}
-
-/** Fish one market sells a day — quoted in the catalogue and its balloon. */
-const MARKET_SELLS = 40;
-
-export const ASSETS: Record<BuildingKind, AssetSpec> = {
-  town_hall: { kind: "town_hall", label: "Town Hall", cost: FOUNDING_COST, upkeep: 5, requires: [], needsWater: false, provides: 4, buildDays: 7, description: "The civic centre. Unlocks the rest of the town." },
-  house: { kind: "house", label: "Private House", cost: 500, upkeep: 2, requires: ["town_hall"], needsWater: false, provides: 8, buildDays: 2, description: "Homes for eight settlers." },
-  dock: { kind: "dock", label: "Dock", cost: 800, upkeep: 4, requires: ["town_hall"], needsWater: true, people: 2, peoplePer: 12, buildDays: 1, description: "Must touch the water, road side on dry land. Berths for 4 boats." },
-  fishboat: { kind: "fishboat", label: "Fishing Boat", cost: 1_200, upkeep: 5, requires: ["dock"], needsWater: true, people: 4, buildDays: 3, catch: 24, description: "Lands 24 fish a day near its dock (within 5 tiles of it). Max 4 per dock." },
-  market: { kind: "market", label: "Market", cost: 1_500, upkeep: 5, requires: ["town_hall"], needsWater: false, people: 12, peoplePer: 30, buildDays: 5, sells: MARKET_SELLS, description: `Sells up to ${MARKET_SELLS} fish a day. Needs a dock and a yard connected by road, or there are no sales.` },
-  church: { kind: "church", label: "Church", cost: 1_000, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 8, peoplePer: 36, buildDays: 12, description: "Raises the settlement's appeal." },
-  yard: { kind: "yard", label: "Yard", cost: 600, upkeep: 3, requires: ["town_hall"], needsWater: false, people: 2, peoplePer: 12, buildDays: 5, stores: 50, description: "Stores up to 50 fish. +10% market revenue per yard." },
-  car_park: { kind: "car_park", label: "Car Park", cost: 300, upkeep: 1, requires: ["town_hall"], needsWater: false, people: 1, peoplePer: 12, buildDays: 2, description: "Paved parking by the road. The carts finally have somewhere to go." },
-};
-
-/** The fish price and demand cadence live with the ledger's arithmetic:
- *  see `FISH_PRICE` and `DEMAND_DAYS` re-exported above. */
-
-export interface Building {
-  id: number;
-  kind: BuildingKind;
-  i: number;
-  j: number;
-  /** Canonical orientation: 0..3 quarter-turns over the vertical axis. */
-  rot: number;
-  placedDay: number;
-  /** For boats: the dock this boat is berthed at. */
-  dockId?: number;
-}
 
 export type PendingProposal =
   | { kind: "found"; rot: number; cost: number }
@@ -102,6 +45,16 @@ export interface EconomyState {
   fish: number;
   nextId: number;
   buildings: Building[];
+  /** The painted tile grid (TILE ids, row-major 48×48). Laying roads and
+   *  concrete paints TILE.ROAD / TILE.CONCRETE here; carried in the state
+   *  so a God rebuilt from a snapshot (server round-trip, mirror) keeps
+   *  its roads. */
+  tiles: number[];
+  /** Global tile of the terrain window's local (0,0) — founding pins the
+   *  48×48 patch wherever the claim stood, and a rebuilt God must
+   *  regenerate the very same window or the maps disagree. */
+  originI: number;
+  originJ: number;
   /** Tile indices converted to concrete plazas by founding/roads. */
   concrete: number[];
   /** Concrete front plazas — no other building or plaza may overlap them,
@@ -143,17 +96,6 @@ export interface GodResult {
   };
 }
 
-const ALIASES: Array<[BuildingKind, string[]]> = [
-  ["town_hall", ["town hall", "city hall", "townhall"]],
-  ["house", ["private house", "house", "home"]],
-  ["dock", ["dock", "pier", "harbour", "harbor"]],
-  ["fishboat", ["fishing boat", "fishboat", "fish boat", "boat"]],
-  ["market", ["market"]],
-  ["church", ["church", "chapel"]],
-  ["yard", ["yard"]],
-  ["car_park", ["car park", "carpark", "parking lot", "parking"]],
-];
-
 function normalize(text: string): string {
   return (text ?? "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -167,10 +109,21 @@ export class God {
   private readonly plazaBits: Uint8Array;
   /** Per-tile building ids for O(1) hover lookups (0 = empty). */
   private readonly bids: Int32Array;
+  /** The patch heightmap per VERTEX (49×49): the procedural field cut by
+   *  the vertex law (buildings/roads overwrite their squares' corners).
+   *  The client checks placements against this; the server re-derives it
+   *  from the same ledger. */
+  private vheights: Float32Array = new Float32Array(0);
 
   constructor(state?: Partial<EconomyState>) {
     const seed = state?.seed ?? (Math.floor(Math.random() * 0x7fffffff) | 1);
-    this.terrain = generateTerrain(seed);
+    // The terrain window stands where the town founded — carried in the
+    // state so a rebuilt God regenerates the very same patch.
+    this.terrain = generateTerrain(
+      seed,
+      state?.originI ?? DEFAULT_ORIGIN,
+      state?.originJ ?? DEFAULT_ORIGIN
+    );
     this.state = {
       seed,
       credits: state?.credits ?? STARTING_CREDITS,
@@ -179,6 +132,9 @@ export class God {
       fish: state?.fish ?? 0,
       nextId: state?.nextId ?? 1,
       buildings: state?.buildings ?? [],
+      tiles: state?.tiles ?? [],
+      originI: this.terrain.originI,
+      originJ: this.terrain.originJ,
       concrete: state?.concrete ?? [],
       plazas: state?.plazas ?? [],
       flats: state?.flats ?? [],
@@ -192,7 +148,36 @@ export class God {
     this.plazaBits = new Uint8Array(WORLD_SIZE * WORLD_SIZE);
     this.bids = new Int32Array(WORLD_SIZE * WORLD_SIZE);
     for (const idx of this.state.plazas) this.plazaBits[idx] = 1;
-    for (const b of this.state.buildings) this.stampFootprint(b);  }
+    for (const b of this.state.buildings) this.stampFootprint(b);
+    // The painted tile grid travels with the state: roads and concrete are
+    // TILE marks in terrain.tiles, so a God rebuilt from a snapshot keeps
+    // them (a fresh God generates the pristine grid).
+    if (state?.tiles && state.tiles.length === WORLD_SIZE * WORLD_SIZE) {
+      this.terrain.tiles.set(state.tiles);
+    }
+    // The heightmap cuts travel with the state too: every cut the town
+    // ever made is a FlatPatch in state.flats, and re-applying them with
+    // min() (order-free) reproduces the cut heights exactly — the MASTER
+    // RULE: a rebuilt God's heightmap is the original's, square for
+    // square, so server and client always agree.
+    for (const f of this.state.flats) {
+      const x0 = Math.max(0, f.x - this.terrain.originI);
+      const y0 = Math.max(0, f.y - this.terrain.originJ);
+      const x1 = Math.min(WORLD_SIZE - 1, f.x - this.terrain.originI + f.w - 1);
+      const y1 = Math.min(WORLD_SIZE - 1, f.y - this.terrain.originJ + f.d - 1);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          const idx = y * WORLD_SIZE + x;
+          this.terrain.heights[idx] = Math.min(this.terrain.heights[idx], f.z);
+        }
+      }
+    }
+    // the per-vertex heightmap: procedural field, then every placement's
+    // vertex overwrites replayed from the ledger (the same law the live
+    // layPlaza/layRoad apply — server and client agree square for square)
+    this.resetVertexHeights();
+    this.replayVertexHeights();
+  }
 
   /** Stamp (or clear) a building's footprint tiles in the occupancy
    *  bitmap. */
@@ -323,8 +308,28 @@ export class God {
       })),
       concrete: [...this.state.concrete],
       plazas: [...this.state.plazas],
+      tiles: Array.from(this.terrain.tiles),
+      originI: this.terrain.originI,
+      originJ: this.terrain.originJ,
       flats: this.state.flats.map((f) => ({ ...f })),
     };
+  }
+
+  /** The server-produced maps the agent reasons over: the painted tile
+   *  grid, the occupancy bitmap and the building-id index over the
+   *  48×48 plot — copies of the very bitmaps placements check, so the
+   *  agent's reasoning and the God's verdicts agree square for square. */
+  maps(): { tiles: Uint8Array; buildings: Uint8Array; index: Int32Array } {
+    const size = WORLD_SIZE;
+    const tiles = new Uint8Array(size * size);
+    const buildings = new Uint8Array(size * size);
+    const index = new Int32Array(size * size);
+    for (let idx = 0; idx < size * size; idx++) {
+      tiles[idx] = this.terrain.tiles[idx];
+      buildings[idx] = this.occ[idx];
+      index[idx] = this.bids[idx];
+    }
+    return { tiles, buildings, index };
   }
 
   /** The numbers a hover balloon shows for the building under a global
@@ -464,6 +469,10 @@ export class God {
     this.state.credits -= FOUNDING_COST;
     this.state.founded = true;
     this.terrain = terrain;
+    this.state.originI = terrain.originI;
+    this.state.originJ = terrain.originJ;
+    // a fresh window: the vertex heightmap restarts procedural here
+    this.resetVertexHeights();
     const hall: Building = { id: this.state.nextId++, kind: "town_hall", i, j, rot, placedDay: this.state.day };
     this.state.buildings.push(hall);
     this.stampFootprint(hall);
@@ -507,6 +516,10 @@ export class God {
     this.state.pending = null;
     this.state.founded = true;
     this.terrain = terrain;
+    this.state.originI = terrain.originI;
+    this.state.originJ = terrain.originJ;
+    // a fresh window: the vertex heightmap restarts procedural here
+    this.resetVertexHeights();
     const hall: Building = this.newBuilding("town_hall", i, j, rot);
     this.state.buildings.push(hall);
     this.stampFootprint(hall);
@@ -528,7 +541,7 @@ export class God {
    *  `build a house at the coast` (words, no digits) keeps the legacy
    *  auto-find. Cost and prerequisites are checked before pointing. */
   private buildFromText(text: string): GodResult {
-    const asset = this.findAsset(text);
+    const asset = findAsset(text);
     if (!asset)
       return this.say(
         `Name the thing you want raised. I can raise: ${Object.values(ASSETS).map((a) => a.label).join(", ")}.`
@@ -590,10 +603,10 @@ export class God {
       preferWater: asset.needsWater,
       preferEast: /east/.test(text),
       kind: asset.kind,
-      onWater: asset.kind === "fishboat",
+      onWater: rulesFor(asset.kind).onWater === true,
     });
     if (asset.needsWater && !spot)
-      return this.say(asset.kind === "fishboat"
+      return this.say(rulesFor(asset.kind).onWater === true
         ? "There is no open water left for the boat to float in."
         : `The ${asset.label} demands water within reach, and I find none free. Free the shoreline first.`);
     if (!spot) return this.say(`There is no free ground left for a ${asset.label}. The town is full.`);
@@ -634,9 +647,11 @@ export class God {
   /** Why a building cannot stand at this local spot — null if it can.
    *  Checks the footprint AND its front plaza: in bounds, dry, free of
    *  buildings/plazas/roads, with water within reach where the asset
-   *  needs it. Boats must float wholly on free water. */
+   *  needs it. Boats must float wholly on free water. Kind-specific
+   *  rules (dock road side, boat berths) come from the building registry. */
   private spotInvalid(asset: AssetSpec, spot: { i: number; j: number; rot: number }): string | null {
-    const onWater = asset.kind === "fishboat";
+    const rules = rulesFor(asset.kind);
+    const onWater = rules.onWater === true;
     const size = this.terrain.size;
     const [rw, rh] = rotatedFootprint(asset.kind, spot.rot);
 
@@ -674,23 +689,25 @@ export class God {
     }
     if (asset.needsWater && !onWater && !waterNear)
       return `The ${asset.label} demands water within reach, and none touches that spot.`;
-    if (asset.kind === "dock") {
-      // the road side must be dry — the road may never run into the water
-      for (const [x, y] of this.roadStripTiles({ kind: asset.kind, i: spot.i, j: spot.j, rot: spot.rot })) {
-        if (x < 0 || y < 0 || x >= size || y >= size || this.terrain.tiles[y * size + x] === TILE.WATER)
-          return "The dock's road side must stand on dry land — it will face away from the water.";
-      }
-    }
-    if (onWater) {
-      // a boat moors on a dock's water body, within 5 tiles, berths free
-      if (!this.servingDock(spot.i, spot.j))
-        return "No dock serves this water — boats moor within 5 tiles of a dock on the same water, 4 boats to a dock.";
-    }
+    const refusal = rules.validate?.(this.placementContext(), spot) ?? null;
+    if (refusal) return refusal;
     return null;
   }
 
+  /** The town facts a kind's placement rule judges against — explicit
+   *  view over the God's own bitmaps and ledger. */
+  private placementContext(): PlacementContext {
+    return {
+      size: this.terrain.size,
+      tiles: this.terrain.tiles,
+      occ: this.occ,
+      buildings: this.state.buildings,
+      footprint: rotatedFootprint,
+    };
+  }
+
   private quoteFromText(text: string): GodResult {
-    const asset = this.findAsset(text);
+    const asset = findAsset(text);
     if (!asset) return this.catalogue();
     const missing = asset.requires.filter((r) => !this.has(r)).map((r) => ASSETS[r].label);
     const prereq = missing.length ? ` It requires ${missing.join(" and ")} first.` : "";
@@ -744,7 +761,7 @@ export class God {
         preferWater: asset.needsWater,
         preferEast: false,
         kind,
-        onWater: kind === "fishboat",
+        onWater: rulesFor(kind).onWater === true,
       });
       if (!spot) continue;
       if (this.spotInvalid(asset, spot)) continue;
@@ -945,112 +962,12 @@ export class God {
     return "Advance the days and watch the ledger grow.";
   }
 
-  /** The water body a dock opens (flood fill from its shore), as tile ids. */
-  private dockWaterBody(dock: Building): Set<number> {
-    const size = WORLD_SIZE;
-    const [rw, rh] = rotatedFootprint(dock.kind, dock.rot);
-    const seen = new Set<number>();
-    const stack: Array<[number, number]> = [];
-    for (let y = dock.j - 1; y <= dock.j + rh; y++) {
-      for (let x = dock.i - 1; x <= dock.i + rw; x++) {
-        if (x < 0 || y < 0 || x >= size || y >= size) continue;
-        if (x >= dock.i && x < dock.i + rw && y >= dock.j && y < dock.j + rh) continue;
-        if (this.terrain.tiles[y * size + x] !== TILE.WATER) continue;
-        const idx = y * size + x;
-        if (!seen.has(idx)) {
-          seen.add(idx);
-          stack.push([x, y]);
-        }
-      }
-    }
-    while (stack.length) {
-      const [x, y] = stack.pop()!;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as Array<[number, number]>) {
-        const nx = x + dx;
-        const ny = y + dy;
-        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-        const idx = ny * size + nx;
-        if (seen.has(idx) || this.terrain.tiles[idx] !== TILE.WATER) continue;
-        seen.add(idx);
-        stack.push([nx, ny]);
-      }
-    }
-    return seen;
-  }
-
-  /** The dock that would berth a boat at this tile: on the same water
-   *  body, within 5 tiles, and with a free berth (max 4 boats each). */
-  private servingDock(x: number, y: number): Building | null {
-    const size = WORLD_SIZE;
-    let best: Building | null = null;
-    let bestDist = Infinity;
-    for (const dock of this.state.buildings) {
-      if (dock.kind !== "dock") continue;
-      const berthed = this.state.buildings.filter((b) => b.kind === "fishboat" && b.dockId === dock.id).length;
-      if (berthed >= 4) continue;
-      const body = this.dockWaterBody(dock);
-      if (!body.has(y * size + x)) continue;
-      const [rw, rh] = rotatedFootprint(dock.kind, dock.rot);
-      let dist = Infinity;
-      for (let dy = 0; dy < rh; dy++)
-        for (let dx = 0; dx < rw; dx++)
-          dist = Math.min(dist, Math.max(Math.abs(x - (dock.i + dx)), Math.abs(y - (dock.j + dy))));
-      if (dist > 5 || dist >= bestDist) continue;
-      bestDist = dist;
-      best = dock;
-    }
-    return best;
-  }
-
-  /** A new building; boats remember the dock they berth at. */
+  /** A new building; kind rules do their bookkeeping (boats remember the
+   *  dock they berth at). */
   private newBuilding(kind: BuildingKind, i: number, j: number, rot: number): Building {
     const b: Building = { id: this.state.nextId++, kind, i, j, rot, placedDay: this.state.day };
-    if (kind === "fishboat") {
-      const dock = this.servingDock(i, j);
-      if (dock) b.dockId = dock.id;
-    }
+    rulesFor(kind).onPlaced?.(this.placementContext(), b);
     return b;
-  }
-
-  /** The agent bridge can't click the map: resolve a waiting placement
-   *  the deterministic way — find the best free spot and build there,
-   *  under exactly the same rules. Returns null when nothing pends. */
-  autoPlacePending(): GodResult | null {
-    const pending = this.state.pending;
-    if (!pending) return null;
-    if (pending.kind === "found") {
-      // prefer the shore, but any dry ground will do
-      const spot =
-        this.findSpot("at the water's edge", { preferWater: true, preferEast: false, kind: "town_hall" }) ??
-        this.findSpot("", { preferWater: false, preferEast: false, kind: "town_hall" });
-      if (!spot) {
-        this.state.pending = null;
-        return this.say("No dry ground remains for a founding.");
-      }
-      // the agent doesn't mind a facing — use the one that fits the spot
-      return this.foundCity(this.terrain.originI, this.terrain.originJ, spot.i, spot.j, { ...pending, rot: spot.rot });
-    }
-    const asset = ASSETS[pending.asset];
-    const spot = this.findSpot(asset.needsWater ? "at the water's edge" : "", {
-      preferWater: asset.needsWater,
-      preferEast: false,
-      kind: asset.kind,
-      onWater: asset.kind === "fishboat",
-    });
-    this.state.pending = null;
-    if (!spot) return this.say(`No free ground left for a ${asset.label}.`);
-    const invalid = this.spotInvalid(asset, spot);
-    if (invalid) return this.say(invalid);
-    this.state.credits -= pending.cost;
-    const building: Building = this.newBuilding(asset.kind, spot.i, spot.j, spot.rot);
-    this.state.buildings.push(building);
-      this.stampFootprint(building);
-    this.layPlaza(building);
-    this.layRoad(building);
-    return this.say(
-      `The **${asset.label}** rises at the ${describeSpot(spot, this.terrain)}. ${fmt(asset.cost)} credits spent; ${fmt(this.state.credits)} remain in the treasury. It will stand complete in ${asset.buildDays} day(s).`,
-      { placed: building, tilesChanged: true, creditsChanged: true }
-    );
   }
 
   /** Prerequisites, people and per-population caps for an asset. */  private blockedReason(asset: AssetSpec): string | null {
@@ -1088,6 +1005,84 @@ export class God {
    *  canonical front is the +Y edge; rot turns it exactly like the
    *  GPU's rot2() quarter-turns turn the template). Boats float — no
    *  concrete at all. */
+  /** The patch heightmap per VERTEX (49×49): terrainHeightMap cut by the
+   *  vertex law — each building/concrete square overwrites its four
+   *  corners with the terrace height, each road square with its level.
+   *  THE clientheightmap data (the client also uses these heights to
+   *  seat buildings). Rebuilt from the ledger by replay, so a rebuilt
+   *  God and the live one agree square for square. */
+  patchVertexHeights(): Float32Array {
+    return this.vheights;
+  }
+
+  /** min of a square's four corner vertices (its height by law). */
+  private vMinSquare(x: number, y: number): number {
+    const V = WORLD_SIZE + 1;
+    let z = Infinity;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const vx = x + dx;
+        const vy = y + dy;
+        if (vx < 0 || vy < 0 || vx > WORLD_SIZE || vy > WORLD_SIZE) continue;
+        z = Math.min(z, this.vheights[vy * V + vx]);
+      }
+    }
+    return z;
+  }
+
+  /** Overwrite a square's four corner vertices with z. */
+  private vOverwriteSquare(x: number, y: number, z: number): void {
+    const V = WORLD_SIZE + 1;
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const vx = x + dx;
+        const vy = y + dy;
+        if (vx < 0 || vy < 0 || vx > WORLD_SIZE || vy > WORLD_SIZE) continue;
+        this.vheights[vy * V + vx] = z;
+      }
+    }
+  }
+
+  private vOverwriteSquares(squares: Array<[number, number]>, z: number): void {
+    for (const [x, y] of squares) this.vOverwriteSquare(x, y, z);
+  }
+
+  /** Fresh procedural 49×49 vertex heights for the current window. */
+  private resetVertexHeights(): void {
+    this.vheights = patchHeights(this.state.seed, this.terrain.originI, this.terrain.originJ);
+  }
+
+  /** Replay every placement's vertex overwrites from the ledger — the
+   *  same law layPlaza/layRoad apply live, in placement order (buildings
+   *  by id, then the road squares row-major). */
+  private replayVertexHeights(): void {
+    for (const b of this.state.buildings) {
+      if (b.kind === "fishboat") continue;
+      const [rw, rh] = rotatedFootprint(b.kind, b.rot);
+      const squares: Array<[number, number]> = [];
+      for (let y = b.j; y < b.j + rh; y++) {
+        for (let x = b.i; x < b.i + rw; x++) squares.push([x, y]);
+      }
+      for (const [x, y] of this.frontPlazaTiles(b)) squares.push([x, y]);
+      // the base is the min over the footprint's vertices, as live
+      let base = Infinity;
+      for (let y = b.j; y < b.j + rh; y++) {
+        for (let x = b.i; x < b.i + rw; x++) base = Math.min(base, this.vMinSquare(x, y));
+      }
+      base = Math.min(1, Math.max(0, base));
+      this.vOverwriteSquares(squares, base);
+    }
+    const size = WORLD_SIZE;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (this.terrain.tiles[y * size + x] !== TILE.ROAD) continue;
+        const z = this.vMinSquare(x, y);
+        if (!Number.isFinite(z)) continue;
+        this.vOverwriteSquare(x, y, z);
+      }
+    }
+  }
+
   private layPlaza(building: Building): void {
     if (building.kind === "fishboat") return;
     const [rw, rh] = rotatedFootprint(building.kind, building.rot);
@@ -1107,6 +1102,12 @@ export class God {
     let base = Infinity;
     for (const [x, y] of footprint) base = Math.min(base, this.terrain.heights[local(x, y)]);
     base = Math.min(1, Math.max(0, base));
+
+    // the vertex law: the building's squares overwrite their four corner
+    // vertices with the terrace height (a square's height is the min of
+    // its four vertices; shared corners propagate to the neighbours)
+    this.vOverwriteSquares(footprint, base);
+    this.vOverwriteSquares(plaza, base);
 
     // heightmap cuts in GLOBAL coords: the footprint and the plaza strip
     const oI = this.terrain.originI;
@@ -1413,6 +1414,10 @@ export class God {
       if (this.state.flats.length >= FLATS_CAPACITY) continue;
       this.state.flats.push({ x: oI + x, y: oJ + y, w: 1, d: 1, z, layer: "road" });
       this.terrain.heights[idx] = Math.min(this.terrain.heights[idx], z);
+      // the vertex law: the road square overwrites its four corners with
+      // its level (shared corners carry it into the neighbours, so a road
+      // meets a building's terrace flush automatically)
+      this.vOverwriteSquare(x, y, z);
     }
   }
 
@@ -1420,16 +1425,7 @@ export class God {
    *  same geometry layRoad paints and the placement preview shows. */
   private roadStripTiles(b: { i: number; j: number; kind: BuildingKind; rot: number }): Array<[number, number]> {
     const [rw, rh] = rotatedFootprint(b.kind, b.rot);
-    const [fx, fy] = frontOffset(b.rot);
-    const across = fx !== 0 ? rh : rw;
-    const strip: Array<[number, number]> = [];
-    for (let a = 0; a < across; a++) {
-      strip.push([
-        fx > 0 ? b.i + rw + 1 : fx < 0 ? b.i - 2 : b.i + a,
-        fy > 0 ? b.j + rh + 1 : fy < 0 ? b.j - 2 : b.j + a,
-      ]);
-    }
-    return strip;
+    return roadStripTilesFor({ i: b.i, j: b.j, rot: b.rot }, rw, rh);
   }
 
   /** Chebyshev distance from the nearest of these tiles to the nearest
@@ -1487,7 +1483,7 @@ export class God {
     i: number,
     j: number
   ): { ok: boolean; plaza: Array<[number, number]>; road: Array<[number, number]> } {
-    const onWater = kind === "fishboat";
+    const onWater = rulesFor(kind).onWater === true;
     const spot = { i, j, rot };
     const ok = this.spotInvalid(ASSETS[kind], spot) === null;
     if (onWater || !ok) return { ok, plaza: [], road: [] };
@@ -1607,6 +1603,13 @@ export class God {
           if (opts.onWater) waterNear = true; // it IS the water
           if (wantsWater && !waterNear) continue;
           if (!wantsWater && waterNear && avoidWater) continue;
+          // a dock's ROAD side must stand on dry land — its road strip
+          // (one tile beyond the front plaza) may never be water or leave
+          // the plot. The dock's own rule owns the check; spotInvalid
+          // enforces the same rule, so the finder must only propose spots
+          // that survive it.
+          if (opts.kind === "dock" && rulesFor(opts.kind).validate?.(this.placementContext(), { i, j, rot }))
+            continue;
 
           const ci = i + rw / 2;
           const cj = j + rh / 2;
@@ -1635,25 +1638,8 @@ export class God {
     return [0, 1, 2, 3].map((k) => (start + k) % 4);
   }
 
-  private findAsset(text: string): AssetSpec | null {
-    for (const [kind, names] of ALIASES)
-      if (names.some((n) => text.includes(n))) return ASSETS[kind];
-    return null;
-  }
-
   private say(reply: string, effects: GodResult["effects"] = {}): GodResult {
     return { reply, effects };
-  }
-}
-
-/** Canonical front is the +Y edge; rot turns it exactly like the GPU's
- *  rot2() quarter-turns turn the template (rot2((0,1), 1) = (−1, 0)). */
-function frontOffset(rot: number): [number, number] {
-  switch (rot % 4) {
-    case 1: return [-1, 0];
-    case 2: return [0, -1];
-    case 3: return [1, 0];
-    default: return [0, 1];
   }
 }
 

@@ -142,21 +142,26 @@ milestone and wire it into Syndinerd:
   change the render, and building placement (`build a house at 5,5`)
   triggers a re-bake — zero WebGPU errors or warnings.
 
-## Conflict watch (main work tree `syndinerd-convex`)
+## Merge with `origin/syndinerd-convex` (2026-12-18)
 
-- Main tree has already split buildings into `app/src/buildings/`
-  (`spec.ts`, `registry.ts`, per-kind templates) and added industry kinds
-  (`farm`, `factory`, `shopping_mall`). Our `render/templates.ts` edits
-  (atlas index in `writeInstance`/`expandBuildings`) will need porting to
-  that file; `BUILDING_ATLAS_INDEX` is `Record<string, number>` and
-  `expandBuildings` falls back to atlas cell 0, so new kinds compile but
-  should get their own SVG cells when merged.
-- Main tree already owns debug indices 6/7 (`serverheightmap` /
-  `clientheightmap`) and a richer `setFeature` table plus `/show caps`.
-  We numbered lightmap/radiosity 8/9 to avoid collision; merge the
-  `lightmap` / `radiosity` / `textures` entries into main's feature table
-  and the `/show` map list.
-- Main tree's `world-view.ts` / `ground-clump.ts` / `city-view.tsx` /
-  `page.tsx` have diverged (group-0 binding 6 patch-height texture,
-  feature state, new UI). Our group-1 material bindings are additive, but
-  the surrounding edits will need a manual merge.
+Merged `origin/syndinerd-convex` (`96506c6`) into `syndinerd-graphics` and
+resolved the conflicts:
+- `render/templates.ts` now keeps main's `buildings/` imports and only the
+  GPU expander (with our atlas index in `v3.y`).
+- `world-view.ts` / `ground-clump.ts` keep main's `serverheightmap` (6) /
+  `clientheightmap` (7) debug maps, binding-6 patch-height texture, seed
+  reseed, relief feature and `/show caps`; our lightmap/radiosity are
+  indices 8/9 and `lightmap` / `radiosity` / `textures` were added to the
+  main feature table and caps list.
+- `city-view.tsx` keeps main's handle surface; `page.tsx` now just mounts
+  `SyndinerdApp` (main's command handling already routes `/show` and
+  `/enable`/`/disable` to `WorldView`).
+- Verified after merge: app `tsc --noEmit`, vitest 30/30, economy-check
+  28/28, no-autoplace-check, `next build`, and headless WebGPU run with
+  `/show lightmap|radiosity|clientheightmap|serverheightmap`, `/show caps`,
+  `/disable lightmap` and `/disable|enable relief` — zero WebGPU errors.
+
+Remaining uncommitted work in the main work tree (industry kinds
+`farm`/`factory`/`shopping_mall`, R1 god split) is not on
+`origin/syndinerd-convex`; when it lands, add SVG cells for the new kinds
+(they currently fall back to atlas cell 0) and re-run the checks.

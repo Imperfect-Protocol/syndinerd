@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { God } from "@/lib/economy/god";
 import type { EconomyState, GodResult } from "@/lib/economy/god";
+import { patchHeights } from "@/lib/world/terrain";
 import type { GameEntry } from "@/components/login-dialog";
 
 /**
@@ -35,6 +36,17 @@ export interface Backend {
   state: EconomyState | null;
   send(text: string): Promise<{ reply: string; effects: GodResult["effects"] }>;
   place(claimI: number, claimJ: number, i: number, j: number): Promise<{ reply: string; tilesChanged: boolean }>;
+  /** The patch heightmap as the SERVER derives it (49×49 per-vertex).
+   *  Before founding the caller passes its highlighted claim origin. */
+  terrain(originI?: number, originJ?: number): Promise<PatchTerrain | null>;
+}
+
+export interface PatchTerrain {
+  seed: number;
+  originI: number;
+  originJ: number;
+  /** Row-major 48×48 field heights (metres). */
+  heights: number[];
 }
 
 // ---------------------------------------------------------------- local
@@ -58,12 +70,28 @@ export function useLocalBackend(): Backend {
     return { reply: result.reply, tilesChanged: result.effects.tilesChanged === true };
   }, []);
 
-  return { mode: "local", code: null, playerName: null, seed: null, ready: true, state, send, place };
+  const terrain = useCallback(async (originI?: number, originJ?: number) => {
+    const god = godRef.current!;
+    const s = god.state;
+    const oi = s.founded ? s.originI : (originI ?? s.originI);
+    const oj = s.founded ? s.originJ : (originJ ?? s.originJ);
+    const heights = s.founded
+      ? god.patchVertexHeights() // the live vertex law, placements included
+      : patchHeights(s.seed, oi, oj); // nothing placed yet: pure field
+    return {
+      seed: s.seed,
+      originI: oi,
+      originJ: oj,
+      heights: Array.from(heights),
+    };
+  }, []);
+  return { mode: "local", code: null, playerName: null, seed: null, ready: true, state, send, place, terrain };
 }
 
 // --------------------------------------------------------------- convex
 
 export function useConvexBackend(entry: GameEntry | null): Backend {
+  const convex = useConvex();
   const ensure = useMutation(api.city.ensurePlayer);
   const sendCmd = useMutation(api.city.command);
   const placeCmd = useMutation(api.city.place);
@@ -90,6 +118,7 @@ export function useConvexBackend(entry: GameEntry | null): Backend {
     player ? { playerId: player.id as never } : "skip"
   );
 
+
   const send = useCallback(async (text: string) => {
     if (!player) return { reply: "Still opening your town…", effects: {} as GodResult["effects"] };
     return await sendCmd({ playerId: player.id as never, text });
@@ -109,5 +138,13 @@ export function useConvexBackend(entry: GameEntry | null): Backend {
     state: (city?.state as EconomyState | undefined) ?? null,
     send,
     place,
+    terrain: async (originI?: number, originJ?: number) => {
+      if (!player) return null;
+      return (await convex.query(api.city.terrain, {
+        playerId: player.id as never,
+        originI,
+        originJ,
+      })) as PatchTerrain | null;
+    },
   };
 }

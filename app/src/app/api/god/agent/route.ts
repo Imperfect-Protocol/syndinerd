@@ -2,9 +2,9 @@
 //
 // Body: { "text": "build a house" }
 // The text goes straight into the deterministic God's command parser.
-// A command that waits for a click (founding, `build <building>`) is
-// auto-resolved: the God picks the best free spot under the exact same
-// rules — agent builds are immediate. The response carries the God's
+// Nothing is auto-placed: `build <kind>` without coordinates leaves a
+// pending placement the player clicks on the map; the agent states its
+// own spot with `build <kind> at <x> <y>`. The response carries the God's
 // reply, the effects, and the economy snapshot.
 //
 // Natural-language phrasing is the AGENT's job (it is an LLM): it should
@@ -45,11 +45,7 @@ export async function POST(request: Request) {
   }
 
   const god = serverGod();
-  const result = god.handle(text);
-  // the agent cannot click the map: a pending placement resolves
-  // deterministically (best free spot, same rules as a click)
-  const auto = god.autoPlacePending();
-  const final = auto ?? result;
+  const final = god.handle(text);
   persistGod();
   const snap = god.snapshot();
 
