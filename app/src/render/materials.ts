@@ -43,7 +43,7 @@ export class MaterialResources {
   private plotX = 0;
   private plotY = 0;
   private plotSize = 48;
-  private ambientFloor = 0.18;
+  private ambientFloor = 0.20;
   private lightGain = 2.85;
   private dirty = true;
 

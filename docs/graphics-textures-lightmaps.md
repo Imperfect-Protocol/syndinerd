@@ -112,7 +112,7 @@ milestone and wire it into Syndinerd:
   ground mesh from `TerrainField` (same noise/cuts/relief as the GPU),
   building OBBs from the templates (owner footprint margin prevents
   self-shadowing), and coalesces on-demand bakes (480² direct + 48²
-  radiosity, scale 12, ambient floor 0.18).
+  radiosity, scale 12, 20% ambient floor).
 - `app/src/render/{ground,box,wedge}-clump.ts` — group-1 material
   bindings; textured atlas sampling with per-instance atlas index;
   `albedo × L` in linear space with `L = clamp(Ld·gain + Lb + ambient, 0,
