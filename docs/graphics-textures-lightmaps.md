@@ -94,7 +94,9 @@ milestone and wire it into Syndinerd:
   footprint self-occlusion skip, terrain heightfield ray-march,
   `Ld = V · max(0, N·L)`, r32float storage texture, one submit) and
   `bakeRadiosity` (first-hit source energy, both cosines, `A_s`, `π`,
-  reflectance, energy clamp, Jacobi ping-pong passes, default 48² × 3).
+  reflectance, energy clamp, Jacobi ping-pong passes, default 48² × 3;
+  also stores a lower-resolution ray-traced direct shadow term alongside
+  bounce fill).
 - `tsconfig.node.json` (no DOM lib) + `package.json` typecheck runs both
   web and Node configs; `tsconfig.json` no longer needs `@webgpu/types`.
 

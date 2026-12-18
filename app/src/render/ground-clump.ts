@@ -196,10 +196,10 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(vec3<f32>(v), 1.0);
   }
 
-  // radiosity: the baked bounce map (boosted so faint fill reads)
+  // radiosity: lower-res direct shadow map + bounce fill (2× for contrast)
   if (idx == 9.0) {
     let lb = materialRadioAt(in.world);
-    let v = clamp(lb * 4.0, 0.0, 1.0);
+    let v = clamp(lb * 2.0, 0.0, 1.0);
     return vec4<f32>(vec3<f32>(v), 1.0);
   }
 
