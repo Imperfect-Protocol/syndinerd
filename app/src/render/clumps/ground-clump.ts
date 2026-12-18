@@ -31,6 +31,7 @@ import { NOISE_LAYERS, TILE, WORLD_SIZE } from "@/lib/world/terrain";
 import { TERRAIN_WGSL } from "../terrain-wgsl";
 import type { BuildingRef } from "../templates";
 import { rotatedFootprint } from "@/buildings/registry";
+import { frontPlazaTiles } from "@/buildings/geometry";
 import type { BuildingKind } from "@/buildings/spec";
 import type { MaterialResources } from "../materials";
 
@@ -321,7 +322,14 @@ fn cityVs(@builtin(vertex_index) vi : u32,
 fn cityFs(in : CityOut) -> @location(0) vec4<f32> {
   let concrete = vec3<f32>(0.82, 0.84, 0.88);
   let road = vec3<f32>(0.30, 0.31, 0.34);
-  var c = mix(road, concrete, step(0.5, in.kind));
+  var c : vec3<f32>;
+  if (in.kind > 1.5) {
+    // mud pad under market / farm / dock (PBR dark brown mud layer 7)
+    let pbr = materialSamplePbr(in.world * 0.75, 7);
+    c = select(vec3<f32>(0.36, 0.27, 0.19), pbr.albedo, material.flags.z > 0.5);
+  } else {
+    c = mix(road, concrete, step(0.5, in.kind));
+  }
   if (material.flags.x > 0.5 && materialInPlot(in.world)) {
     c *= materialGroundLight(in.world);
   }
@@ -425,6 +433,7 @@ export class GroundClump extends RenderClump {
   private readonly indexVerts: GpuBuffer;
   private readonly indexData: Float32Array;
   private indexCount = 0;
+  private buildingRefs: BuildingRef[] = [];
 
   constructor(
     private readonly gpu: GpuDevice,
@@ -513,6 +522,7 @@ export class GroundClump extends RenderClump {
   /** The objects for the indexmap: one quad per footprint tile of every
    *  building, inst.z = its object id. Rebuilt whenever buildings change. */
   setObjects(buildings: BuildingRef[], originI: number, originJ: number): void {
+    this.buildingRefs = buildings;
     let n = 0;
     for (const b of buildings) {
       const id = b.id ?? 0;
@@ -534,6 +544,7 @@ export class GroundClump extends RenderClump {
     if (n > 0) {
       this.gpu.queue.writeBuffer(this.indexVerts.raw, 0, this.indexData.subarray(0, n * 4));
     }
+    if (this.cityTiles) this.rebuildCity();
   }
 
   /** The founded plot: its edited tiles become flat overlays. */
@@ -558,6 +569,25 @@ export class GroundClump extends RenderClump {
     }
     const baseI = this.cityOrigin.i;
     const baseJ = this.cityOrigin.j;
+    // Market / Farm / Dock pads are mud instead of concrete (footprint +
+    // front plaza); other buildings keep their concrete.
+    const mud = new Set<number>();
+    const mark = (localX: number, localY: number): void => {
+      if (localX >= 0 && localY >= 0 && localX < WORLD_SIZE && localY < WORLD_SIZE) {
+        mud.add(localY * WORLD_SIZE + localX);
+      }
+    };
+    for (const b of this.buildingRefs) {
+      if (b.kind !== "market" && b.kind !== "farm" && b.kind !== "dock") continue;
+      const kind = b.kind as BuildingKind;
+      const [rw, rh] = rotatedFootprint(kind, b.rot);
+      for (let y = 0; y < rh; y++) {
+        for (let x = 0; x < rw; x++) mark(b.i + x, b.j + y);
+      }
+      for (const [px, py] of frontPlazaTiles({ i: b.i, j: b.j, rot: b.rot }, rw, rh)) {
+        mark(px, py);
+      }
+    }
     let n = 0;
     for (let j = 0; j < WORLD_SIZE; j++) {
       for (let i = 0; i < WORLD_SIZE; i++) {
@@ -566,7 +596,7 @@ export class GroundClump extends RenderClump {
         const o = n * 4;
         this.cityData[o] = baseI + i;
         this.cityData[o + 1] = baseJ + j;
-        this.cityData[o + 2] = t === TILE.CONCRETE ? 1 : 0;
+        this.cityData[o + 2] = t === TILE.ROAD ? 0 : (mud.has(j * WORLD_SIZE + i) ? 2 : 1);
         this.cityData[o + 3] = 0;
         n++;
       }
