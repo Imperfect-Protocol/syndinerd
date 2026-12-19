@@ -66,8 +66,8 @@ export class MaterialResources {
   private plotX = 0;
   private plotY = 0;
   private plotSize = 48;
-  private ambientFloor = 0.30;
-  private radiosityPower = 0.40;
+  private ambientFloor = 0.12;
+  private radiosityPower = 0.64;
   private lightGain = 2.85;
   private visibilityRadius = 200;
   private hazeStart = 50;

@@ -65,9 +65,9 @@ and exposes the existing checkboxes plus:
   both the light maps and the glare pass (effective full resolution when
   off).
 - **Shadow** slider (0–100): ambient runs from 50% at 0 shadow down to
-  0% at full shadow (default 40 → 30% ambient).
+  0% at full shadow (default 76 → 12% ambient).
 - **Light** slider (10–80%): sets the radiosity power uniform
-  (`material.light.z`, default 40%).
+  (`material.light.z`, default 64%).
 
 `CityViewHandle` exposes `graphicsSettings()`, `setKernelSmoothing()` and
 `setLightResolution()`; `game.tsx` polls while the panel is open.

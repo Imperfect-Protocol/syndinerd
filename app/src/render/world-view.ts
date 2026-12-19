@@ -155,9 +155,9 @@ export class WorldView {
   private lightResEnabled = true;
   private lightResDivisorRaw: 1 | 2 | 4 = 2;
   /** Shadow strength 0..100: ambient runs 50% at 0 down to 0% at 100. */
-  private shadow = 40;
+  private shadow = 76;
   /** Radiosity power 10..80 percent. */
-  private lightPower = 40;
+  private lightPower = 64;
   /** Absolute rendered-frame counter, wrapping at 2^32. */
   private frameCount = 0;
   private lastFpsFrames = 0;
