@@ -18,7 +18,8 @@ import type {
   WgpuTexture, WgpuTextureView,
 } from "imperfect-graphics";
 import {
-  PBR_FEATURES, PBR_MATERIALS, PBR_MATERIAL_IDS, PBR_TEXTURE_SIZE,
+  PBR_FEATURE_HEIGHT, PBR_FEATURE_WIDTH, PBR_FEATURES,
+  PBR_MATERIALS, PBR_MATERIAL_IDS, PBR_TEXTURE_SIZE,
 } from "./textures/pbr-materials";
 import { rasterizeSvg } from "./textures/svg-rasterizer";
 
@@ -155,8 +156,9 @@ export class MaterialResources {
         rasterizer: rasterizeSvg, sampler: PBR_SAMPLER, mipLevels: 3,
       });
       const features = await TextureArray.fromSVGs(
-        gpu, PBR_MATERIAL_IDS.map((id) => PBR_FEATURES[id]), size, size,
-        { rasterizer: rasterizeSvg, sampler: FEATURE_SAMPLER },
+        gpu, PBR_MATERIAL_IDS.map((id) => PBR_FEATURES[id]),
+        PBR_FEATURE_WIDTH, PBR_FEATURE_HEIGHT,
+        { rasterizer: rasterizeSvg, sampler: FEATURE_SAMPLER, flipY: false },
       );
       return new MaterialResources(gpu, albedo, normal, roughness, features, true);
     } catch {
@@ -167,7 +169,8 @@ export class MaterialResources {
         sampler: PBR_SAMPLER,
       });
       const featureFallback = (): TextureArray => TextureArray.create(gpu, {
-        width: size, height: size, layers: PBR_MATERIAL_IDS.length,
+        width: PBR_FEATURE_WIDTH, height: PBR_FEATURE_HEIGHT,
+        layers: PBR_MATERIAL_IDS.length,
         format: "rgba8unorm",
         usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
         sampler: FEATURE_SAMPLER,

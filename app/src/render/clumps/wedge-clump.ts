@@ -71,6 +71,7 @@ struct WOut {
   @location(3) world : vec2<f32>,
   @location(4) @interpolate(flat) mat : f32,
   @location(5) worldPos : vec3<f32>,
+  @location(6) @interpolate(flat) front : f32,
 };
 
 ${ROT2_WGSL}
@@ -112,13 +113,15 @@ fn wedgeVs(@builtin(vertex_index) vi : u32,
   out.world = world.xy;
   out.mat = v3.y;
   out.worldPos = world;
+  out.front = 0.0;
   return out;
 }
 
 @fragment
 fn wedgeFeatureFs(out : WOut) -> @location(0) vec4<f32> {
   let base = clamp(i32(out.mat + 0.5), 0, ${materialCount - 1});
-  ${featureOn ? `let f = i32(round(textureSampleLevel(featureArray, featureSamp, out.uv, base, 0.0).r * 255.0 / 8.0));
+  ${featureOn ? `let fuv = vec2<f32>(out.uv.x, out.uv.y * 0.5);
+  let f = i32(round(textureSampleLevel(featureArray, featureSamp, fuv, base, 0.0).r * 255.0 / 8.0));
   let idx = clamp(f, 0, ${materialCount - 1});` : `let idx = base;`}
   return vec4<f32>(f32(idx) / 255.0, 0.0, 0.0, 1.0);
 }

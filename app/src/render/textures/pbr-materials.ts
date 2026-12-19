@@ -82,6 +82,10 @@ export const PBR_MATERIAL_INDEX: Record<PbrMaterialId, number> =
   Object.fromEntries(PBR_MATERIAL_IDS.map((id, i) => [id, i])) as Record<PbrMaterialId, number>;
 
 export const PBR_TEXTURE_SIZE = 48;
+/** Feature maps are two stacked 48×48 layouts: side walls (top) and
+ *  front walls with doors (bottom). */
+export const PBR_FEATURE_WIDTH = 48;
+export const PBR_FEATURE_HEIGHT = 96;
 
 export interface PbrMaterialDefinition {
   id: PbrMaterialId;
@@ -291,20 +295,21 @@ const grainsRough = (() => {
   return svg(parts.join(""));
 })();
 
-// --- dark red wood --------------------------------------------------------
+// --- warm brown wood (formerly too brick-red) -----------------------------
 const woodAlbedo = (() => {
-  const parts = [rect(0, 0, 48, 48, "#5b2521")];
+  const parts = [rect(0, 0, 48, 48, "#6a482c")];
   for (let row = 0; row < 6; row++) {
     const y = row * 8;
-    parts.push(rect(0, y, 48, 7, row % 2 === 0 ? "#612823" : "#55211d"));
-    parts.push(rect(0, y + 7, 48, 1, "#391614"));
+    parts.push(rect(0, y, 48, 7, row % 2 === 0 ? "#755233" : "#5f4027"));
+    parts.push(rect(0, y + 7, 48, 1, "#3a2717"));
     for (let i = 0; i < 5; i++) {
       const yy = y + 1 + ((row * 3 + i * 2) % 6);
-      parts.push(line((i * 13 + row * 7) % 48, yy, ((i * 13 + row * 7) % 48) + 12, yy + 0.4, i % 2 ? "#76342d" : "#461a17", 0.8, `opacity="0.7"`));
+      parts.push(line((i * 13 + row * 7) % 48, yy, ((i * 13 + row * 7) % 48) + 12, yy + 0.4,
+        i % 2 ? "#916b44" : "#4b3220", 0.8, `opacity="0.7"`));
     }
   }
-  parts.push(dot(14, 20, 2.2, "#431815"));
-  parts.push(dot(34, 36, 1.8, "#431815"));
+  parts.push(dot(14, 20, 2.2, "#3f2b1a"));
+  parts.push(dot(34, 36, 1.8, "#3f2b1a"));
   return svg(parts.join(""));
 })();
 
@@ -323,12 +328,12 @@ const woodNormal = (() => {
 })();
 
 const woodRough = (() => {
-  const parts = [rect(0, 0, 48, 48, "#9c9c9c")];
+  const parts = [rect(0, 0, 48, 48, "#a2a2a2")];
   for (let row = 0; row < 6; row++) {
-    parts.push(rect(0, row * 8 + 7, 48, 1, "#c8c8c8"));
+    parts.push(rect(0, row * 8 + 7, 48, 1, "#cecece"));
     for (let i = 0; i < 4; i++) {
       const yy = row * 8 + 2 + ((row + i * 2) % 5);
-      parts.push(line((i * 15 + row * 5) % 48, yy, ((i * 15 + row * 5) % 48) + 10, yy, i % 2 ? "#b2b2b2" : "#868686", 0.8, `opacity="0.6"`));
+      parts.push(line((i * 15 + row * 5) % 48, yy, ((i * 15 + row * 5) % 48) + 10, yy, i % 2 ? "#b8b8b8" : "#8c8c8c", 0.8, `opacity="0.6"`));
     }
   }
   return svg(parts.join(""));
@@ -917,91 +922,106 @@ export const PBR_MATERIALS: Record<PbrMaterialId, PbrMaterialDefinition> = {
 };
 
 // --- Feature maps --------------------------------------------------------
-// Each material has a feature map deciding which material layer is used at
-// each fragment. Values encode material index * 8 in the red channel so
-// crisp, nearest-sampled texels survive rasterization (up to 31 layers).
+// Each material has a 48×96 feature map deciding which material layer is
+// used at each fragment: top 48×48 = side walls, bottom 48×48 = front wall
+// with door. Values encode material index * 8 in the red channel so crisp,
+// nearest-sampled texels survive rasterization (up to 31 layers).
 const featureSvg = (body: string): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" shape-rendering="crispEdges">${body}</svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="96" viewBox="0 0 48 96" shape-rendering="crispEdges">${body}</svg>`;
 const featureColor = (id: PbrMaterialId): string => {
   const v = PBR_MATERIAL_INDEX[id] * 8;
   const h = v.toString(16).padStart(2, "0");
   return `#${h}${h}${h}`;
 };
 const featureConst = (id: PbrMaterialId): string =>
-  featureSvg(rect(0, 0, 48, 48, featureColor(id)));
-const featureWindows = (base: PbrMaterialId, frame: PbrMaterialId): string => {
-  const parts = [rect(0, 0, 48, 48, featureColor(base))];
-  for (const x of [7, 27]) {
-    parts.push(rect(x, 12, 14, 22, featureColor(frame)));
-    parts.push(rect(x + 2, 14, 10, 18, featureColor("window_glass")));
-    parts.push(rect(x + 6, 14, 2, 18, featureColor(frame)));
-    parts.push(rect(x + 2, 22, 10, 2, featureColor(frame)));
-  }
-  return featureSvg(parts.join(""));
+  featureSvg(rect(0, 0, 48, 96, featureColor(id)));
+const featureWindow = (
+  parts: string[], x: number, y: number, w: number, h: number, frame: PbrMaterialId,
+): void => {
+  parts.push(rect(x, y, w, h, featureColor(frame)));
+  parts.push(rect(x + 1, y + 1, w - 2, h - 2, featureColor("window_glass")));
+  if (w >= 10) parts.push(rect(x + Math.floor(w / 2) - 1, y + 1, 2, h - 2, featureColor(frame)));
+  if (h >= 12) parts.push(rect(x + 1, y + Math.floor(h / 2) - 1, w - 2, 2, featureColor(frame)));
 };
-const featureWindowsTall = (base: PbrMaterialId, frame: PbrMaterialId): string => {
-  const parts = [rect(0, 0, 48, 48, featureColor(base))];
-  for (const x of [9, 27]) {
-    parts.push(rect(x, 7, 12, 32, featureColor(frame)));
-    parts.push(rect(x + 2, 9, 8, 28, featureColor("window_glass")));
-    parts.push(rect(x + 5, 9, 2, 28, featureColor(frame)));
-    parts.push(rect(x + 2, 17, 8, 2, featureColor(frame)));
-    parts.push(rect(x + 2, 27, 8, 2, featureColor(frame)));
-  }
+const featureWall = (
+  base: PbrMaterialId,
+  frame: PbrMaterialId,
+  door: PbrMaterialId,
+  doorFrame: PbrMaterialId,
+  knob: PbrMaterialId,
+  glazed = false,
+): string => {
+  const parts = [rect(0, 0, 48, 96, featureColor(base))];
+  // Side-wall layout (top half): two windows.
+  featureWindow(parts, 7, 12, 14, 22, frame);
+  featureWindow(parts, 27, 12, 14, 22, frame);
+  // Front-wall layout (bottom half): windows + entrance door.
+  const o = 48;
+  featureWindow(parts, 3, o + 13, 10, 18, frame);
+  featureWindow(parts, 35, o + 13, 10, 18, frame);
+  parts.push(rect(17, o + 18, 14, 27, featureColor(doorFrame)));
+  parts.push(rect(19, o + 20, 10, 25, featureColor(door)));
+  parts.push(rect(23, o + 20, 2, 25, featureColor(doorFrame)));
+  if (!glazed) parts.push(rect(19, o + 31, 10, 2, featureColor(doorFrame)));
+  parts.push(rect(26, o + 32, 2, 2, featureColor(knob)));
   return featureSvg(parts.join(""));
 };
 const featurePortholes = (base: PbrMaterialId, frame: PbrMaterialId): string => {
-  const parts = [rect(0, 0, 48, 48, featureColor(base))];
-  parts.push(rect(0, 0, 48, 4, featureColor("navy_painted_metal")));
-  for (const x of [6, 20, 34]) {
-    parts.push(rect(x, 16, 9, 9, featureColor(frame)));
-    parts.push(rect(x + 2, 18, 5, 5, featureColor("window_glass")));
+  const parts = [rect(0, 0, 48, 96, featureColor(base))];
+  for (const o of [0, 48]) {
+    parts.push(rect(0, o + 44, 48, 4, featureColor("red_painted_metal")));
+    for (const x of [6, 20, 34]) {
+      parts.push(rect(x, o + 16, 9, 9, featureColor(frame)));
+      parts.push(rect(x + 2, o + 18, 5, 5, featureColor("window_glass")));
+    }
   }
   return featureSvg(parts.join(""));
 };
 const featureHull = (base: PbrMaterialId): string => {
-  const parts = [
-    rect(0, 0, 48, 48, featureColor(base)),
-    rect(0, 40, 48, 8, featureColor("white_paint")),
-    rect(0, 39, 48, 1, featureColor("navy_painted_metal")),
-    rect(0, 0, 48, 3, featureColor("dark_timber")),
-  ];
+  const parts = [rect(0, 0, 48, 96, featureColor(base))];
+  for (const o of [0, 48]) {
+    parts.push(rect(0, o + 40, 48, 8, featureColor("white_paint")));
+    parts.push(rect(0, o + 39, 48, 1, featureColor("navy_painted_metal")));
+    parts.push(rect(0, o + 0, 48, 3, featureColor("dark_timber")));
+  }
   return featureSvg(parts.join(""));
 };
 const featureSkylight = (base: PbrMaterialId): string => {
-  const parts = [rect(0, 0, 48, 48, featureColor(base))];
+  const parts = [rect(0, 0, 48, 96, featureColor(base))];
   parts.push(rect(18, 18, 12, 12, featureColor("dark_timber")));
   parts.push(rect(20, 20, 8, 8, featureColor("window_glass")));
   return featureSvg(parts.join(""));
 };
 const featurePitch = (): string => {
-  const parts = [rect(0, 0, 48, 48, featureColor("stadium_pitch"))];
+  const parts = [rect(0, 0, 48, 96, featureColor("stadium_pitch"))];
   const line = featureColor("white_paint");
-  parts.push(rect(2, 2, 44, 2, line));
-  parts.push(rect(2, 44, 44, 2, line));
-  parts.push(rect(2, 2, 2, 44, line));
-  parts.push(rect(44, 2, 2, 44, line));
-  parts.push(rect(23, 2, 2, 44, line));
-  parts.push(rect(13, 2, 2, 9, line));
-  parts.push(rect(33, 2, 2, 9, line));
-  parts.push(rect(13, 11, 22, 2, line));
-  parts.push(rect(13, 37, 2, 9, line));
-  parts.push(rect(33, 37, 2, 9, line));
-  parts.push(rect(13, 35, 22, 2, line));
+  for (const o of [0, 48]) {
+    parts.push(rect(2, o + 2, 44, 2, line));
+    parts.push(rect(2, o + 44, 44, 2, line));
+    parts.push(rect(2, o + 2, 2, 44, line));
+    parts.push(rect(44, o + 2, 2, 44, line));
+    parts.push(rect(23, o + 2, 2, 44, line));
+    parts.push(rect(13, o + 2, 2, 9, line));
+    parts.push(rect(33, o + 2, 2, 9, line));
+    parts.push(rect(13, o + 11, 22, 2, line));
+    parts.push(rect(13, o + 37, 2, 9, line));
+    parts.push(rect(33, o + 37, 2, 9, line));
+    parts.push(rect(13, o + 35, 22, 2, line));
+  }
   return featureSvg(parts.join(""));
 };
 const featureParkPath = (): string => {
-  const parts = [rect(0, 0, 48, 48, featureColor("park_lawn"))];
+  const parts = [rect(0, 0, 48, 96, featureColor("park_lawn"))];
   parts.push(rect(21, 0, 6, 48, featureColor("pale_stone_masonry")));
   parts.push(rect(0, 21, 48, 6, featureColor("pale_stone_masonry")));
   return featureSvg(parts.join(""));
 };
 
 export const PBR_FEATURES: Record<PbrMaterialId, string> = {
-  dark_red_brick: featureWindows("dark_red_brick", "dark_timber"),
+  dark_red_brick: featureWall("dark_red_brick", "dark_timber", "dark_red_wood", "dark_timber", "gold_trim"),
   dark_grey_metal_roof: featureConst("dark_grey_metal_roof"),
-  white_grey_concrete_smooth: featureWindows("white_grey_concrete_smooth", "dark_grey_metal_roof"),
-  white_grey_concrete_rough: featureWindows("white_grey_concrete_rough", "dark_grey_metal_roof"),
+  white_grey_concrete_smooth: featureWall("white_grey_concrete_smooth", "dark_grey_metal_roof", "window_glass", "dark_grey_metal_roof", "gold_trim", true),
+  white_grey_concrete_rough: featureWall("white_grey_concrete_rough", "dark_grey_metal_roof", "corrugated_metal", "dark_grey_metal_roof", "dark_grey_metal_roof"),
   plains_grains: featureConst("plains_grains"),
   dark_red_wood: featureConst("dark_red_wood"),
   dark_grey_tarmac: featureConst("dark_grey_tarmac"),
@@ -1009,12 +1029,12 @@ export const PBR_FEATURES: Record<PbrMaterialId, string> = {
   dark_green_grass: featureConst("dark_green_grass"),
   dark_blue_wavy_water: featureConst("dark_blue_wavy_water"),
   window_glass: featureConst("window_glass"),
-  pale_stone_masonry: featureWindowsTall("pale_stone_masonry", "dark_timber"),
+  pale_stone_masonry: featureWall("pale_stone_masonry", "dark_timber", "dark_red_wood", "dark_timber", "gold_trim"),
   red_clay_tiles: featureSkylight("red_clay_tiles"),
   slate_roof: featureConst("slate_roof"),
   corrugated_metal: featureConst("corrugated_metal"),
-  white_plaster: featureWindows("white_plaster", "dark_grey_metal_roof"),
-  cream_stucco: featureWindows("cream_stucco", "dark_timber"),
+  white_plaster: featureWall("white_plaster", "dark_grey_metal_roof", "window_glass", "dark_grey_metal_roof", "gold_trim", true),
+  cream_stucco: featureWall("cream_stucco", "dark_timber", "dark_timber", "dark_timber", "dark_grey_metal_roof"),
   dark_timber: featureConst("dark_timber"),
   canvas_awning: featureConst("canvas_awning"),
   farm_crops: featureConst("farm_crops"),
@@ -1026,7 +1046,7 @@ export const PBR_FEATURES: Record<PbrMaterialId, string> = {
   red_painted_metal: featureConst("red_painted_metal"),
   navy_painted_metal: featureConst("navy_painted_metal"),
   gold_trim: featureConst("gold_trim"),
-  charcoal_plaster: featureWindows("charcoal_plaster", "gold_trim"),
+  charcoal_plaster: featureWall("charcoal_plaster", "gold_trim", "window_glass", "gold_trim", "gold_trim", true),
   teal_painted_metal: featureConst("teal_painted_metal"),
   white_paint: featureConst("white_paint"),
 };
