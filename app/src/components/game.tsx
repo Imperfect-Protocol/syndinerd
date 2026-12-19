@@ -5,7 +5,9 @@ import CityView from "@/components/city-view";
 import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
 import CompassRose from "@/components/compass-rose";
+import SettingsPanel from "@/components/settings-panel";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
+import type { FeatureState } from "@/components/city-view";
 import { ASSETS, EconomyState, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/buildings/registry";
 import { patchHeights } from "@/lib/world/terrain";
@@ -67,6 +69,8 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [tilesVersion, setTilesVersion] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [featureStates, setFeatureStates] = useState<FeatureState[]>([]);
   const cityRef = useRef<CityViewHandle | null>(null);
   const didDemo = useRef(false);
   const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
@@ -91,6 +95,22 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [cancelPick]);
+
+  // Keep the settings checkboxes in sync while the panel is open (the
+  // chat /enable and /disable commands share the same toggles).
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const tick = () => setFeatureStates(cityRef.current?.featureStates() ?? []);
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [settingsOpen]);
+
+  const toggleFeature = useCallback((key: string, on: boolean) => {
+    cityRef.current?.setFeature(key, on);
+    setFeatureStates((prev) =>
+      prev.map((feature) => (feature.key === key ? { ...feature, on } : feature)));
+  }, []);
 
   const send = useCallback(
     async (text: string) => {
@@ -244,7 +264,10 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         busy={busy}
         onCentre={() => cityRef.current?.centre()}
         getFocus={() => cityRef.current?.focus() ?? [0, 0]}
+        settingsOpen={settingsOpen}
+        onToggleSettings={() => setSettingsOpen((open) => !open)}
       />
+      <SettingsPanel open={settingsOpen} features={featureStates} onToggle={toggleFeature} />
       <CompassRose
         getYaw={() => cityRef.current?.getViewYaw() ?? -Math.PI / 4}
         getElevation={() => cityRef.current?.getViewElevation() ?? 1.0}

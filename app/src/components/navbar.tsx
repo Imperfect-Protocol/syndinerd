@@ -21,9 +21,12 @@ interface Props {
   seed?: number | null;
   /** The keccak256 code — the key to this town, shared with the agent. */
   code?: string | null;
+  /** Graphics-settings panel open state + toggle. */
+  settingsOpen?: boolean;
+  onToggleSettings?: () => void;
 }
 
-export default function Navbar({ credits, day, population, employed, onCentre, getFocus, onAdvanceDay, busy, playerName, seed, code }: Props) {
+export default function Navbar({ credits, day, population, employed, onCentre, getFocus, onAdvanceDay, busy, playerName, seed, code, settingsOpen = false, onToggleSettings }: Props) {
   const [copied, setCopied] = useState(false);
   const [seedCopied, setSeedCopied] = useState(false);
   const [focus, setFocus] = useState<[number, number]>([0, 0]);
@@ -130,6 +133,18 @@ export default function Navbar({ credits, day, population, employed, onCentre, g
           <span className="label">Credits</span>
           <span className="value">{credits.toLocaleString("en-US")}</span>
         </div>
+        {onToggleSettings && (
+          <button
+            type="button"
+            className={settingsOpen ? "nav-btn settings-btn active" : "nav-btn settings-btn"}
+            onClick={onToggleSettings}
+            aria-label="Graphics settings"
+            aria-expanded={settingsOpen}
+            title="Graphics settings"
+          >
+            ⚙
+          </button>
+        )}
       </div>
     </nav>
   );

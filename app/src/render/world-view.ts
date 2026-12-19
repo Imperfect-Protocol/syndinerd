@@ -140,7 +140,7 @@ export class WorldView {
   /** The renderer's feature toggles — /enable and /disable switch these
    *  live. Relief is ON by default in composite view (the world reads as
    *  gentle country, not a flat chart); debug maps always flatten. */
-  private features: RenderFeatures = { ...DEFAULT_FEATURES, relief: true };
+  private features: RenderFeatures = { ...DEFAULT_FEATURES, relief: true, glare: true };
 
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
@@ -591,6 +591,20 @@ export class WorldView {
     return `${on ? "Enabled" : "Disabled"} **${hit.label}**. Say \`/show caps\` for the full list.`;
   }
 
+  /** The graphics-effect checkboxes for the settings panel. */
+  featureStates(): Array<{ key: string; label: string; on: boolean }> {
+    const f = this.features;
+    return [
+      { key: "lightmap", label: "Light map", on: this.materials.flags.lightmap },
+      { key: "radiosity", label: "Radiosity", on: this.materials.flags.radiosity },
+      { key: "textures", label: "PBR textures", on: this.materials.flags.textures },
+      { key: "haze", label: "Haze", on: f.haze },
+      { key: "relief", label: "Relief mapping", on: f.relief },
+      { key: "glare", label: "Specular glare", on: f.glare },
+      { key: "checker", label: "Ground checker", on: f.checker },
+    ];
+  }
+
   /** The feature toggles, one line each — /show caps. */
   featureCaps(): string {
     const f = this.features;
@@ -837,7 +851,7 @@ export class WorldView {
     });
     this.scene.draw(pass);
     pass.end();
-    if (!debugActive) {
+    if (!debugActive && this.features.glare) {
       this.glare.render(encoder, canvasView, this.depthView, this.boxes, this.wedges);
     }
     this.gpu.queue.submit([encoder.finish()]);

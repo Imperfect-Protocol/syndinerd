@@ -25,11 +25,19 @@ export interface PlacementPreview {
   tiles?: Array<[number, number]>;
 }
 
+export interface FeatureState {
+  key: string;
+  label: string;
+  on: boolean;
+}
+
 export interface CityViewHandle {
   centre(): void;
   goto(x: number, y: number): void;
   /** Current camera focus in world tile coords (rounded). */
   focus(): [number, number];
+  /** Current graphics-effect checkbox states for the settings panel. */
+  featureStates(): FeatureState[];
   /** Current camera yaw in radians (for the compass rose). */
   getViewYaw(): number;
   /** Current camera elevation in radians (for the compass rose). */
@@ -109,6 +117,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     centre: () => viewRef.current?.centre(),
     goto: (x, y) => viewRef.current?.goto(x, y),
     focus: () => viewRef.current?.focus() ?? [0, 0],
+    featureStates: () => viewRef.current?.featureStates() ?? [],
     getViewYaw: () => viewRef.current?.viewYaw() ?? -Math.PI / 4,
     getViewElevation: () => viewRef.current?.viewElevation() ?? 1.0,
     beginPlacement: (kind, rot, preview) =>

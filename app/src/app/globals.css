@@ -36,6 +36,76 @@ html, body {
 .world-canvas.dragging { cursor: grabbing; }
 .world-canvas.placing { cursor: crosshair; }
 
+/* ---------- settings button + sliding graphics panel ---------- */
+.settings-btn {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+  font-size: 16px;
+}
+.settings-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.settings-panel {
+  position: fixed;
+  top: 60px;
+  right: 18px;
+  width: 230px;
+  z-index: 30;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transform-origin: top right;
+  transform: translateY(-10px) scale(0.98);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 180ms ease, opacity 160ms ease, visibility 0s linear 180ms;
+}
+.settings-panel.open {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform 200ms ease, opacity 160ms ease, visibility 0s;
+}
+.settings-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.settings-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.settings-sub { font-size: 10px; color: var(--text-dim); }
+.settings-list { display: flex; flex-direction: column; gap: 2px; }
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.settings-row:hover { background: rgba(255, 255, 255, 0.06); }
+.settings-row input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.settings-label { font-size: 13px; color: var(--text); }
+
 /* ---------- compass rose (right upper corner below the navbar) ---------- */
 .compass-rose {
   position: fixed;
