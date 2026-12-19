@@ -137,14 +137,16 @@ fn boxVs(@builtin(vertex_index) vi : u32,
   out.world = world.xy;
   out.mat = v3.y;
   out.worldPos = world;
-  out.front = select(0.0, 1.0, n.y > 0.5);
+  // Doors only on the ground-level front (+Y) wall, never on towers/upper parts.
+  out.front = select(0.0, 1.0, n.y > 0.5 && v0.w <= 0.05 && v2.x <= 1.25);
   return out;
 }
 
 @fragment
 fn boxFeatureFs(out : BOut) -> @location(0) vec4<f32> {
   let base = clamp(i32(out.mat + 0.5), 0, ${materialCount - 1});
-  ${featureOn ? `let faceV = select(out.uv.y * 0.5, 0.5 + out.uv.y * 0.5, out.front > 0.5);
+  ${featureOn ? `let fy = 1.0 - out.uv.y;
+  let faceV = select(fy * 0.5, 0.5 + fy * 0.5, out.front > 0.5);
   let fuv = vec2<f32>(out.uv.x, faceV);
   let f = i32(round(textureSampleLevel(featureArray, featureSamp, fuv, base, 0.0).r * 255.0 / 8.0));
   let idx = clamp(f, 0, ${materialCount - 1});` : `let idx = base;`}

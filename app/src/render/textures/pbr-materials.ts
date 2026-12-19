@@ -1013,11 +1013,11 @@ const featureWall = (
   const o = 48;
   featureWindow(parts, 3, o + 13, 10, 18, frame);
   featureWindow(parts, 35, o + 13, 10, 18, frame);
-  parts.push(rect(17, o + 18, 14, 27, featureColor(doorFrame)));
-  parts.push(rect(19, o + 20, 10, 25, featureColor(door)));
-  parts.push(rect(23, o + 20, 2, 25, featureColor(doorFrame)));
-  if (!glazed) parts.push(rect(19, o + 31, 10, 2, featureColor(doorFrame)));
-  parts.push(rect(26, o + 32, 2, 2, featureColor(knob)));
+  parts.push(rect(17, o + 18, 14, 29, featureColor(doorFrame)));
+  parts.push(rect(19, o + 20, 10, 27, featureColor(door)));
+  parts.push(rect(23, o + 20, 2, 27, featureColor(doorFrame)));
+  if (!glazed) parts.push(rect(19, o + 32, 10, 2, featureColor(doorFrame)));
+  parts.push(rect(26, o + 34, 2, 2, featureColor(knob)));
   return featureSvg(parts.join(""));
 };
 const featurePortholes = (base: PbrMaterialId, frame: PbrMaterialId): string => {
