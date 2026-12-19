@@ -759,3 +759,13 @@ Added view-frustum culling and 3-level mipmaps: building box/wedge instances are
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Added building self-shadows via a 1024² orthographic sun-depth `ShadowMap` baked on demand (when buildings, relief or sun change) over all box/wedge parts, with `materialSelfShadow` sampling using unrolled 3×3 PCF and surface bias in building base/glare shaders. Verified library/app typechecks, vitest 70/70, `next build`, and headless Chrome WebGPU against `?code=0x09cc50d1889de701` with zero console or GPU validation errors.
+
+## graphics-soft-self-shadows
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-19
+- **Status:** Done
+- **Completed:** 2026-12-19
+- **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
+
+Upgraded the sun self-shadow map to 5 depth layers rendered from sun directions jittered by 0.5° in the sun tangent plane; building shaders accumulate light across the 5 directions and apply a 3×3 smoothing kernel [1 2 1; 2 4 2; 1 2 1]/16. Verified library/app typechecks, vitest 70/70, `next build`, and headless Chrome WebGPU with `?code=0x09cc50d1889de701` — zero GPU errors.
