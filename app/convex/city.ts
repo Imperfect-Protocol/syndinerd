@@ -287,7 +287,7 @@ export const place = mutation({
   handler: async (ctx, { playerId, claimI, claimJ, i, j }) => {
     const city = await cityFor(ctx, playerId);
     if (!city) {
-      return { reply: "No city answers that pairing.", tilesChanged: false };
+      return { reply: "No city answers that pairing.", tilesChanged: false, placed: null };
     }
     const god = new God(city.state as Partial<EconomyState>);
     const result = god.placeAt(claimI, claimJ, i, j);
@@ -295,6 +295,10 @@ export const place = mutation({
     await ctx.db.patch(city._id, { state, updatedAt: Date.now() });
     const player = await ctx.db.get(playerId);
     if (player) await bumpWorld(ctx, player.seed, state.day);
-    return { reply: result.reply, tilesChanged: result.effects.tilesChanged === true };
+    return {
+      reply: result.reply,
+      tilesChanged: result.effects.tilesChanged === true,
+      placed: result.effects.placed ?? null,
+    };
   },
 });

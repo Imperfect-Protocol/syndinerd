@@ -26,7 +26,11 @@ export function useLocalBackend(): Backend {
     const god = godRef.current!;
     const result = god.placeAt(claimI, claimJ, i, j);
     setState(god.snapshot());
-    return { reply: result.reply, tilesChanged: result.effects.tilesChanged === true };
+    return {
+      reply: result.reply,
+      tilesChanged: result.effects.tilesChanged === true,
+      placed: result.effects.placed ?? null,
+    };
   }, []);
 
   const terrain = useCallback(async (originI?: number, originJ?: number) => {

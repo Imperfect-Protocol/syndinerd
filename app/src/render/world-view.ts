@@ -961,6 +961,30 @@ export class WorldView {
     this.requestRender();
   }
 
+  /** Project a world tile position to client screen pixels (for DOM
+   *  placement cost balloons). */
+  projectTile(x: number, y: number): [number, number] | null {
+    const z = (this.config.relief ? elevationOf(this.field.heightAt(x, y)) : 0) + 0.6;
+    const vp = this.iso.viewProj;
+    const cx = vp[0] * x + vp[4] * y + vp[8] * z + vp[12];
+    const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
+    const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+    if (cw <= 1e-5) return null;
+    const nx = cx / cw;
+    const ny = cy / cw;
+    const rect = this.canvas.getBoundingClientRect();
+    return [
+      rect.left + (nx * 0.5 + 0.5) * rect.width,
+      rect.top + (0.5 - ny * 0.5) * rect.height,
+    ];
+  }
+
+  /** Glow the placed footprint/claim tiles for a moment. */
+  flashPlacement(tiles: Array<[number, number]>, aux: Array<[number, number]>): void {
+    this.highlight.startFlash(tiles, aux, performance.now());
+    this.overlayDirty = true;
+  }
+
   /** Current camera focus in world tile coords (rounded). */
   focus(): [number, number] {
     return [Math.round(this.iso.focus[0]), Math.round(this.iso.focus[1])];
@@ -1003,6 +1027,7 @@ export class WorldView {
   render(nowMs: number): void {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null || this.sceneView === null) return;
+    if (this.highlight.updateFlash(nowMs)) this.overlayDirty = true;
     const rate = this.config.animationRate;
     const animate = this.config.animation && rate > 0;
     if (!animate && !this.renderDirty && !this.overlayDirty) return;

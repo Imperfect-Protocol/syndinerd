@@ -15,7 +15,11 @@ export interface Backend {
   /** The authoritative ledger. */
   state: EconomyState | null;
   send(text: string): Promise<{ reply: string; effects: GodResult["effects"] }>;
-  place(claimI: number, claimJ: number, i: number, j: number): Promise<{ reply: string; tilesChanged: boolean }>;
+  place(claimI: number, claimJ: number, i: number, j: number): Promise<{
+    reply: string;
+    tilesChanged: boolean;
+    placed?: GodResult["effects"]["placed"] | null;
+  }>;
   /** The patch heightmap as the SERVER derives it (49×49 per-vertex).
    *  Before founding the caller passes its highlighted claim origin. */
   terrain(originI?: number, originJ?: number): Promise<PatchTerrain | null>;

@@ -197,6 +197,11 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         //    mutation; the LLM never touches credits either way.
         const result = await backend.send(text);
         if (result.effects.tilesChanged) setTilesVersion((v) => v + 1);
+        if (result.effects.placed) {
+          cityRef.current?.celebratePlacement(
+            result.effects.placed, ASSETS[result.effects.placed.kind].cost,
+          );
+        }
         const picking = !!result.effects.select;
         if (picking) {
           if (chatWasOpenBeforePick.current === null) chatWasOpenBeforePick.current = open;
@@ -247,6 +252,9 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
       if (wasOpenBeforePick === true) setOpen(true);
       const result = await backend.place(claimI, claimJ, globalI - claimI, globalJ - claimJ);
       if (result.tilesChanged) setTilesVersion((v) => v + 1);
+      if (result.placed) {
+        cityRef.current?.celebratePlacement(result.placed, ASSETS[result.placed.kind].cost);
+      }
       setMessages((prev) => [...prev, { role: "god", text: result.reply }]);
     },
     [backend]

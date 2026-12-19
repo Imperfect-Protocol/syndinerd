@@ -839,3 +839,13 @@ Added Animation checkbox and compile-time static grass/water shader variant; wit
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Changed animation framerate slider steps to 0, 1/32, 1/16, 1/8, 1/4, 1/2, 1 (0%, 3.125%, 6.25%, 12.5%, 25%, 50%, 100%) with frame-stride skipping in WorldView. Verified typecheck, vitest 70/70, `next build`, and headless Chrome WebGPU — zero errors.
+
+## graphics-placement-celebration
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-19
+- **Status:** Done
+- **Completed:** 2026-12-19
+- **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
+
+Added placement celebration animations: a floating cost balloon ($cost) rises above the construction site for 3 seconds, and the selected footprint/plaza/road tiles briefly glow via HighlightClump flash intensity (works over the retained still even with Animation off). Backend.place now returns the placed building so click placements can trigger the celebration. Verified typecheck, vitest 70/70, `next build`, and headless Chrome WebGPU (cost float appears and clears after 3s, zero GPU errors).

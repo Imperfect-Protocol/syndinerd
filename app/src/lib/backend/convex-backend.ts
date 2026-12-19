@@ -49,7 +49,7 @@ export function useConvexBackend(entry: GameEntry | null): Backend {
   }, [player, sendCmd]);
 
   const place = useCallback(async (claimI: number, claimJ: number, i: number, j: number) => {
-    if (!player) return { reply: "Still opening your town…", tilesChanged: false };
+    if (!player) return { reply: "Still opening your town…", tilesChanged: false, placed: null };
     return await placeCmd({ playerId: player.id as never, claimI, claimJ, i, j });
   }, [player, placeCmd]);
 

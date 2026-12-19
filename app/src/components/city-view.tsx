@@ -6,6 +6,8 @@ import { DEFAULT_ELEVATION } from "@/render/view-model";
 import { Terrain } from "@/lib/world/terrain";
 import { Building, BuildingKind } from "@/lib/economy/god";
 import type { FlatPatch } from "@/lib/world/terrain";
+import { rotatedFootprint, rulesFor } from "@/buildings/registry";
+import { frontPlazaTiles, roadStripTiles } from "@/buildings/geometry";
 
 interface Props {
   terrain: Terrain;
@@ -80,6 +82,8 @@ export interface CityViewHandle {
   claimOrigin(): [number, number];
   /** The active debug map name ("composite" when normal). */
   getDebugMap(): string;
+  /** Animate a just-placed building: floating cost balloon and tile glow. */
+  celebratePlacement(building: Building, cost: number): void;
 }
 
 /** The balloon's text with its numerals in gold — the same emphasis the
@@ -108,6 +112,13 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   const [rendering, setRendering] = useState(true);
   /** The hover balloon: the building's numbers, following the cursor. */
   const [balloon, setBalloon] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [costFloats, setCostFloats] = useState<Array<{ id: number; x: number; y: number; text: string }>>([]);
+  const costId = useRef(0);
+  const costTimers = useRef<number[]>([]);
+  useEffect(() => () => {
+    for (const timer of costTimers.current) window.clearTimeout(timer);
+    costTimers.current = [];
+  }, []);
   const inspectRef = useRef(inspect);
   inspectRef.current = inspect;
   /** Bumped once the GPU view exists — the sync effects below depend on
@@ -163,6 +174,35 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     featureCaps: () => viewRef.current?.featureCaps() ?? "The GPU world is not ready yet.",
     claimOrigin: () => viewRef.current?.claimOrigin() ?? [0, 0],
     getDebugMap: () => viewRef.current?.getDebugMap() ?? "composite",
+    celebratePlacement: (building, cost) => {
+      const t = terrainRef.current;
+      const oi = t.originI;
+      const oj = t.originJ;
+      const kind = building.kind as BuildingKind;
+      const [rw, rh] = rotatedFootprint(kind, building.rot);
+      const tiles: Array<[number, number]> = [];
+      for (let j = 0; j < rh; j++) {
+        for (let i = 0; i < rw; i++) tiles.push([oi + building.i + i, oj + building.j + j]);
+      }
+      const aux: Array<[number, number]> = [];
+      if (!rulesFor(kind).onWater) {
+        const spot = { i: building.i, j: building.j, rot: building.rot };
+        for (const [x, y] of frontPlazaTiles(spot, rw, rh)) aux.push([oi + x, oj + y]);
+        for (const [x, y] of roadStripTiles(spot, rw, rh)) aux.push([oi + x, oj + y]);
+      }
+      viewRef.current?.flashPlacement(tiles, aux);
+      const pt = viewRef.current?.projectTile(oi + building.i + rw / 2, oj + building.j + rh / 2);
+      if (!pt) return;
+      const id = ++costId.current;
+      setCostFloats((prev) => [...prev, {
+        id, x: pt[0], y: pt[1], text: `$${cost.toLocaleString("en-US")}`,
+      }]);
+      const timer = window.setTimeout(() => {
+        setCostFloats((prev) => prev.filter((f) => f.id !== id));
+        costTimers.current = costTimers.current.filter((t) => t !== timer);
+      }, 3000);
+      costTimers.current.push(timer);
+    },
   }), []);
 
   useEffect(() => {
@@ -266,6 +306,11 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
           <BalloonNumbers text={balloon.text} />
         </div>
       )}
+      {costFloats.map((f) => (
+        <div key={f.id} className="placement-cost" style={{ left: f.x, top: f.y }}>
+          {f.text}
+        </div>
+      ))}
       {error && (
         <div className="world-fallback">
           <div>
