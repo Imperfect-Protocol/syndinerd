@@ -152,12 +152,12 @@ export class WorldView {
   private shadow = 40;
   /** Radiosity power 10..80 percent. */
   private lightPower = 40;
-  private lastRenderMs = 0;
-  private readonly frameTimes = new Float64Array(100);
-  private frameTimeIndex = 0;
-  private frameTimeCount = 0;
-  private frameTimeSum = 0;
+  /** Absolute rendered-frame counter, wrapping at 2^32. */
+  private frameCount = 0;
+  private lastFpsFrames = 0;
+  private lastFpsMs = 0;
   private fps = 0;
+  private readonly fpsTimer: ReturnType<typeof setInterval>;
 
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
@@ -222,6 +222,15 @@ export class WorldView {
     this.glare.setResolutionDivisor(this.config.resolutionDivisor);
     this.lightMaps.setResolutionDivisor(this.config.resolutionDivisor);
     this.shadowMap = new ShadowMap(gpu, group0, frameUniform);
+    this.lastFpsMs = performance.now();
+    this.fpsTimer = setInterval(() => {
+      const now = performance.now();
+      const frames = (this.frameCount - this.lastFpsFrames) >>> 0;
+      const elapsed = (now - this.lastFpsMs) / 1000;
+      this.fps = elapsed > 0 ? frames / elapsed : 0;
+      this.lastFpsFrames = this.frameCount;
+      this.lastFpsMs = now;
+    }, 3000);
     this.setTerrain(terrain, founded);
   }
 
@@ -886,26 +895,7 @@ export class WorldView {
   render(nowMs: number): void {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null) return;
-    if (this.lastRenderMs > 0) {
-      const dt = nowMs - this.lastRenderMs;
-      if (dt > 0 && dt <= 1000) {
-        if (this.frameTimeCount === this.frameTimes.length) {
-          this.frameTimeSum -= this.frameTimes[this.frameTimeIndex];
-        } else {
-          this.frameTimeCount++;
-        }
-        this.frameTimes[this.frameTimeIndex] = dt;
-        this.frameTimeSum += dt;
-        this.frameTimeIndex = (this.frameTimeIndex + 1) % this.frameTimes.length;
-        this.fps = 1000 / (this.frameTimeSum / this.frameTimeCount);
-      } else if (dt > 1000) {
-        this.frameTimeIndex = 0;
-        this.frameTimeCount = 0;
-        this.frameTimeSum = 0;
-        this.fps = 0;
-      }
-    }
-    this.lastRenderMs = nowMs;
+    this.frameCount = (this.frameCount + 1) >>> 0;
     const aspect = this.fbW / this.fbH;
 
     // on-demand lightmap bake: only when buildings/flats/sun changed
@@ -1009,6 +999,7 @@ export class WorldView {
   }
 
   destroy(): void {
+    clearInterval(this.fpsTimer);
     this.canvas.removeEventListener("wheel", this.onWheel);
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
