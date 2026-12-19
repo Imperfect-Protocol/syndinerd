@@ -19,20 +19,15 @@ const GLARE_STRENGTH = 2.5;
 
 function kernelTaps(size: 1 | 3 | 5): Array<[number, number, number]> {
   if (size === 1) return [[0, 0, 1]];
-  if (size === 3) {
-    return [
-      [-1, -1, 1], [0, -1, 2], [1, -1, 1],
-      [-1, 0, 2], [0, 0, 4], [1, 0, 2],
-      [-1, 1, 1], [0, 1, 2], [1, 1, 1],
-    ];
+  const taps: Array<[number, number, number]> = [];
+  const r = size === 3 ? 1 : 2;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      taps.push([dx, dy, 1]);
+    }
   }
-  return [
-    [0, -2, 2],
-    [-1, -1, 1], [0, -1, 1], [1, -1, 1],
-    [-2, 0, 2], [-1, 0, 1], [0, 0, 4], [1, 0, 1], [2, 0, 2],
-    [-1, 1, 1], [0, 1, 1], [1, 1, 1],
-    [0, 2, 2],
-  ];
+  return taps;
 }
 
 function glareWgsl(size: 1 | 3 | 5): string {

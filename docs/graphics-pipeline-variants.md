@@ -36,7 +36,8 @@ The frame is now assembled as explicit render stages:
    built when both `lightmap` and `radiosity` are enabled.
 4. Haze: alpha-blended ground/city pass; skipped when disabled.
 5. Specular glare: building specular source rendered to an off-screen
-   texture, then an unrolled convolution pass added to the canvas. The
+   texture, then an unrolled outer-ring convolution pass (no centre tap)
+   added to the canvas. The
    source pass stays depth-aware at full resolution; when the light
    effect resolution is reduced (1/2/4) it uses a matching reduced-size
    depth buffer populated by a depth-only prepass.
