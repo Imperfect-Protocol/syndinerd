@@ -40,8 +40,7 @@ fn wedgeLightFs(out : WOut) -> @location(0) vec4<f32> {
   if (!materialInPlot(out.world)) { discard; }
   let geomN = normalize(out.normal);
   let sun = normalize(frame.sunDir.xyz);
-  let d = materialDirectAt(out.world);
-  let vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
+  let vis = materialSelfShadow(out.worldPos, geomN);
   let direct = vis * max(dot(geomN, sun), 0.0) * material.light.x;
   let L = clamp(direct + material.light.y, 0.0, 1.0);
   return vec4<f32>(L, L, L, 1.0);
@@ -58,14 +57,8 @@ ${pbrAlbedo}
   return vec4<f32>(albedo * lb, 1.0);
 }
 ` : "";
-  const visCode = config.lightmap ? /* wgsl */ `
-  var vis = 1.0;
-  if (materialInPlot(out.world)) {
-    let d = materialDirectAt(out.world);
-    vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
-  }
-  vis = vis * materialSelfShadow(out.worldPos, geomN);` : /* wgsl */ `
-  var vis = materialSelfShadow(out.worldPos, geomN);`;
+  const visCode = /* wgsl */ `
+  let vis = materialSelfShadow(out.worldPos, geomN);`;
 
   return /* wgsl */ `
 struct WOut {
@@ -127,8 +120,7 @@ ${pbrSetup}
   let sun = normalize(frame.sunDir.xyz);
   let ndl = max(dot(n, sun), 0.0);
   let flat = 0.78 + 0.22 * frame.sunDir.z;
-  let shadow = materialSelfShadow(out.worldPos, geomN);
-  let shade = (0.78 + 0.22 * ndl * shadow) / flat;
+  let shade = (0.78 + 0.22 * ndl) / flat;
   if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
   return vec4<f32>(col * shade, 1.0);
 }
@@ -138,7 +130,6 @@ ${radioFs}
 fn wedgeGlareFs(out : WOut) -> @location(0) vec4<f32> {
   let uv = out.uv * 2.0;
 ${pbrSetup}
-  let sun = normalize(frame.sunDir.xyz);
 ${visCode}
   if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
   return vec4<f32>(materialSpecularGlare(n, vis, out.world, uv, roughness), 1.0);

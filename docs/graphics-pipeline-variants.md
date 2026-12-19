@@ -90,10 +90,13 @@ and exposes the existing checkboxes plus:
 - `ShadowMap` renders an orthographic 1024² depth32float sun-depth map over
   all building box/wedge parts (including off-camera occluders), re-baked
   only when buildings, relief or the sun direction change.
-- Building base and glare shaders sample it with an unrolled 3×3 PCF and
+- Building light/glare shaders sample it with an unrolled 3×3 PCF and
   surface bias (`materialSelfShadow`), so roofs, walls and towers shadow
-  their own parts and neighbouring parts in addition to the ground light
-  map.
+  their own parts and neighbouring parts.
+- The ground light-map bake no longer skips an owner's own OBBs inside its
+  footprint; ground at building contact is shadowed by the building parts
+  instead of leaving a bright detached seam (building surfaces use the
+  self-shadow map rather than the ground map).
 
 ## Determinism
 
