@@ -129,6 +129,43 @@ fn debugIdx() -> f32 {
   return frame.extras.w;
 }
 
+fn terrainAlbedoAt(p : vec2<f32>, h : f32) -> vec3<f32> {
+  var albedo = terrainColour(p, h);
+  if (material.flags.z > 0.5) {
+    let seed = worldSeed();
+    let waterMix = 1.0 - smoothstep(SEA - 0.006, SEA + 0.010, h);
+    let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
+    if (waterMix > 0.0) {
+      let waterUV = p * 0.5 + vec2<f32>(frame.camPos.x * 0.012, frame.camPos.x * 0.008);
+      let wp = materialSamplePbr(waterUV, 9);
+      let depthT = smoothstep(0.16, SEA, h);
+      let waveN = wp.normal * 2.0 - vec3<f32>(1.0);
+      let wave = 0.92 + 0.16 * waveN.x;
+      let waterCol = wp.albedo * mix(0.72, 1.18, depthT) * wave;
+      albedo = mix(albedo, waterCol, waterMix);
+    }
+    if (grassMix > 0.0) {
+      let gp = materialSamplePbr(p, 8);
+      let ore = value2(p, ${NOISE_LAYERS.ore.cells}, layerSalt(seed, ${NOISE_LAYERS.ore.mul}, ${NOISE_LAYERS.ore.add}));
+      let rockMix = smoothstep(0.70, 0.80, ore) * smoothstep(BEACH, BEACH + 0.05, h);
+      let mottle = 0.92 + 0.16 * value2(p, 1.7, seed + 909);
+      albedo = mix(albedo, gp.albedo * mottle, grassMix * (1.0 - rockMix));
+    }
+  }
+  return albedo;
+}
+
+fn terrainLitAt(p : vec2<f32>, h : f32, normal : vec3<f32>) -> vec3<f32> {
+  let albedo = terrainAlbedoAt(p, h);
+  let sun = normalize(frame.sunDir.xyz);
+  if (material.flags.x > 0.5 && materialInPlot(p)) {
+    return albedo * materialGroundLight(p);
+  }
+  let lit = SHADE_AMBIENT + SHADE_SUN * max(dot(normalize(normal), sun), 0.0);
+  let flat = SHADE_AMBIENT + SHADE_SUN * max(sun.z, 0.0);
+  return albedo * (lit / max(flat, 1e-4));
+}
+
 // --- the debug fragment: one map only, no shading, no claim dim --------
 @fragment
 fn groundFs(in : VOut) -> @location(0) vec4<f32> {
@@ -269,39 +306,7 @@ fn groundFs(in : VOut) -> @location(0) vec4<f32> {
   }
 
   // composite: normal rendering
-  var albedo = terrainColour(in.world, h);
-  if (material.flags.z > 0.5) {
-    let seed = worldSeed();
-    let waterMix = 1.0 - smoothstep(SEA - 0.006, SEA + 0.010, h);
-    let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
-    if (waterMix > 0.0) {
-      let waterUV = in.world * 0.5 + vec2<f32>(frame.camPos.x * 0.012, frame.camPos.x * 0.008);
-      let wp = materialSamplePbr(waterUV, 9);
-      let depthT = smoothstep(0.16, SEA, h);
-      let waveN = wp.normal * 2.0 - vec3<f32>(1.0);
-      let wave = 0.92 + 0.16 * waveN.x;
-      let waterCol = wp.albedo * mix(0.72, 1.18, depthT) * wave;
-      albedo = mix(albedo, waterCol, waterMix);
-    }
-    if (grassMix > 0.0) {
-      let grassUV = in.world;
-      let gp = materialSamplePbr(grassUV, 8);
-      let ore = value2(in.world, ${NOISE_LAYERS.ore.cells}, layerSalt(seed, ${NOISE_LAYERS.ore.mul}, ${NOISE_LAYERS.ore.add}));
-      let rockMix = smoothstep(0.70, 0.80, ore) * smoothstep(BEACH, BEACH + 0.05, h);
-      let mottle = 0.92 + 0.16 * value2(in.world, 1.7, seed + 909);
-      albedo = mix(albedo, gp.albedo * mottle, grassMix * (1.0 - rockMix));
-    }
-  }
-  let sun = normalize(frame.sunDir.xyz);
-  var n : vec3<f32>;
-  if (material.flags.x > 0.5 && materialInPlot(in.world)) {
-    let L = materialGroundLight(in.world);
-    n = albedo * L;
-  } else {
-    let lit = SHADE_AMBIENT + SHADE_SUN * max(dot(normalize(in.normal), sun), 0.0);
-    let flat = SHADE_AMBIENT + SHADE_SUN * max(sun.z, 0.0);
-    n = albedo * (lit / max(flat, 1e-4));
-  }
+  let n = terrainLitAt(in.world, h, in.normal);
   let dim = select(0.5, 1.0, inClaim(in.world));
   var col = n * dim;
   // Circular 2 km visibility around the camera focus, fading into haze.
@@ -440,7 +445,11 @@ fn gridFs(in : VOut) -> @location(0) vec4<f32> {
   let fw = fwidth(in.world);
   let px = min(fx / max(fw.x, 1e-6), fy / max(fw.y, 1e-6));
   let line = 1.0 - smoothstep(0.6, 1.6, px);
-  return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.17);
+  // grid lines take the terrain colour, brightened instead of green
+  let h = fieldHeight(in.world);
+  let terrain = terrainLitAt(in.world, h, groundNormal(in.world));
+  let bright = min(terrain * 1.5 + vec3<f32>(0.06), vec3<f32>(1.0));
+  return vec4<f32>(bright, line * 0.45);
 }
 `;
 }
