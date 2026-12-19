@@ -19,6 +19,7 @@ import { WORLD_SIZE, elevationOf } from "@/lib/world/terrain";
 import type { BuildingRef } from "./templates";
 import { TEMPLATES } from "@/buildings/registry";
 import type { BuildingKind } from "@/buildings/spec";
+import { jitteredSunDirs } from "./sun-directions";
 
 export interface LightMapRequest {
   field: TerrainField;
@@ -203,12 +204,13 @@ export class LightMapController {
     this.lastKey = this.keyFor(req);
     const mesh = buildGroundMesh(req.field, req.originI, req.originJ);
     const occluders = buildOccluders(req.buildings, req.originI, req.originJ, req.field);
+    const sunDirs = jitteredSunDirs(req.sunDir);
     const direct = this.baker.bakeDirect({
-      mesh, occluders, sunDir: req.sunDir,
+      mesh, occluders, sunDir: req.sunDir, sunDirs,
       resolution: this.directResolution,
     });
     const radiosity = this.baker.bakeRadiosity({
-      mesh, occluders, sunDir: req.sunDir,
+      mesh, occluders, sunDir: req.sunDir, sunDirs,
       resolution: this.radiosityResolution,
       passes: this.radiosityPasses,
       reflectance: this.reflectance,

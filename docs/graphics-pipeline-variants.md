@@ -87,14 +87,15 @@ and exposes the existing checkboxes plus:
 
 ## Self-shadows
 
-- `ShadowMap` renders five orthographic 1024² depth32float sun-depth
-  layers over all building box/wedge parts (including off-camera
-  occluders), from sun directions offset by 2° in the sun's tangent
-  plane, re-baked only when buildings, relief or the sun direction change.
-- Building light/glare shaders accumulate light across the five
-  directions (each starts black and adds 1 where lit) and apply a 3×3
-  smoothing kernel [1 2 1; 2 4 2; 1 2 1]/16 with surface bias
-  (`materialSelfShadow`), so roofs, walls and towers get soft self-shadows.
+- The direct light map and radiosity bake accumulate five jittered sun
+  directions (centre + four 4° offsets in the sun's tangent plane), so
+  baked light-map shadow edges are soft even with kernel smoothing off.
+- `ShadowMap` renders one orthographic 1024² depth32float sun-depth map
+  over all building box/wedge parts from the single main sun direction,
+  re-baked only when buildings, relief or the sun direction change.
+- Building light/glare shaders apply that single self-shadow map with a
+  3×3 smoothing kernel [1 2 1; 2 4 2; 1 2 1]/16 and surface bias
+  (`materialSelfShadow`), so roofs, walls and towers shadow themselves.
 - The ground light-map bake no longer skips an owner's own OBBs inside its
   footprint; ground at building contact is shadowed by the building parts
   instead of leaving a bright detached seam (building surfaces use the

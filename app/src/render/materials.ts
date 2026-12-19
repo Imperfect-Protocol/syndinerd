@@ -42,7 +42,7 @@ export class MaterialResources {
   private readonly dummyRadio: TextureArray;
   private readonly dummyShadow: WgpuTexture;
   private readonly shadowVPBuffer: GpuBuffer;
-  private readonly shadowVPData = new Float32Array(80);
+  private readonly shadowVPData = new Float32Array(16);
   private directView: WgpuTextureView;
   private radioView: WgpuTextureView;
   private shadowView: WgpuTextureView;
@@ -80,7 +80,7 @@ export class MaterialResources {
         { binding: 4, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
         { binding: 5, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
         { binding: 6, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
-        { binding: 7, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float", viewDimension: "2d-array" } },
+        { binding: 7, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
         { binding: 8, visibility: STAGE.FRAGMENT, buffer: { type: "uniform" } },
       ],
     });
@@ -94,12 +94,12 @@ export class MaterialResources {
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
     });
     this.dummyShadow = dev.createTexture({
-      size: { width: 1, height: 1, depthOrArrayLayers: 5 },
+      size: { width: 1, height: 1 },
       format: "depth32float",
       usage: TEXU.TEXTURE_BINDING | TEXU.RENDER_ATTACHMENT,
     });
-    this.shadowView = this.dummyShadow.createView({ dimension: "2d-array" });
-    this.shadowVPBuffer = GpuBuffer.create(gpu, 320, BUF.UNIFORM | BUF.COPY_DST);
+    this.shadowView = this.dummyShadow.createView();
+    this.shadowVPBuffer = GpuBuffer.create(gpu, 64, BUF.UNIFORM | BUF.COPY_DST);
     this.directView = this.dummyDirect.raw.createView({ dimension: "2d" });
     this.radioView = this.dummyRadio.raw.createView({ dimension: "2d" });
     this.group = this.buildGroup();
