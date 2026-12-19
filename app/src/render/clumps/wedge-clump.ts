@@ -23,7 +23,7 @@ function wedgeWgsl(config: MaterialShaderConfig): string {
   const featureOn = config.featureMap !== false;
   const materialCount = Math.max(1, config.materialCount ?? 10);
   const pbrSetup = pbr ? /* wgsl */ `
-  let pbr = materialSamplePbr(uv, out.clip.xy, i32(out.mat + 0.5), out.world);
+  let pbr = materialSamplePbr(uv, out.screenUV, i32(out.mat + 0.5), out.world);
   let col = pbr.albedo;
   let geomN = normalize(out.normal);
   let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
@@ -35,7 +35,7 @@ function wedgeWgsl(config: MaterialShaderConfig): string {
   let roughness = 0.65;
   let matLayer = clamp(i32(out.mat + 0.5), 0, ${materialCount - 1});`;
   const pbrAlbedo = pbr
-    ? `  let albedo = materialSamplePbr(uv, out.clip.xy, i32(out.mat + 0.5), out.world).albedo;`
+    ? `  let albedo = materialSamplePbr(uv, out.screenUV, i32(out.mat + 0.5), out.world).albedo;`
     : `  let albedo = out.color;`;
   const lightFs = config.lightmap ? /* wgsl */ `
 @fragment
@@ -74,6 +74,7 @@ struct WOut {
   @location(4) @interpolate(flat) mat : f32,
   @location(5) worldPos : vec3<f32>,
   @location(6) @interpolate(flat) front : f32,
+  @location(7) @interpolate(linear) screenUV : vec2<f32>,
 };
 
 ${ROT2_WGSL}
@@ -116,6 +117,8 @@ fn wedgeVs(@builtin(vertex_index) vi : u32,
   out.mat = v3.y;
   out.worldPos = world;
   out.front = 0.0;
+  let ndc = out.clip.xyz / max(out.clip.w, 1e-5);
+  out.screenUV = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
   return out;
 }
 

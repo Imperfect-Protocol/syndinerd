@@ -139,7 +139,7 @@ fn groundRadioFs(in : VOut) -> @location(0) vec4<f32> {
   if (distance(in.world, frame.camPos.yz) > material.range.x) { discard; }
   if (!materialInPlot(in.world)) { discard; }
   let h = fieldHeight(in.world);
-  let albedo = terrainAlbedoAt(in.world, h, in.clip.xy);
+  let albedo = terrainAlbedoAt(in.world, h, in.clip.xy / vec2f(frame.up.w, frame.fwd.w));
   let lb = materialRadioAt(in.world) * material.light.x * material.light.z;
   return vec4<f32>(albedo * lb, 1.0);
 }
@@ -152,7 +152,7 @@ fn cityRadioFs(in : CityOut) -> @location(0) vec4<f32> {
     let m = roadMask(in.local, i32(in.mask + 0.5));
     if (m < 0.01) { discard; }
   }
-  let albedo = cityAlbedo(in.world, in.kind, in.clip.xy);
+  let albedo = cityAlbedo(in.world, in.kind, in.clip.xy / vec2f(frame.up.w, frame.fwd.w));
   let lb = materialRadioAt(in.world) * material.light.x * material.light.z;
   return vec4<f32>(albedo * lb, 1.0);
 }
@@ -214,7 +214,7 @@ fn cityAlbedo(p : vec2f, kind : f32, screenPos : vec2f) -> vec3f {
 
   const gridColour = config.colorGrid ? /* wgsl */ `
   let h = fieldHeight(in.world);
-  let terrain = terrainBaseAt(in.world, h, groundNormal(in.world), in.clip.xy);
+  let terrain = terrainBaseAt(in.world, h, groundNormal(in.world), in.clip.xy / vec2f(frame.up.w, frame.fwd.w));
   let bright = min(terrain * 1.5 + vec3<f32>(0.06), vec3<f32>(1.0));
   return vec4<f32>(bright, line * 0.45);` : /* wgsl */ `
   return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.17);`;
@@ -393,7 +393,7 @@ ${debugRadio}
   }
 
   // base composite: albedo + simple relief shading (stages apply on top)
-  var col = terrainBaseAt(in.world, h, in.normal, in.clip.xy);
+  var col = terrainBaseAt(in.world, h, in.normal, in.clip.xy / vec2f(frame.up.w, frame.fwd.w));
   let dim = select(0.5, 1.0, inClaim(in.world));
   col *= dim;
   if (distance(in.world, frame.camPos.yz) > material.range.x) {
@@ -463,12 +463,12 @@ fn cityBaseFs(in : CityOut) -> @location(0) vec4<f32> {
     let mask = i32(in.mask + 0.5);
     let m = roadMask(in.local, mask);
     if (m < 0.01) { discard; }
-    var c = cityAlbedo(in.world, 0.0, in.clip.xy);
+    var c = cityAlbedo(in.world, 0.0, in.clip.xy / vec2f(frame.up.w, frame.fwd.w));
     let line = roadCenterLine(in.local, mask);
     c = mix(c, vec3<f32>(0.92, 0.92, 0.88), line * 0.9);
     return vec4<f32>(c, m);
   }
-  return vec4<f32>(cityAlbedo(in.world, in.kind, in.clip.xy), 1.0);
+  return vec4<f32>(cityAlbedo(in.world, in.kind, in.clip.xy / vec2f(frame.up.w, frame.fwd.w)), 1.0);
 }
 
 @fragment
