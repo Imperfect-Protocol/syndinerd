@@ -440,7 +440,7 @@ fn gridFs(in : VOut) -> @location(0) vec4<f32> {
   let fw = fwidth(in.world);
   let px = min(fx / max(fw.x, 1e-6), fy / max(fw.y, 1e-6));
   let line = 1.0 - smoothstep(0.6, 1.6, px);
-  return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.34);
+  return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.17);
 }
 `;
 }
