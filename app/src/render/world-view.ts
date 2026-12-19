@@ -582,6 +582,11 @@ export class WorldView {
       { keys: ["lightmap", "lightmaps", "light map", "light maps", "light"], label: "lightmap", apply: (v) => { this.materials.setFlags({ lightmap: v }); } },
       { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.materials.setFlags({ radiosity: v }); } },
       { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.materials.setFlags({ textures: v }); } },
+      { keys: ["color grid", "colorgrid", "grid color", "grid"], label: "color grid", apply: (v) => { this.materials.setFlags({ colorGrid: v }); } },
+      { keys: ["relief map", "reliefmap", "height map", "heightmap"], label: "relief map", apply: (v) => {
+        if (v) this.setDebugMap("heightmap");
+        else if (this.debugMap === "heightmap") this.setDebugMap("composite");
+      } },
     ];
     const hit = table.find((t) => t.keys.includes(name));
     if (!hit) {
@@ -600,8 +605,9 @@ export class WorldView {
       { key: "textures", label: "PBR textures", on: this.materials.flags.textures },
       { key: "haze", label: "Haze", on: f.haze },
       { key: "relief", label: "Relief mapping", on: f.relief },
+      { key: "reliefmap", label: "Relief Map", on: this.debugMap === "heightmap" },
       { key: "glare", label: "Specular glare", on: f.glare },
-      { key: "checker", label: "Ground checker", on: f.checker },
+      { key: "colorGrid", label: "Color Grid", on: this.materials.flags.colorGrid },
     ];
   }
 
@@ -614,10 +620,11 @@ export class WorldView {
       `haze: ${f.haze ? "**on**" : "off"}`,
       `water reflections: ${f.waterReflections ? "**on**" : "off"}`,
       `glare: ${f.glare ? "**on**" : "off"}`,
-      `checker: ${f.checker ? "**on**" : "off"}`,
       `lightmap: ${this.materials.flags.lightmap ? "**on**" : "off"}`,
       `radiosity: ${this.materials.flags.radiosity ? "**on**" : "off"}`,
       `textures: ${this.materials.flags.textures ? "**on**" : "off"}`,
+      `color grid: ${this.materials.flags.colorGrid ? "**on**" : "off"}`,
+      `relief map: ${this.debugMap === "heightmap" ? "**on**" : "off"}`,
     ].join(" · ");
   }
 

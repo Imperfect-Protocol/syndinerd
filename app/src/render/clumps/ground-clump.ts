@@ -445,11 +445,15 @@ fn gridFs(in : VOut) -> @location(0) vec4<f32> {
   let fw = fwidth(in.world);
   let px = min(fx / max(fw.x, 1e-6), fy / max(fw.y, 1e-6));
   let line = 1.0 - smoothstep(0.6, 1.6, px);
-  // grid lines take the terrain colour, brightened instead of green
-  let h = fieldHeight(in.world);
-  let terrain = terrainLitAt(in.world, h, groundNormal(in.world));
-  let bright = min(terrain * 1.5 + vec3<f32>(0.06), vec3<f32>(1.0));
-  return vec4<f32>(bright, line * 0.45);
+  if (material.extra.x > 0.5) {
+    // colour grid: terrain colour brightened
+    let h = fieldHeight(in.world);
+    let terrain = terrainLitAt(in.world, h, groundNormal(in.world));
+    let bright = min(terrain * 1.5 + vec3<f32>(0.06), vec3<f32>(1.0));
+    return vec4<f32>(bright, line * 0.45);
+  }
+  // old dark green grid
+  return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.17);
 }
 `;
 }

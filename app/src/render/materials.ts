@@ -24,6 +24,7 @@ export interface MaterialFlags {
   lightmap: boolean;
   radiosity: boolean;
   textures: boolean;
+  colorGrid: boolean;
 }
 
 const PBR_SAMPLER = {
@@ -66,7 +67,9 @@ export class MaterialResources {
     this.albedoArray = albedoArray;
     this.normalArray = normalArray;
     this.roughnessArray = roughnessArray;
-    this.flags = { lightmap: true, radiosity: true, textures: texturesAvailable };
+    this.flags = {
+      lightmap: true, radiosity: true, textures: texturesAvailable, colorGrid: true,
+    };
     const dev = gpu.device;
     this.layout = dev.createBindGroupLayout({
       entries: [
@@ -161,6 +164,9 @@ export class MaterialResources {
     if (flags.textures !== undefined && flags.textures !== this.flags.textures) {
       this.flags.textures = flags.textures; changed = true;
     }
+    if (flags.colorGrid !== undefined && flags.colorGrid !== this.flags.colorGrid) {
+      this.flags.colorGrid = flags.colorGrid; changed = true;
+    }
     if (changed) this.dirty = true;
   }
 
@@ -205,6 +211,7 @@ export class MaterialResources {
     d[10] = this.radioSize[0];
     d[11] = this.radioSize[1];
     d[12] = this.ambientFloor;
+    d[20] = this.flags.colorGrid ? 1 : 0;
     this.gpu.queue.writeBuffer(this.uniform.raw, 0, d);
   }
 
