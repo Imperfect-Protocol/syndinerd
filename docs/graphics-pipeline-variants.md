@@ -53,8 +53,10 @@ The navbar settings panel exposes the existing checkboxes plus:
 
 - **Kernel smoothing** checkbox + 1×1 / 3×3 / 5×5 slider (effective
   kernel 1×1 when off).
-- **Light FX resolution** checkbox + 1×1 full / 2×2 half / 4×4 quarter
-  slider (effective full resolution when off).
+- **Light FX resolution** checkbox + reversed slider running coarse to
+  fine: 4×4 quarter / 2×2 half / 1×1 full, defaulting to 2×2 half for
+  both the light maps and the glare pass (effective full resolution when
+  off).
 
 `CityViewHandle` exposes `graphicsSettings()`, `setKernelSmoothing()` and
 `setLightResolution()`; `game.tsx` polls while the panel is open.

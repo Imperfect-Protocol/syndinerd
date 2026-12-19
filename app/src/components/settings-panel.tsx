@@ -12,7 +12,8 @@ interface Props {
 }
 
 const KERNEL_SIZES: Array<1 | 3 | 5> = [1, 3, 5];
-const RES_DIVISORS: Array<1 | 2 | 4> = [1, 2, 4];
+// Slider runs coarse → fine: 4x4 quarter, 2x2 half, 1x1 full.
+const RES_DIVISORS: Array<1 | 2 | 4> = [4, 2, 1];
 const RES_LABELS: Record<1 | 2 | 4, string> = { 1: "1x1 full", 2: "2x2 half", 4: "4x4 quarter" };
 
 /** Sliding graphics-settings panel below the navbar. */

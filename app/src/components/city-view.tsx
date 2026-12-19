@@ -96,6 +96,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef<WorldView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [rendering, setRendering] = useState(true);
   /** The hover balloon: the building's numbers, following the cursor. */
   const [balloon, setBalloon] = useState<{ text: string; x: number; y: number } | null>(null);
   const inspectRef = useRef(inspect);
@@ -132,7 +133,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     graphicsSettings: () => viewRef.current?.graphicsSettings() ?? {
       features: [],
       kernelEnabled: true, kernelSize: 5,
-      lightResEnabled: true, lightResDivisor: 1,
+      lightResEnabled: true, lightResDivisor: 2,
     },
     setKernelSmoothing: (enabled, size) => viewRef.current?.setKernelSmoothing(enabled, size),
     setLightResolution: (enabled, divisor) => viewRef.current?.setLightResolution(enabled, divisor),
@@ -166,6 +167,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       .then((result) => {
         if (typeof result === "string") {
           setError(result);
+          setRendering(false);
           return;
         }
         if (cancelled) {
@@ -183,10 +185,15 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
         };
         observer = new ResizeObserver(() => result.render(performance.now()));
         observer.observe(canvas);
-        raf = requestAnimationFrame(loop);
+        result.render(performance.now());
+        raf = requestAnimationFrame(() => {
+          if (!cancelled) setRendering(false);
+          loop(performance.now());
+        });
       })
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : String(err));
+        setRendering(false);
       });
 
     return () => {
@@ -231,6 +238,15 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   return (
     <>
       <canvas ref={canvasRef} className="world-canvas" />
+      {rendering && !error && (
+        <div className="world-loading" role="status" aria-live="polite">
+          <div className="world-loading-inner">
+            <div className="world-loading-ring" aria-hidden="true" />
+            <p className="world-loading-title">Rendering the world…</p>
+            <p className="world-loading-sub">Preparing terrain, textures and lighting</p>
+          </div>
+        </div>
+      )}
       {balloon && (
         <div className="building-balloon" style={{ left: balloon.x + 16, top: balloon.y + 16 }}>
           <BalloonNumbers text={balloon.text} />

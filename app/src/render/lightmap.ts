@@ -144,11 +144,11 @@ export class LightMapController {
   private radiosity: LightMapTexture | null = null;
   private retired: LightMapTexture[] = [];
   private lastKey: string | null = null;
-  private resolutionDivisor: 1 | 2 | 4 = 1;
+  private resolutionDivisor: 1 | 2 | 4 = 2;
   readonly baseDirectResolution = 480;
   readonly baseRadiosityResolution = 48;
-  directResolution = 480;
-  radiosityResolution = 48;
+  directResolution = 240;
+  radiosityResolution = 24;
   radiosityPasses = 3;
   reflectance = 0.35;
   sourceAlbedo = 0.7;

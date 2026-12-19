@@ -144,7 +144,7 @@ export class WorldView {
   private kernelEnabled = true;
   private kernelSizeRaw: 1 | 3 | 5 = 5;
   private lightResEnabled = true;
-  private lightResDivisorRaw: 1 | 2 | 4 = 1;
+  private lightResDivisorRaw: 1 | 2 | 4 = 2;
 
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;

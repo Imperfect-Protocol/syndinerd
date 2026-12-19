@@ -25,7 +25,7 @@ export const DEFAULT_RENDER_CONFIG: RenderConfig = {
   colorGrid: true,
   smoothGrid: true,
   kernelSize: 5,
-  resolutionDivisor: 1,
+  resolutionDivisor: 2,
 };
 
 export interface MaterialShaderConfig {
