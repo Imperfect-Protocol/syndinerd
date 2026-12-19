@@ -15,7 +15,9 @@ function screenDir(dx: number, dy: number, yaw: number, elevation: number): [num
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   const se = Math.sin(elevation);
-  const sx = -dx * sin + dy * cos;
+  // Mirrored relative to the raw world-axis projection so the rose reads
+  // clockwise N → E → S → W (west on the left of north).
+  const sx = dx * sin - dy * cos;
   const syUp = -se * (dx * cos + dy * sin);
   const len = Math.hypot(sx, syUp) || 1;
   return [sx / len, -syUp / len];
