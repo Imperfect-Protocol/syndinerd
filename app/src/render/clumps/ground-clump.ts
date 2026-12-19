@@ -72,12 +72,15 @@ function groundWgsl(policy: OverlayPolicy, config: GroundShaderConfig): string {
   let waterMix = 1.0 - smoothstep(SEA - 0.006, SEA + 0.010, h);
   let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
   if (waterMix > 0.0) {
-    let waterUV = p * 0.5 + vec2<f32>(frame.camPos.x * 0.012, frame.camPos.x * 0.008);
+    let waterUV = p * 0.75 + vec2<f32>(frame.camPos.x * 0.018, frame.camPos.x * 0.011);
     let wp = materialSamplePbr(waterUV, 9, p);
     let depthT = smoothstep(0.16, SEA, h);
     let waveN = wp.normal * 2.0 - vec3<f32>(1.0);
-    let wave = 0.92 + 0.16 * waveN.x;
-    let waterCol = wp.albedo * mix(0.72, 1.18, depthT) * wave;
+    let tip = clamp(length(waveN.xy) * 1.45, 0.0, 1.0);
+    let twinkle = 0.55 + 0.45 * sin(frame.camPos.x * 5.0 + p.x * 8.7 + p.y * 6.3);
+    let spark = pow(tip, 3.0) * twinkle * (0.75 + 0.45 * wp.roughness);
+    var waterCol = wp.albedo * mix(0.72, 1.18, depthT) * (0.94 + 0.12 * waveN.x);
+    waterCol += vec3<f32>(0.60, 0.82, 0.98) * spark * 0.85;
     albedo = mix(albedo, waterCol, waterMix);
   }
   if (grassMix > 0.0) {
