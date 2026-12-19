@@ -21,7 +21,8 @@ export type PbrMaterialId =
   | "dark_grey_tarmac"
   | "dark_brown_mud"
   | "dark_green_grass"
-  | "dark_blue_wavy_water";
+  | "dark_blue_wavy_water"
+  | "window_glass";
 
 export const PBR_MATERIAL_IDS: PbrMaterialId[] = [
   "dark_red_brick",
@@ -34,6 +35,7 @@ export const PBR_MATERIAL_IDS: PbrMaterialId[] = [
   "dark_brown_mud",
   "dark_green_grass",
   "dark_blue_wavy_water",
+  "window_glass",
 ];
 
 export const PBR_MATERIAL_INDEX: Record<PbrMaterialId, number> =
@@ -428,6 +430,32 @@ const waterRough = (() => {
   return svg(parts.join(""));
 })();
 
+// --- window glass --------------------------------------------------------
+const glassAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#17324b")];
+  for (let i = -48; i < 96; i += 14) {
+    parts.push(line(i, 48, i + 48, 0, "#4d7ea3", 3, `opacity="0.28"`));
+    parts.push(line(i + 5, 48, i + 53, 0, "#b7dcf2", 1, `opacity="0.35"`));
+  }
+  parts.push(rect(0, 0, 48, 48, "#0b1a2a", `opacity="0.22"`));
+  return svg(parts.join(""));
+})();
+
+const glassNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  parts.push(rect(0, 0, 48, 2, N(118, 140)));
+  parts.push(rect(0, 46, 48, 2, N(138, 116)));
+  return svg(parts.join(""));
+})();
+
+const glassRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#222222")];
+  for (let i = -48; i < 96; i += 14) {
+    parts.push(line(i, 48, i + 48, 0, "#383838", 2, `opacity="0.6"`));
+  }
+  return svg(parts.join(""));
+})();
+
 const def = (id: PbrMaterialId, label: string,
              albedo: string, normal: string, roughness: string): PbrMaterialDefinition =>
   ({ id, label, albedo, normal, roughness });
@@ -443,4 +471,43 @@ export const PBR_MATERIALS: Record<PbrMaterialId, PbrMaterialDefinition> = {
   dark_brown_mud: def("dark_brown_mud", "Dark brown mud", mudAlbedo, mudNormal, mudRough),
   dark_green_grass: def("dark_green_grass", "Dark green grass", grassAlbedo, grassNormal, grassRough),
   dark_blue_wavy_water: def("dark_blue_wavy_water", "Dark blue slightly wavy water", waterAlbedo, waterNormal, waterRough),
+  window_glass: def("window_glass", "Window glass", glassAlbedo, glassNormal, glassRough),
+};
+
+// --- Feature maps --------------------------------------------------------
+// Each material has a feature map deciding which material layer is used at
+// each fragment. Values encode material index * 16 in the red channel so
+// crisp, nearest-sampled texels survive rasterization.
+const featureSvg = (body: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" shape-rendering="crispEdges">${body}</svg>`;
+const featureColor = (id: PbrMaterialId): string => {
+  const v = PBR_MATERIAL_INDEX[id] * 16;
+  const h = v.toString(16).padStart(2, "0");
+  return `#${h}${h}${h}`;
+};
+const featureConst = (id: PbrMaterialId): string =>
+  featureSvg(rect(0, 0, 48, 48, featureColor(id)));
+const featureWindows = (base: PbrMaterialId, frame: PbrMaterialId): string => {
+  const parts = [rect(0, 0, 48, 48, featureColor(base))];
+  for (const x of [7, 27]) {
+    parts.push(rect(x, 12, 14, 22, featureColor(frame)));
+    parts.push(rect(x + 2, 14, 10, 18, featureColor("window_glass")));
+    parts.push(rect(x + 6, 14, 2, 18, featureColor(frame)));
+    parts.push(rect(x + 2, 22, 10, 2, featureColor(frame)));
+  }
+  return featureSvg(parts.join(""));
+};
+
+export const PBR_FEATURES: Record<PbrMaterialId, string> = {
+  dark_red_brick: featureWindows("dark_red_brick", "dark_red_wood"),
+  dark_grey_metal_roof: featureConst("dark_grey_metal_roof"),
+  white_grey_concrete_smooth: featureWindows("white_grey_concrete_smooth", "dark_grey_metal_roof"),
+  white_grey_concrete_rough: featureWindows("white_grey_concrete_rough", "dark_grey_metal_roof"),
+  plains_grains: featureConst("plains_grains"),
+  dark_red_wood: featureConst("dark_red_wood"),
+  dark_grey_tarmac: featureConst("dark_grey_tarmac"),
+  dark_brown_mud: featureConst("dark_brown_mud"),
+  dark_green_grass: featureConst("dark_green_grass"),
+  dark_blue_wavy_water: featureConst("dark_blue_wavy_water"),
+  window_glass: featureConst("window_glass"),
 };

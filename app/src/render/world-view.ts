@@ -120,6 +120,8 @@ export class WorldView {
   private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
+  private featureTexture: WgpuTexture | null = null;
+  private featureView: WgpuTextureView | null = null;
   private fbW = 0;
   private fbH = 0;
   private lost = false;
@@ -568,6 +570,14 @@ export class WorldView {
       usage: TEXU.RENDER_ATTACHMENT,
     });
     this.depthView = this.depthTexture.createView();
+    this.featureTexture?.destroy();
+    this.featureTexture = this.gpu.device.createTexture({
+      size: { width: w, height: h },
+      format: "rgba8unorm",
+      usage: TEXU.RENDER_ATTACHMENT | TEXU.TEXTURE_BINDING,
+    });
+    this.featureView = this.featureTexture.createView();
+    this.materials.setFeatureScreen(this.featureView);
     this.glare.resize(w, h);
   }
 
@@ -638,6 +648,7 @@ export class WorldView {
       { keys: ["lightmap", "lightmaps", "light map", "light maps", "light"], label: "lightmap", apply: (v) => { this.config.lightmap = v; this.applyConfig(); } },
       { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.config.radiosity = v; this.applyConfig(); } },
       { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.config.textures = v; this.applyConfig(); } },
+      { keys: ["feature map", "featuremap", "features"], label: "feature map", apply: (v) => { this.config.featureMap = v; this.applyConfig(); } },
       { keys: ["color grid", "colorgrid", "grid color", "grid"], label: "color grid", apply: (v) => { this.config.colorGrid = v; this.applyConfig(); } },
       { keys: ["smooth grid", "smoothgrid", "grid smooth"], label: "smooth grid", apply: (v) => { this.config.smoothGrid = v; this.applyConfig(); } },
       { keys: ["relief map", "reliefmap", "height map", "heightmap"], label: "relief map", apply: (v) => {
@@ -660,6 +671,7 @@ export class WorldView {
       { key: "lightmap", label: "Light map", on: c.lightmap },
       { key: "radiosity", label: "Radiosity", on: c.radiosity },
       { key: "textures", label: "PBR textures", on: c.textures },
+      { key: "featureMap", label: "Feature Map", on: c.featureMap },
       { key: "haze", label: "Haze", on: c.haze },
       { key: "relief", label: "Relief mapping", on: c.relief },
       { key: "glare", label: "Specular glare", on: c.glare },
@@ -728,6 +740,7 @@ export class WorldView {
       `lightmap: ${c.lightmap ? "**on**" : "off"}`,
       `radiosity: ${c.radiosity ? "**on**" : "off"}`,
       `textures: ${c.textures ? "**on**" : "off"}`,
+      `feature map: ${c.featureMap ? "**on**" : "off"}`,
       `color grid: ${c.colorGrid ? "**on**" : "off"}`,
       `smooth grid: ${c.smoothGrid ? "**on**" : "off"}`,
       `relief map: ${this.debugMap === "heightmap" ? "**on**" : "off"}`,
@@ -958,6 +971,31 @@ export class WorldView {
     this.record.setGrade([255, 255, 255], GROUND_GRADE);
     this.gpu.queue.writeBuffer(this.frameUniform.raw, 0, this.record.data);
 
+    // Camera-space feature-map prepass: every later effect reads this
+    // screen-space material-layer map instead of resampling feature maps.
+    if (this.featureView !== null) {
+      const featureEncoder = this.gpu.device.createCommandEncoder();
+      const featurePass = featureEncoder.beginRenderPass({
+        colorAttachments: [{
+          view: this.featureView,
+          clearValue: { r: 0, g: 0, b: 0, a: 1 },
+          loadOp: "clear",
+          storeOp: "store",
+        }],
+        depthStencilAttachment: {
+          view: this.depthView,
+          depthClearValue: 1.0,
+          depthLoadOp: "clear",
+          depthStoreOp: "store",
+        },
+      });
+      this.ground.drawFeature(featurePass);
+      if (this.boxes.visible) this.boxes.drawFeature(featurePass);
+      if (this.wedges.visible) this.wedges.drawFeature(featurePass);
+      featurePass.end();
+      this.gpu.queue.submit([featureEncoder.finish()]);
+    }
+
     const encoder = this.gpu.device.createCommandEncoder();
     this.scene.generate(this.queue, encoder);
     const canvasView = this.context.getCurrentTexture().createView();
@@ -1008,6 +1046,7 @@ export class WorldView {
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     this.depthTexture?.destroy();
+    this.featureTexture?.destroy();
     this.glare.dispose();
     this.lightMaps.dispose();
     this.shadowMap.dispose();

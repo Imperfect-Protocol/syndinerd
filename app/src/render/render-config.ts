@@ -1,9 +1,12 @@
+import { PBR_MATERIAL_IDS } from "./textures/pbr-materials";
+
 /** Compile-time render pipeline configuration: toggles select shader
  *  variants / stages, never runtime on/off branches inside WGSL. */
 export interface RenderConfig {
   lightmap: boolean;
   radiosity: boolean;
   textures: boolean;
+  featureMap: boolean;
   haze: boolean;
   relief: boolean;
   glare: boolean;
@@ -19,6 +22,7 @@ export const DEFAULT_RENDER_CONFIG: RenderConfig = {
   lightmap: true,
   radiosity: true,
   textures: true,
+  featureMap: true,
   haze: true,
   relief: true,
   glare: true,
@@ -33,6 +37,8 @@ export interface MaterialShaderConfig {
   radiosity: boolean;
   textures: boolean;
   kernelSize: 1 | 3 | 5;
+  featureMap: boolean;
+  materialCount: number;
 }
 
 export interface GroundShaderConfig extends MaterialShaderConfig {
@@ -48,6 +54,8 @@ export function materialShaderConfig(config: RenderConfig): MaterialShaderConfig
     radiosity: config.radiosity,
     textures: config.textures,
     kernelSize: config.kernelSize,
+    featureMap: config.featureMap,
+    materialCount: PBR_MATERIAL_IDS.length,
   };
 }
 
@@ -65,6 +73,7 @@ export function sameConfig(a: RenderConfig, b: RenderConfig): boolean {
   return a.lightmap === b.lightmap
     && a.radiosity === b.radiosity
     && a.textures === b.textures
+    && a.featureMap === b.featureMap
     && a.haze === b.haze
     && a.relief === b.relief
     && a.glare === b.glare

@@ -73,7 +73,7 @@ function groundWgsl(policy: OverlayPolicy, config: GroundShaderConfig): string {
   let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
   if (waterMix > 0.0) {
     let waterUV = p * 0.75 + vec2<f32>(frame.camPos.x * 0.018, frame.camPos.x * 0.011);
-    let wp = materialSamplePbr(waterUV, 9, p);
+    let wp = materialSamplePbr(waterUV, screenPos, 9, p);
     let depthT = smoothstep(0.16, SEA, h);
     let waveN = wp.normal * 2.0 - vec3<f32>(1.0);
     let tip = clamp(length(waveN.xy) * 1.45, 0.0, 1.0);
@@ -88,7 +88,7 @@ function groundWgsl(policy: OverlayPolicy, config: GroundShaderConfig): string {
     let sway = sin(t * 1.8 + p.x * 1.3 + p.y * 0.7);
     let gust = sin(t * 0.9 + p.x * 0.35 - p.y * 0.45);
     let windUV = vec2<f32>(sway * 0.03 + gust * 0.02, cos(t * 1.5 + p.x * 0.8) * 0.02);
-    let gp = materialSamplePbr(p + windUV, 8, p);
+    let gp = materialSamplePbr(p + windUV, screenPos, 8, p);
     let gn = gp.normal * 2.0 - vec3<f32>(1.0);
     let ore = value2(p, ${NOISE_LAYERS.ore.cells}, layerSalt(seed, ${NOISE_LAYERS.ore.mul}, ${NOISE_LAYERS.ore.add}));
     let rockMix = smoothstep(0.70, 0.80, ore) * smoothstep(BEACH, BEACH + 0.05, h);
@@ -139,7 +139,7 @@ fn groundRadioFs(in : VOut) -> @location(0) vec4<f32> {
   if (distance(in.world, frame.camPos.yz) > material.range.x) { discard; }
   if (!materialInPlot(in.world)) { discard; }
   let h = fieldHeight(in.world);
-  let albedo = terrainAlbedoAt(in.world, h);
+  let albedo = terrainAlbedoAt(in.world, h, in.clip.xy);
   let lb = materialRadioAt(in.world) * material.light.x * material.light.z;
   return vec4<f32>(albedo * lb, 1.0);
 }
@@ -152,7 +152,7 @@ fn cityRadioFs(in : CityOut) -> @location(0) vec4<f32> {
     let m = roadMask(in.local, i32(in.mask + 0.5));
     if (m < 0.01) { discard; }
   }
-  let albedo = cityAlbedo(in.world, in.kind);
+  let albedo = cityAlbedo(in.world, in.kind, in.clip.xy);
   let lb = materialRadioAt(in.world) * material.light.x * material.light.z;
   return vec4<f32>(albedo * lb, 1.0);
 }
@@ -183,17 +183,17 @@ fn cityHazeFs(in : CityOut) -> @location(0) vec4<f32> {
 ` : "";
 
   const cityAlbedo = pbrOn ? /* wgsl */ `
-fn cityAlbedo(p : vec2f, kind : f32) -> vec3f {
+fn cityAlbedo(p : vec2f, kind : f32, screenPos : vec2f) -> vec3f {
   let concrete = vec3<f32>(0.82, 0.84, 0.88);
   let road = vec3<f32>(0.30, 0.31, 0.34);
   if (kind > 1.5) {
-    return materialSamplePbr(p * 0.75, 7, p).albedo;
+    return materialSamplePbr(p * 0.75, screenPos, 7, p).albedo;
   }
   if (kind > 0.5) { return concrete; }
-  return materialSamplePbr(p, 6, p).albedo;
+  return materialSamplePbr(p, screenPos, 6, p).albedo;
 }
 ` : /* wgsl */ `
-fn cityAlbedo(p : vec2f, kind : f32) -> vec3f {
+fn cityAlbedo(p : vec2f, kind : f32, screenPos : vec2f) -> vec3f {
   let concrete = vec3<f32>(0.82, 0.84, 0.88);
   let road = vec3<f32>(0.30, 0.31, 0.34);
   if (kind > 1.5) { return vec3<f32>(0.36, 0.27, 0.19); }
@@ -214,7 +214,7 @@ fn cityAlbedo(p : vec2f, kind : f32) -> vec3f {
 
   const gridColour = config.colorGrid ? /* wgsl */ `
   let h = fieldHeight(in.world);
-  let terrain = terrainBaseAt(in.world, h, groundNormal(in.world));
+  let terrain = terrainBaseAt(in.world, h, groundNormal(in.world), in.clip.xy);
   let bright = min(terrain * 1.5 + vec3<f32>(0.06), vec3<f32>(1.0));
   return vec4<f32>(bright, line * 0.45);` : /* wgsl */ `
   return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.17);`;
@@ -276,11 +276,11 @@ fn debugIdx() -> f32 {
   return frame.extras.w;
 }
 
-fn terrainAlbedoAt(p : vec2<f32>, h : f32) -> vec3<f32> {${albedoBody}
+fn terrainAlbedoAt(p : vec2<f32>, h : f32, screenPos : vec2f) -> vec3<f32> {${albedoBody}
 }
 
-fn terrainBaseAt(p : vec2<f32>, h : f32, normal : vec3<f32>) -> vec3<f32> {
-  let albedo = terrainAlbedoAt(p, h);
+fn terrainBaseAt(p : vec2<f32>, h : f32, normal : vec3<f32>, screenPos : vec2f) -> vec3<f32> {
+  let albedo = terrainAlbedoAt(p, h, screenPos);
   let sun = normalize(frame.sunDir.xyz);
   let lit = SHADE_AMBIENT + SHADE_SUN * max(dot(normalize(normal), sun), 0.0);
   let flat = SHADE_AMBIENT + SHADE_SUN * max(sun.z, 0.0);
@@ -393,7 +393,7 @@ ${debugRadio}
   }
 
   // base composite: albedo + simple relief shading (stages apply on top)
-  var col = terrainBaseAt(in.world, h, in.normal);
+  var col = terrainBaseAt(in.world, h, in.normal, in.clip.xy);
   let dim = select(0.5, 1.0, inClaim(in.world));
   col *= dim;
   if (distance(in.world, frame.camPos.yz) > material.range.x) {
@@ -463,12 +463,35 @@ fn cityBaseFs(in : CityOut) -> @location(0) vec4<f32> {
     let mask = i32(in.mask + 0.5);
     let m = roadMask(in.local, mask);
     if (m < 0.01) { discard; }
-    var c = cityAlbedo(in.world, 0.0);
+    var c = cityAlbedo(in.world, 0.0, in.clip.xy);
     let line = roadCenterLine(in.local, mask);
     c = mix(c, vec3<f32>(0.92, 0.92, 0.88), line * 0.9);
     return vec4<f32>(c, m);
   }
-  return vec4<f32>(cityAlbedo(in.world, in.kind), 1.0);
+  return vec4<f32>(cityAlbedo(in.world, in.kind, in.clip.xy), 1.0);
+}
+
+@fragment
+fn groundFeatureFs(in : VOut) -> @location(0) vec4<f32> {
+  let h = fieldHeight(in.world);
+  let waterMix = 1.0 - smoothstep(SEA - 0.006, SEA + 0.010, h);
+  let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
+  var id = 255.0;
+  if (waterMix > 0.0) { id = 9.0; }
+  else if (grassMix > 0.0) { id = 8.0; }
+  return vec4<f32>(id / 255.0, 0.0, 0.0, 1.0);
+}
+
+@fragment
+fn cityFeatureFs(in : CityOut) -> @location(0) vec4<f32> {
+  if (in.kind < 0.5) {
+    let mask = i32(in.mask + 0.5);
+    let m = roadMask(in.local, mask);
+    if (m < 0.01) { discard; }
+    return vec4<f32>(6.0 / 255.0, 0.0, 0.0, 1.0);
+  }
+  if (in.kind > 1.5) { return vec4<f32>(7.0 / 255.0, 0.0, 0.0, 1.0); }
+  return vec4<f32>(1.0, 0.0, 0.0, 1.0);
 }
 
 @fragment
@@ -600,6 +623,8 @@ const QUAD = new Float32Array([
 export class GroundClump extends RenderClump {
   private groundPipeline!: WgpuRenderPipeline;
   private cityPipeline!: WgpuRenderPipeline;
+  private groundFeaturePipeline!: WgpuRenderPipeline;
+  private cityFeaturePipeline!: WgpuRenderPipeline;
   private indexPipeline!: WgpuRenderPipeline;
   private gridPipeline!: WgpuRenderPipeline;
   private groundLightPipeline: WgpuRenderPipeline | null = null;
@@ -609,6 +634,7 @@ export class GroundClump extends RenderClump {
   private groundHazePipeline: WgpuRenderPipeline | null = null;
   private cityHazePipeline: WgpuRenderPipeline | null = null;
   private readonly pipelineLayout: WgpuPipelineLayout;
+  private readonly featureLayout: WgpuPipelineLayout;
   private readonly groundVerts: GpuBuffer;
   private readonly groundIndices: GpuBuffer;
   private readonly groundChunks: GroundChunk[];
@@ -644,6 +670,9 @@ export class GroundClump extends RenderClump {
     this.indexData = new Float32Array(policy.maxCityTiles * 4);
     this.pipelineLayout = dev.createPipelineLayout({
       bindGroupLayouts: [group0Layout, materials.layout],
+    });
+    this.featureLayout = dev.createPipelineLayout({
+      bindGroupLayouts: [group0Layout],
     });
     const ground = chunkedGridMesh(GROUND_CELLS, GROUND_CHUNK_CELLS);
     this.groundChunks = ground.chunks;
@@ -734,6 +763,20 @@ export class GroundClump extends RenderClump {
         module, entryPoint: "cityBaseFs",
         targets: [{ format: this.canvasFormat, blend: alphaBlend }],
       },
+      depthStencil: depth,
+    });
+    this.groundFeaturePipeline = dev.createRenderPipeline({
+      ...base,
+      layout: this.featureLayout,
+      vertex: { module, entryPoint: "groundVs", buffers: [posBuffer] },
+      fragment: { module, entryPoint: "groundFeatureFs", targets: [{ format: "rgba8unorm" }] },
+      depthStencil: depth,
+    });
+    this.cityFeaturePipeline = dev.createRenderPipeline({
+      ...base,
+      layout: this.featureLayout,
+      vertex: { module, entryPoint: "cityVs", buffers: [instBuffer] },
+      fragment: { module, entryPoint: "cityFeatureFs", targets: [{ format: "rgba8unorm" }] },
       depthStencil: depth,
     });
     this.indexPipeline = dev.createRenderPipeline({
@@ -925,6 +968,17 @@ export class GroundClump extends RenderClump {
 
   override enqueueKernels(): void {
     // static world — a pure draw, no generation kernels
+  }
+
+  /** Feature-map prepass: ground/city material layer per pixel. */
+  drawFeature(pass: WgpuRenderPassEncoder): void {
+    pass.setBindGroup(0, this.group0);
+    this.drawGround(pass, this.groundFeaturePipeline);
+    if (this.overlaysVisible && this.plotVisible && this.cityCount > 0) {
+      pass.setVertexBuffer(0, this.cityVerts.raw);
+      pass.setPipeline(this.cityFeaturePipeline);
+      pass.draw(6, this.cityCount);
+    }
   }
 
   private drawGround(pass: WgpuRenderPassEncoder, pipeline: WgpuRenderPipeline): void {

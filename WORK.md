@@ -779,3 +779,13 @@ Upgraded the sun self-shadow map to 5 depth layers rendered from sun directions 
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Moved 5-light soft-shadow accumulation into `LightMapBaker` bake time (5 sun directions offset 4° for direct + radiosity maps) and added a 7×7 log-normal ring-kernel smoothing pass at bake time, followed by the 3-level mip chain. Runtime self-shadowing uses a single main-direction shadow map with 3×3 smoothing. Verified library/app typechecks, vitest 70/70, `next build`, and headless Chrome WebGPU with `?code=0x09cc50d1889de701` — zero GPU errors.
+
+## graphics-feature-map
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-19
+- **Status:** Done
+- **Completed:** 2026-12-19
+- **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
+
+Added per-material feature maps (windows on brick/concrete walls with a new window-glass PBR material) and a camera-space feature-map screen prepass that resolves material layer per pixel into an offscreen `rgba8unorm` texture; base PBR/radiosity/glare shaders read the screen feature map instead of resampling feature maps. Added Feature Map settings checkbox and compile-time variant. Verified library/app typechecks, vitest 70/70, `next build`, and headless Chrome WebGPU with `?code=0x09cc50d1889de701` — zero GPU errors.

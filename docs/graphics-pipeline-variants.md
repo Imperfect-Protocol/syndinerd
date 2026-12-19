@@ -85,6 +85,19 @@ and exposes the existing checkboxes plus:
 - Defaults: kernel smoothing 3×3, light FX resolution 2×2 half, Shadow 40
   (30% ambient), Light 40%.
 
+## Feature map screen prepass
+
+- Each PBR material has a 48×48 feature map (crisp nearest-sampled) that
+  encodes which material layer is used at each UV; brick/concrete walls
+  select window glass and frames, while other materials stay constant.
+- A camera-space feature-map prepass renders ground, city overlays,
+  boxes and wedges into an off-screen `rgba8unorm` screen texture,
+  resolving each fragment to its final material layer index.
+- All later material effects (base PBR, radiosity, glare) read that
+  screen-space feature map via `textureLoad` instead of resampling the
+  feature-map textures. The **Feature Map** checkbox selects the
+  compile-time variant (off uses base part materials).
+
 ## Self-shadows
 
 - The direct light map and radiosity bake accumulate five jittered sun

@@ -20,8 +20,10 @@ import { cullInstances, planesEqual, type FrustumPlanes } from "./instance-cull"
 
 function wedgeWgsl(config: MaterialShaderConfig): string {
   const pbr = config.textures;
+  const featureOn = config.featureMap !== false;
+  const materialCount = Math.max(1, config.materialCount ?? 10);
   const pbrSetup = pbr ? /* wgsl */ `
-  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5), out.world);
+  let pbr = materialSamplePbr(uv, out.clip.xy, i32(out.mat + 0.5), out.world);
   let col = pbr.albedo;
   let geomN = normalize(out.normal);
   let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
@@ -31,7 +33,7 @@ function wedgeWgsl(config: MaterialShaderConfig): string {
   let n = geomN;
   let roughness = 0.65;`;
   const pbrAlbedo = pbr
-    ? `  let albedo = materialSamplePbr(uv, i32(out.mat + 0.5), out.world).albedo;`
+    ? `  let albedo = materialSamplePbr(uv, out.clip.xy, i32(out.mat + 0.5), out.world).albedo;`
     : `  let albedo = out.color;`;
   const lightFs = config.lightmap ? /* wgsl */ `
 @fragment
@@ -114,6 +116,14 @@ fn wedgeVs(@builtin(vertex_index) vi : u32,
 }
 
 @fragment
+fn wedgeFeatureFs(out : WOut) -> @location(0) vec4<f32> {
+  let base = clamp(i32(out.mat + 0.5), 0, ${materialCount - 1});
+  ${featureOn ? `let f = i32(round(textureSampleLevel(featureArray, featureSamp, out.uv, base, 0.0).r * 255.0 / 16.0));
+  let idx = clamp(f, 0, ${materialCount - 1});` : `let idx = base;`}
+  return vec4<f32>(f32(idx) / 255.0, 0.0, 0.0, 1.0);
+}
+
+@fragment
 fn wedgeBaseFs(out : WOut) -> @location(0) vec4<f32> {
   let uv = out.uv * 2.0;
 ${pbrSetup}
@@ -145,6 +155,8 @@ export class WedgeClump extends RenderClump {
   private glareDepthPipeline!: WgpuRenderPipeline;
   private readonly pipelineLayout: WgpuPipelineLayout;
   private readonly shadowLayout: WgpuPipelineLayout;
+  private readonly featureLayout: WgpuPipelineLayout;
+  private featurePipeline!: WgpuRenderPipeline;
   private readonly instances: GpuBuffer;
   private readonly shadowInstances: GpuBuffer;
   private shadowCount = 0;
@@ -171,6 +183,9 @@ export class WedgeClump extends RenderClump {
     });
     this.shadowLayout = dev.createPipelineLayout({
       bindGroupLayouts: [group0Layout],
+    });
+    this.featureLayout = dev.createPipelineLayout({
+      bindGroupLayouts: [group0Layout, materials.featureLayout],
     });
     this.instances = GpuBuffer.create(gpu, MAX_WEDGE_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
     this.shadowInstances = GpuBuffer.create(gpu, MAX_WEDGE_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
@@ -215,6 +230,13 @@ export class WedgeClump extends RenderClump {
       ...base,
       vertex,
       fragment: { module, entryPoint: "wedgeBaseFs", targets: [{ format: this.canvasFormat }] },
+      depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" },
+    });
+    this.featurePipeline = dev.createRenderPipeline({
+      ...base,
+      layout: this.featureLayout,
+      vertex,
+      fragment: { module, entryPoint: "wedgeFeatureFs", targets: [{ format: "rgba8unorm" }] },
       depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" },
     });
     this.glarePipeline = dev.createRenderPipeline({
@@ -264,6 +286,16 @@ export class WedgeClump extends RenderClump {
       this.gpu.queue.writeBuffer(this.instances.raw, 0, this.sourceData);
       this.gpu.queue.writeBuffer(this.shadowInstances.raw, 0, this.sourceData);
     }
+  }
+
+  /** Feature-map prepass: writes the resolved material layer per pixel. */
+  drawFeature(pass: WgpuRenderPassEncoder): void {
+    if (this.visibleCount === 0) return;
+    pass.setPipeline(this.featurePipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.featureGroup);
+    pass.setVertexBuffer(0, this.instances.raw);
+    pass.draw(18, this.visibleCount);
   }
 
   /** Sun-depth pass over all roof parts (including off-camera occluders). */

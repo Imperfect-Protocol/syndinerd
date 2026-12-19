@@ -18,7 +18,7 @@ import type {
   WgpuTexture, WgpuTextureView,
 } from "imperfect-graphics";
 import {
-  PBR_MATERIALS, PBR_MATERIAL_IDS, PBR_TEXTURE_SIZE,
+  PBR_FEATURES, PBR_MATERIALS, PBR_MATERIAL_IDS, PBR_TEXTURE_SIZE,
 } from "./textures/pbr-materials";
 import { rasterizeSvg } from "./textures/svg-rasterizer";
 
@@ -30,22 +30,35 @@ const PBR_SAMPLER = {
   mipmapFilter: "linear",
 } as const;
 
+const FEATURE_SAMPLER = {
+  addressModeU: "repeat",
+  addressModeV: "repeat",
+  magFilter: "nearest",
+  minFilter: "nearest",
+  mipmapFilter: "nearest",
+} as const;
+
 export class MaterialResources {
   readonly layout: WgpuBindGroupLayout;
+  readonly featureLayout: WgpuBindGroupLayout;
+  readonly featureGroup: WgpuBindGroup;
   readonly texturesAvailable: boolean;
   private readonly uniform: GpuBuffer;
   private readonly uniformData = new Float32Array(24);
   private readonly albedoArray: TextureArray;
   private readonly normalArray: TextureArray;
   private readonly roughnessArray: TextureArray;
+  private readonly featureArray: TextureArray;
   private readonly dummyDirect: TextureArray;
   private readonly dummyRadio: TextureArray;
   private readonly dummyShadow: WgpuTexture;
+  private readonly dummyFeatureScreen: WgpuTexture;
   private readonly shadowVPBuffer: GpuBuffer;
   private readonly shadowVPData = new Float32Array(16);
   private directView: WgpuTextureView;
   private radioView: WgpuTextureView;
   private shadowView: WgpuTextureView;
+  private featureScreenView: WgpuTextureView;
   private directSize: [number, number] = [1, 1];
   private radioSize: [number, number] = [1, 1];
   private group: WgpuBindGroup;
@@ -64,11 +77,13 @@ export class MaterialResources {
     albedoArray: TextureArray,
     normalArray: TextureArray,
     roughnessArray: TextureArray,
+    featureArray: TextureArray,
     texturesAvailable: boolean,
   ) {
     this.albedoArray = albedoArray;
     this.normalArray = normalArray;
     this.roughnessArray = roughnessArray;
+    this.featureArray = featureArray;
     this.texturesAvailable = texturesAvailable;
     const dev = gpu.device;
     this.layout = dev.createBindGroupLayout({
@@ -82,6 +97,20 @@ export class MaterialResources {
         { binding: 6, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
         { binding: 7, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
         { binding: 8, visibility: STAGE.FRAGMENT, buffer: { type: "uniform" } },
+        { binding: 9, visibility: STAGE.FRAGMENT, texture: { sampleType: "float" } },
+      ],
+    });
+    this.featureLayout = dev.createBindGroupLayout({
+      entries: [
+        { binding: 10, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
+        { binding: 11, visibility: STAGE.FRAGMENT, sampler: { type: "non-filtering" } },
+      ],
+    });
+    this.featureGroup = dev.createBindGroup({
+      layout: this.featureLayout,
+      entries: [
+        { binding: 10, resource: featureArray.view },
+        { binding: 11, resource: featureArray.sampler },
       ],
     });
     this.uniform = GpuBuffer.create(gpu, 96, BUF.UNIFORM | BUF.COPY_DST);
@@ -99,6 +128,12 @@ export class MaterialResources {
       usage: TEXU.TEXTURE_BINDING | TEXU.RENDER_ATTACHMENT,
     });
     this.shadowView = this.dummyShadow.createView();
+    this.dummyFeatureScreen = dev.createTexture({
+      size: { width: 1, height: 1 },
+      format: "rgba8unorm",
+      usage: TEXU.TEXTURE_BINDING | TEXU.RENDER_ATTACHMENT,
+    });
+    this.featureScreenView = this.dummyFeatureScreen.createView();
     this.shadowVPBuffer = GpuBuffer.create(gpu, 64, BUF.UNIFORM | BUF.COPY_DST);
     this.directView = this.dummyDirect.raw.createView({ dimension: "2d" });
     this.radioView = this.dummyRadio.raw.createView({ dimension: "2d" });
@@ -119,7 +154,11 @@ export class MaterialResources {
       const roughness = await TextureArray.fromSVGs(gpu, svgs("roughness"), size, size, {
         rasterizer: rasterizeSvg, sampler: PBR_SAMPLER, mipLevels: 3,
       });
-      return new MaterialResources(gpu, albedo, normal, roughness, true);
+      const features = await TextureArray.fromSVGs(
+        gpu, PBR_MATERIAL_IDS.map((id) => PBR_FEATURES[id]), size, size,
+        { rasterizer: rasterizeSvg, sampler: FEATURE_SAMPLER },
+      );
+      return new MaterialResources(gpu, albedo, normal, roughness, features, true);
     } catch {
       const fallback = (): TextureArray => TextureArray.create(gpu, {
         width: size, height: size, layers: PBR_MATERIAL_IDS.length,
@@ -127,7 +166,15 @@ export class MaterialResources {
         usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
         sampler: PBR_SAMPLER,
       });
-      return new MaterialResources(gpu, fallback(), fallback(), fallback(), false);
+      const featureFallback = (): TextureArray => TextureArray.create(gpu, {
+        width: size, height: size, layers: PBR_MATERIAL_IDS.length,
+        format: "rgba8unorm",
+        usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
+        sampler: FEATURE_SAMPLER,
+      });
+      return new MaterialResources(
+        gpu, fallback(), fallback(), fallback(), featureFallback(), false,
+      );
     }
   }
 
@@ -144,6 +191,7 @@ export class MaterialResources {
         { binding: 6, resource: { buffer: this.uniform.raw } },
         { binding: 7, resource: this.shadowView },
         { binding: 8, resource: { buffer: this.shadowVPBuffer.raw } },
+        { binding: 9, resource: this.featureScreenView },
       ],
     });
   }
@@ -167,6 +215,11 @@ export class MaterialResources {
     this.radioSize = radio ? [radio.width, radio.height] : [1, 1];
     this.group = this.buildGroup();
     this.dirty = true;
+  }
+
+  setFeatureScreen(view: WgpuTextureView): void {
+    this.featureScreenView = view;
+    this.group = this.buildGroup();
   }
 
   setShadowMap(view: WgpuTextureView, vp: ArrayLike<number>): void {
@@ -231,8 +284,10 @@ export class MaterialResources {
     this.albedoArray.dispose();
     this.normalArray.dispose();
     this.roughnessArray.dispose();
+    this.featureArray.dispose();
     this.dummyDirect.dispose();
     this.dummyRadio.dispose();
     this.dummyShadow.destroy();
+    this.dummyFeatureScreen.destroy();
   }
 }
