@@ -149,6 +149,8 @@ export class WorldView {
   private shadow = 60;
   /** Radiosity power 10..80 percent. */
   private lightPower = 50;
+  private lastRenderMs = 0;
+  private fps = 0;
 
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
@@ -656,6 +658,7 @@ export class WorldView {
     lightResDivisor: 1 | 2 | 4;
     shadow: number;
     light: number;
+    fps: number;
   } {
     return {
       features: this.featureStates(),
@@ -665,6 +668,7 @@ export class WorldView {
       lightResDivisor: this.lightResDivisorRaw,
       shadow: this.shadow,
       light: this.lightPower,
+      fps: this.fps,
     };
   }
 
@@ -871,6 +875,16 @@ export class WorldView {
   render(nowMs: number): void {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null) return;
+    if (this.lastRenderMs > 0) {
+      const dt = nowMs - this.lastRenderMs;
+      if (dt > 0 && dt <= 1000) {
+        const instant = 1000 / dt;
+        this.fps = this.fps === 0 ? instant : this.fps * 0.9 + instant * 0.1;
+      } else if (dt > 1000) {
+        this.fps = 0;
+      }
+    }
+    this.lastRenderMs = nowMs;
     const aspect = this.fbW / this.fbH;
 
     // on-demand lightmap bake: only when buildings/flats/sun changed

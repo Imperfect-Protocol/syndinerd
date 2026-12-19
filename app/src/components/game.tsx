@@ -74,7 +74,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
     features: [],
     kernelEnabled: true, kernelSize: 5,
     lightResEnabled: true, lightResDivisor: 2,
-    shadow: 60, light: 50,
+    shadow: 60, light: 50, fps: 0,
   });
   const cityRef = useRef<CityViewHandle | null>(null);
   const didDemo = useRef(false);

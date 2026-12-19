@@ -86,6 +86,10 @@ export default function SettingsPanel({
 
   return (
     <div className={open ? "settings-panel open" : "settings-panel"} aria-hidden={!open}>
+      <div className="settings-fps">
+        <span>FPS</span>
+        <span className="settings-fps-value">{Math.round(settings.fps)}</span>
+      </div>
       <div className="settings-head">
         <span className="settings-title">Graphics</span>
         <span className="settings-sub">live toggles</span>

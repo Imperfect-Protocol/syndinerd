@@ -73,6 +73,25 @@ html, body {
   pointer-events: auto;
   transition: transform 200ms ease, opacity 160ms ease, visibility 0s;
 }
+.settings-fps {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--glass-border);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.settings-fps-value {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
 .settings-head {
   display: flex;
   align-items: baseline;

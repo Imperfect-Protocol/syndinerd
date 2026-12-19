@@ -49,7 +49,8 @@ off-screen targets / re-bake once when the resolution actually changes.
 
 ## Settings UI
 
-The navbar settings panel exposes the existing checkboxes plus:
+The navbar settings panel opens with a live **FPS** counter at the top
+and exposes the existing checkboxes plus:
 
 - **Kernel smoothing** checkbox + 1×1 / 3×3 / 5×5 slider (effective
   kernel 1×1 when off).

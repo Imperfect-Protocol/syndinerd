@@ -39,6 +39,7 @@ export interface GraphicsSettingsState {
   lightResDivisor: 1 | 2 | 4;
   shadow: number;
   light: number;
+  fps: number;
 }
 
 export interface CityViewHandle {
@@ -138,7 +139,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       features: [],
       kernelEnabled: true, kernelSize: 5,
       lightResEnabled: true, lightResDivisor: 2,
-      shadow: 60, light: 50,
+      shadow: 60, light: 50, fps: 0,
     },
     setKernelSmoothing: (enabled, size) => viewRef.current?.setKernelSmoothing(enabled, size),
     setLightResolution: (enabled, divisor) => viewRef.current?.setLightResolution(enabled, divisor),
