@@ -68,6 +68,10 @@ and exposes the existing checkboxes plus:
   0% at full shadow (default 76 → 12% ambient).
 - **Light** slider (10–80%): sets the radiosity power uniform
   (`material.light.z`, default 64%).
+- **Animation** checkbox: compile-time grass/water animation variant.
+  When off, the renderer only renders on demand (camera, resize, settings,
+  buildings/terrain changes) and reuses the retained still image; the
+  placement highlight is drawn as a post-effect overlay over that still.
 
 `CityViewHandle` exposes `graphicsSettings()`, `setKernelSmoothing()` and
 `setLightResolution()`; `game.tsx` polls while the panel is open.

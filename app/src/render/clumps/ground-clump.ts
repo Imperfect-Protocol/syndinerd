@@ -66,25 +66,27 @@ function groundWgsl(policy: OverlayPolicy, config: GroundShaderConfig): string {
   const lightmap = config.lightmap;
   const radiosity = config.lightmap && config.radiosity;
   const haze = config.haze;
+  const animT = config.animation ? "frame.camPos.x" : "0.0";
   const albedoBody = pbrOn ? /* wgsl */ `
   var albedo = terrainColour(p, h);
   let seed = worldSeed();
+  let animT = ${animT};
   let waterMix = 1.0 - smoothstep(SEA - 0.006, SEA + 0.010, h);
   let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
   if (waterMix > 0.0) {
-    let waterUV = p * 0.75 + vec2<f32>(frame.camPos.x * 0.018, frame.camPos.x * 0.011);
+    let waterUV = p * 0.75 + vec2<f32>(animT * 0.018, animT * 0.011);
     let wp = materialSamplePbr(waterUV, screenPos, 9, p);
     let depthT = smoothstep(0.16, SEA, h);
     let waveN = wp.normal * 2.0 - vec3<f32>(1.0);
     let tip = clamp(length(waveN.xy) * 1.45, 0.0, 1.0);
-    let twinkle = 0.55 + 0.45 * sin(frame.camPos.x * 5.0 + p.x * 8.7 + p.y * 6.3);
+    let twinkle = 0.55 + 0.45 * sin(animT * 5.0 + p.x * 8.7 + p.y * 6.3);
     let spark = pow(tip, 3.0) * twinkle * (0.75 + 0.45 * wp.roughness);
     var waterCol = wp.albedo * mix(0.72, 1.18, depthT) * (0.94 + 0.12 * waveN.x);
     waterCol += vec3<f32>(0.60, 0.82, 0.98) * spark * 0.85;
     albedo = mix(albedo, waterCol, waterMix);
   }
   if (grassMix > 0.0) {
-    let t = frame.camPos.x;
+    let t = animT;
     let sway = sin(t * 1.8 + p.x * 1.3 + p.y * 0.7);
     let gust = sin(t * 0.9 + p.x * 0.35 - p.y * 0.45);
     let windUV = vec2<f32>(sway * 0.03 + gust * 0.02, cos(t * 1.5 + p.x * 0.8) * 0.02);

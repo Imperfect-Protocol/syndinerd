@@ -7,6 +7,7 @@ export interface RenderConfig {
   radiosity: boolean;
   textures: boolean;
   featureMap: boolean;
+  animation: boolean;
   haze: boolean;
   relief: boolean;
   glare: boolean;
@@ -24,6 +25,7 @@ export const DEFAULT_RENDER_CONFIG: RenderConfig = {
   radiosity: true,
   textures: true,
   featureMap: true,
+  animation: true,
   haze: true,
   relief: true,
   glare: true,
@@ -45,6 +47,7 @@ export interface MaterialShaderConfig {
 }
 
 export interface GroundShaderConfig extends MaterialShaderConfig {
+  animation: boolean;
   haze: boolean;
   relief: boolean;
   colorGrid: boolean;
@@ -66,6 +69,7 @@ export function materialShaderConfig(config: RenderConfig): MaterialShaderConfig
 export function groundShaderConfig(config: RenderConfig): GroundShaderConfig {
   return {
     ...materialShaderConfig(config),
+    animation: config.animation,
     haze: config.haze,
     relief: config.relief,
     colorGrid: config.colorGrid,
@@ -78,6 +82,7 @@ export function sameConfig(a: RenderConfig, b: RenderConfig): boolean {
     && a.radiosity === b.radiosity
     && a.textures === b.textures
     && a.featureMap === b.featureMap
+    && a.animation === b.animation
     && a.haze === b.haze
     && a.relief === b.relief
     && a.glare === b.glare

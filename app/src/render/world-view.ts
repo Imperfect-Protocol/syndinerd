@@ -33,6 +33,7 @@ import { MaterialResources } from "./materials";
 import { LightMapController } from "./lightmap";
 import { GlarePass } from "./glare-pass";
 import { BloomPass } from "./bloom-pass";
+import { PresentPass } from "./present-pass";
 import { ShadowMap } from "./shadow-map";
 import {
   DEFAULT_RENDER_CONFIG, type RenderConfig,
@@ -118,7 +119,10 @@ export class WorldView {
   private readonly lightMaps: LightMapController;
   private readonly glare: GlarePass;
   private readonly bloom: BloomPass;
+  private readonly present: PresentPass;
   private readonly shadowMap: ShadowMap;
+  private renderDirty = true;
+  private overlayDirty = false;
   private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
@@ -211,6 +215,7 @@ export class WorldView {
     this.lightMaps = new LightMapController(gpu);
     this.glare = new GlarePass(gpu, format);
     this.bloom = new BloomPass(gpu, format);
+    this.present = new PresentPass(gpu, format);
     this.config = {
       ...DEFAULT_RENDER_CONFIG,
       textures: materials.texturesAvailable,
@@ -347,9 +352,18 @@ export class WorldView {
     return data;
   }
 
+  private requestRender(): void {
+    this.renderDirty = true;
+  }
+
+  private requestOverlay(): void {
+    this.overlayDirty = true;
+  }
+
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault();
     this.view.zoomBy(event.deltaY);
+    this.requestRender();
   };
 
   private onContextMenu = (event: MouseEvent): void => {
@@ -396,6 +410,7 @@ export class WorldView {
         const [panX, panY] = this.view.panDelta(dx, dy, this.canvas.clientWidth);
         this.iso.pan(panX, panY);
       }
+      this.requestRender();
       return;
     }
     if (this.placing) this.previewAt(event.clientX, event.clientY);
@@ -422,6 +437,7 @@ export class WorldView {
       this.hover = null;
       this.hoverValid = false;
       this.highlight.show(null, false);
+      this.requestOverlay();
       onPlace(anchor[0], anchor[1], ci, cj);
     }
     // The drag is over: hover picking may resume on the next move.
@@ -434,6 +450,7 @@ export class WorldView {
       this.hover = null;
       this.previewAnchor = null;
       this.highlight.show(null, false);
+      this.requestOverlay();
     }
     this.canvas.classList.remove("hover-object");
     this.onInspect?.(0, -1, -1);
@@ -557,6 +574,7 @@ export class WorldView {
     this.hover = shown;
     this.hoverValid = valid;
     this.highlight.show(shown, valid, aux);
+    this.requestOverlay();
   }
   /** SkyNerd's resize: dpr-aware framebuffer match, depth recreated on change. */
   private resize(): void {
@@ -592,6 +610,7 @@ export class WorldView {
     this.sceneView = this.sceneTexture.createView();
     this.glare.resize(w, h);
     this.bloom.resize(w, h, this.sceneView);
+    this.requestRender();
   }
 
   get ready(): boolean {
@@ -628,6 +647,7 @@ export class WorldView {
     }
     this.gpu.queue.writeBuffer(this.flatsUniform.raw, 0, data);
     this.requestLightMapBake();
+    this.requestRender();
   }
 
   /** Rebuild pipeline variants for the current configuration. */
@@ -648,6 +668,7 @@ export class WorldView {
     if (prevRelief !== this.config.relief) {
       this.setBuildings(this.buildingRefs);
     }
+    this.requestRender();
   }
 
   /** Toggle a rendering feature by name (aliases accepted). Returns the
@@ -659,6 +680,7 @@ export class WorldView {
       { keys: ["haze", "fog"], label: "haze", apply: (v) => { this.config.haze = v; this.applyConfig(); } },
       { keys: ["glare"], label: "glare", apply: (v) => { this.config.glare = v; this.applyConfig(); } },
       { keys: ["bloom", "bloom filter", "bloomfilter"], label: "bloom filter", apply: (v) => { this.config.bloom = v; this.applyConfig(); } },
+      { keys: ["animation", "animate"], label: "animation", apply: (v) => { this.config.animation = v; this.applyConfig(); } },
       { keys: ["lightmap", "lightmaps", "light map", "light maps", "light"], label: "lightmap", apply: (v) => { this.config.lightmap = v; this.applyConfig(); } },
       { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.config.radiosity = v; this.applyConfig(); } },
       { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.config.textures = v; this.applyConfig(); } },
@@ -686,6 +708,7 @@ export class WorldView {
       { key: "radiosity", label: "Radiosity", on: c.radiosity },
       { key: "textures", label: "PBR textures", on: c.textures },
       { key: "featureMap", label: "Feature Map", on: c.featureMap },
+      { key: "animation", label: "Animation", on: c.animation },
       { key: "haze", label: "Haze", on: c.haze },
       { key: "relief", label: "Relief mapping", on: c.relief },
       { key: "glare", label: "Specular glare", on: c.glare },
@@ -722,6 +745,7 @@ export class WorldView {
     if (next === this.shadow) return;
     this.shadow = next;
     this.materials.setAmbientFloor((100 - next) / 200);
+    this.requestRender();
   }
 
   setLightPower(percent: number): void {
@@ -729,6 +753,7 @@ export class WorldView {
     if (next === this.lightPower) return;
     this.lightPower = next;
     this.materials.setRadiosityPower(next / 100);
+    this.requestRender();
   }
 
   setKernelSmoothing(enabled: boolean, size: 1 | 3 | 5): void {
@@ -757,6 +782,7 @@ export class WorldView {
       `radiosity: ${c.radiosity ? "**on**" : "off"}`,
       `textures: ${c.textures ? "**on**" : "off"}`,
       `feature map: ${c.featureMap ? "**on**" : "off"}`,
+      `animation: ${c.animation ? "**on**" : "off"}`,
       `color grid: ${c.colorGrid ? "**on**" : "off"}`,
       `smooth grid: ${c.smoothGrid ? "**on**" : "off"}`,
       `relief map: ${this.debugMap === "heightmap" ? "**on**" : "off"}`,
@@ -782,6 +808,7 @@ export class WorldView {
     }
     const tex = this.serverHeightsTex;
     WorldView.upload(this.gpu, tex, padded, rowBytes, n, n);
+    this.requestRender();
   }
 
   setBuildings(buildings: BuildingRef[]): void {
@@ -799,6 +826,7 @@ export class WorldView {
     this.ground.setObjects(buildings, originI, originJ);
     this.shadowMap.markDirty();
     this.requestLightMapBake();
+    this.requestRender();
   }
 
   /** Adopt the economy's terrain window; a founded city pins the claim.
@@ -830,6 +858,7 @@ export class WorldView {
       buildings: this.buildingRefs,
       sunDir: this.mood.sunDir,
     });
+    this.requestRender();
   }
 
   /** Change the sun direction (also re-bakes the light maps on demand). */
@@ -841,6 +870,7 @@ export class WorldView {
     };
     this.shadowMap.markDirty();
     this.requestLightMapBake();
+    this.requestRender();
   }
 
   beginPlacement(
@@ -855,6 +885,7 @@ export class WorldView {
     this.highlight.show(null, false);
     this.canvas.classList.remove("hover-object");
     this.canvas.classList.add("placing");
+    this.requestOverlay();
   }
 
   cancelPlacement(): void {
@@ -863,6 +894,7 @@ export class WorldView {
     this.hover = null;
     this.highlight.show(null, false);
     this.canvas.classList.remove("placing");
+    this.requestOverlay();
   }
 
   isPlacing(): boolean {
@@ -882,6 +914,7 @@ export class WorldView {
     this.highlight.visible = !debug;
     this.ground.overlaysVisible = !debug;
     this.ground.setDebugIndex(debugIndexFor(this.debugMap));
+    this.requestRender();
   }
 
   getDebugMap(): string {
@@ -899,11 +932,13 @@ export class WorldView {
     const target = this.view.centreTarget(this.cityOrigin);
     if (target) this.iso.centreOn(target[0], target[1]);
     else this.iso.centre();
+    this.requestRender();
   }
 
   /** Move camera focus to a world tile coord. */
   goto(x: number, y: number): void {
     this.iso.centreOn(x, y);
+    this.requestRender();
   }
 
   /** Current camera focus in world tile coords (rounded). */
@@ -921,10 +956,53 @@ export class WorldView {
     return this.view.elevation;
   }
 
+  /** Draw the placement preview as a post-effect over the retained still. */
+  private drawHighlightOverlay(
+    encoder: ReturnType<GpuDeviceT["device"]["createCommandEncoder"]>,
+    canvasView: WgpuTextureView,
+  ): void {
+    if (!this.highlight.visible || this.depthView === null) return;
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{
+        view: canvasView,
+        clearValue: { r: 0, g: 0, b: 0, a: 0 },
+        loadOp: "load",
+        storeOp: "store",
+      }],
+      depthStencilAttachment: {
+        view: this.depthView,
+        depthClearValue: 1.0,
+        depthLoadOp: "load",
+        depthStoreOp: "store",
+      },
+    });
+    this.highlight.drawPass(pass);
+    pass.end();
+  }
+
   render(nowMs: number): void {
     this.resize();
-    if (!this.ready || this.fbW < 4 || this.depthView === null) return;
+    if (!this.ready || this.fbW < 4 || this.depthView === null || this.sceneView === null) return;
+    const animate = this.config.animation;
+    if (!animate && !this.renderDirty && !this.overlayDirty) return;
     this.frameCount = (this.frameCount + 1) >>> 0;
+    const full = animate || this.renderDirty;
+    const debugActive = debugIndexFor(this.debugMap) !== 0;
+    const canvasView = this.context.getCurrentTexture().createView();
+    const bloomActive = this.config.bloom && !debugActive && this.bloom.compositeView !== null;
+
+    if (!full) {
+      // Static still: only re-present the retained image and the placement
+      // highlight overlay, without re-rendering the scene.
+      const encoder = this.gpu.device.createCommandEncoder();
+      const stillView = bloomActive ? this.bloom.compositeView! : this.sceneView;
+      this.present.render(encoder, canvasView, stillView);
+      this.drawHighlightOverlay(encoder, canvasView);
+      this.overlayDirty = false;
+      this.gpu.queue.submit([encoder.finish()]);
+      return;
+    }
+
     const aspect = this.fbW / this.fbH;
 
     // on-demand lightmap bake: only when buildings/flats/sun changed
@@ -977,7 +1055,6 @@ export class WorldView {
     this.record.setSunDir(this.mood.sunDir);
     // the debug maps are flat charts, not terrain: relief off whenever a
     // debug map is showing (everything except /show composite)
-    const debugActive = debugIndexFor(this.debugMap) !== 0;
     this.record.setFeatures([0, 0, 0, 0]);
     this.record.setZenith(this.mood.zenith, this.mood.discSize);
     this.record.setFog(this.mood.fog, this.mood.brightness);
@@ -1014,12 +1091,9 @@ export class WorldView {
 
     const encoder = this.gpu.device.createCommandEncoder();
     this.scene.generate(this.queue, encoder);
-    const canvasView = this.context.getCurrentTexture().createView();
-    const bloomActive = this.config.bloom && !debugActive && this.sceneView !== null;
-    const targetView = bloomActive ? this.sceneView! : canvasView;
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
-        view: targetView,
+        view: this.sceneView,
         clearValue: { r: 0.72, g: 0.78, b: 0.84, a: 1.0 },
         loadOp: "clear",
         storeOp: "store",
@@ -1037,7 +1111,6 @@ export class WorldView {
     this.ground.drawPass(pass);
     if (this.boxes.visible) this.boxes.drawPass(pass);
     if (this.wedges.visible) this.wedges.drawPass(pass);
-    if (this.highlight.visible) this.highlight.drawPass(pass);
     if (!debugActive) {
       this.ground.drawLightPass(pass);
       if (this.boxes.visible) this.boxes.drawLightPass(pass);
@@ -1049,11 +1122,16 @@ export class WorldView {
     }
     pass.end();
     if (!debugActive && this.config.glare) {
-      this.glare.render(encoder, targetView, this.depthView, this.boxes, this.wedges);
+      this.glare.render(encoder, this.sceneView, this.depthView, this.boxes, this.wedges);
     }
-    if (bloomActive) {
-      this.bloom.render(encoder, canvasView);
-    }
+    if (bloomActive) this.bloom.render(encoder);
+    const stillView = bloomActive && this.bloom.compositeView !== null
+      ? this.bloom.compositeView
+      : this.sceneView;
+    this.present.render(encoder, canvasView, stillView);
+    this.drawHighlightOverlay(encoder, canvasView);
+    this.renderDirty = false;
+    this.overlayDirty = false;
     this.gpu.queue.submit([encoder.finish()]);
   }
 

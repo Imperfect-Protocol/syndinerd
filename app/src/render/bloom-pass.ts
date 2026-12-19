@@ -94,6 +94,8 @@ export class BloomPass {
   private bloomB: WgpuTexture | null = null;
   private bloomAView: WgpuTextureView | null = null;
   private bloomBView: WgpuTextureView | null = null;
+  private resultTexture: WgpuTexture | null = null;
+  private resultView: WgpuTextureView | null = null;
   private extractGroup: WgpuBindGroup | null = null;
   private blurHGroup: WgpuBindGroup | null = null;
   private blurVGroup: WgpuBindGroup | null = null;
@@ -174,8 +176,19 @@ export class BloomPass {
       });
       this.bloomAView = this.bloomA.createView();
       this.bloomBView = this.bloomB.createView();
+      this.resultTexture?.destroy();
+      this.resultTexture = this.gpu.device.createTexture({
+        size: { width, height },
+        format: this.canvasFormat,
+        usage: TEXU.RENDER_ATTACHMENT | TEXU.TEXTURE_BINDING,
+      });
+      this.resultView = this.resultTexture.createView();
     }
     this.rebuildGroups();
+  }
+
+  get compositeView(): WgpuTextureView | null {
+    return this.resultView;
   }
 
   private rebuildGroups(): void {
@@ -212,8 +225,8 @@ export class BloomPass {
     });
   }
 
-  render(encoder: WgpuCommandEncoder, canvasView: WgpuTextureView): void {
-    if (this.bloomAView === null || this.bloomBView === null) return;
+  render(encoder: WgpuCommandEncoder): void {
+    if (this.bloomAView === null || this.bloomBView === null || this.resultView === null) return;
     if (this.extractGroup === null || this.blurHGroup === null
       || this.blurVGroup === null || this.compositeGroup === null) return;
     const fullscreen = (
@@ -235,15 +248,18 @@ export class BloomPass {
     fullscreen(this.bloomAView, this.extractPipeline, this.extractGroup);
     fullscreen(this.bloomBView, this.blurHPipeline, this.blurHGroup);
     fullscreen(this.bloomAView, this.blurVPipeline, this.blurVGroup);
-    fullscreen(canvasView, this.compositePipeline, this.compositeGroup);
+    fullscreen(this.resultView, this.compositePipeline, this.compositeGroup);
   }
 
   dispose(): void {
     this.bloomA?.destroy();
     this.bloomB?.destroy();
+    this.resultTexture?.destroy();
     this.bloomA = null;
     this.bloomB = null;
     this.bloomAView = null;
     this.bloomBView = null;
+    this.resultTexture = null;
+    this.resultView = null;
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CityView from "@/components/city-view";
 import type { CityViewHandle } from "@/components/city-view";
 import Navbar from "@/components/navbar";
@@ -41,6 +41,19 @@ function placementPreview(god: God, kind: BuildingKind, rotRequest: number, auto
   };
 }
 
+function sameGraphicsSettings(a: GraphicsSettingsState, b: GraphicsSettingsState): boolean {
+  if (a.kernelEnabled !== b.kernelEnabled || a.kernelSize !== b.kernelSize
+    || a.lightResEnabled !== b.lightResEnabled || a.lightResDivisor !== b.lightResDivisor
+    || a.shadow !== b.shadow || a.light !== b.light || a.fps !== b.fps
+    || a.features.length !== b.features.length) return false;
+  for (let i = 0; i < a.features.length; i++) {
+    if (a.features[i].key !== b.features[i].key
+      || a.features[i].label !== b.features[i].label
+      || a.features[i].on !== b.features[i].on) return false;
+  }
+  return true;
+}
+
 export const WELCOME: ChatMessage = {  role: "god",
   text:
     `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, hold Ctrl and drag to rotate/tilt, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
@@ -77,6 +90,10 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
     shadow: 76, light: 64, fps: 0,
   });
   const cityRef = useRef<CityViewHandle | null>(null);
+  const updateGraphics = useCallback((s: GraphicsSettingsState | undefined) => {
+    if (!s) return;
+    setGraphicsSettings((prev) => (sameGraphicsSettings(prev, s) ? prev : s));
+  }, []);
   const didDemo = useRef(false);
   const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
 
@@ -105,44 +122,36 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
   // chat /enable and /disable commands share the same toggles).
   useEffect(() => {
     if (!settingsOpen) return;
-    const tick = () => {
-      const s = cityRef.current?.graphicsSettings();
-      if (s) setGraphicsSettings(s);
-    };
+    const tick = () => updateGraphics(cityRef.current?.graphicsSettings());
     tick();
     const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
-  }, [settingsOpen]);
+  }, [settingsOpen, updateGraphics]);
 
   const toggleFeature = useCallback((key: string, on: boolean) => {
     cityRef.current?.setFeature(key, on);
-    const s = cityRef.current?.graphicsSettings();
-    if (s) setGraphicsSettings(s);
-  }, []);
+    updateGraphics(cityRef.current?.graphicsSettings());
+  }, [updateGraphics]);
 
   const setKernelSmoothing = useCallback((enabled: boolean, size: 1 | 3 | 5) => {
     cityRef.current?.setKernelSmoothing(enabled, size);
-    const s = cityRef.current?.graphicsSettings();
-    if (s) setGraphicsSettings(s);
-  }, []);
+    updateGraphics(cityRef.current?.graphicsSettings());
+  }, [updateGraphics]);
 
   const setLightResolution = useCallback((enabled: boolean, divisor: 1 | 2 | 4) => {
     cityRef.current?.setLightResolution(enabled, divisor);
-    const s = cityRef.current?.graphicsSettings();
-    if (s) setGraphicsSettings(s);
-  }, []);
+    updateGraphics(cityRef.current?.graphicsSettings());
+  }, [updateGraphics]);
 
   const setShadow = useCallback((value: number) => {
     cityRef.current?.setShadow(value);
-    const s = cityRef.current?.graphicsSettings();
-    if (s) setGraphicsSettings(s);
-  }, []);
+    updateGraphics(cityRef.current?.graphicsSettings());
+  }, [updateGraphics]);
 
   const setLightPower = useCallback((percent: number) => {
     cityRef.current?.setLightPower(percent);
-    const s = cityRef.current?.graphicsSettings();
-    if (s) setGraphicsSettings(s);
-  }, []);
+    updateGraphics(cityRef.current?.graphicsSettings());
+  }, [updateGraphics]);
 
   const send = useCallback(
     async (text: string) => {
@@ -247,7 +256,9 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend.ready]);
 
-  const snapshot = god.snapshot();
+  // Stable across unrelated UI re-renders (settings poll, chat, FPS);
+  // only a new mirror God or tile edit produces fresh arrays.
+  const snapshot = useMemo(() => god.snapshot(), [god, tilesVersion]);
   const population = snapshot.population;
   const employed = snapshot.employed;
 
