@@ -478,7 +478,9 @@ fn groundFeatureFs(in : VOut) -> @location(0) vec4<f32> {
   let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
   var id = 255.0;
   if (waterMix > 0.0) { id = 9.0; }
-  else if (grassMix > 0.0) { id = 8.0; }
+  else if (grassMix > 0.0) {
+    id = select(8.0, 31.0, value2(in.world, 0.85, 733) > 0.68);
+  }
   return vec4<f32>(id / 255.0, 0.0, 0.0, 1.0);
 }
 
@@ -488,7 +490,8 @@ fn cityFeatureFs(in : CityOut) -> @location(0) vec4<f32> {
     let mask = i32(in.mask + 0.5);
     let m = roadMask(in.local, mask);
     if (m < 0.01) { discard; }
-    return vec4<f32>(6.0 / 255.0, 0.0, 0.0, 1.0);
+    let road = select(6.0, 31.0, value2(in.world, 1.1, 811) > 0.72);
+    return vec4<f32>(road / 255.0, 0.0, 0.0, 1.0);
   }
   if (in.kind > 1.5) { return vec4<f32>(7.0 / 255.0, 0.0, 0.0, 1.0); }
   return vec4<f32>(1.0, 0.0, 0.0, 1.0);
