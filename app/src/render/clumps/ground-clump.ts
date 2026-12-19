@@ -430,8 +430,19 @@ fn indexFs(in : CityOut) -> @location(0) vec4<f32> {
 fn gridVs(@builtin(vertex_index) vi : u32,
           @location(0) local : vec2<f32>) -> VOut {
   let world = frame.params.yz + local;
+  var z = surfaceZ(world);
+  if (material.extra.w < 0.5) {
+    // unsmoothed grid: piecewise-linear between tile-corner heights
+    let cell = floor(world);
+    let f = fract(world);
+    let z00 = surfaceZ(cell);
+    let z10 = surfaceZ(cell + vec2<f32>(1.0, 0.0));
+    let z01 = surfaceZ(cell + vec2<f32>(0.0, 1.0));
+    let z11 = surfaceZ(cell + vec2<f32>(1.0, 1.0));
+    z = mix(mix(z00, z10, f.x), mix(z01, z11, f.x), f.y);
+  }
   var out : VOut;
-  out.clip = frame.viewProj * vec4<f32>(world, surfaceZ(world) + ${policy.gridLift}, 1.0);
+  out.clip = frame.viewProj * vec4<f32>(world, z + ${policy.gridLift}, 1.0);
   out.world = world;
   out.normal = vec3<f32>(0.0, 0.0, 1.0);
   return out;

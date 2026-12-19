@@ -583,6 +583,7 @@ export class WorldView {
       { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.materials.setFlags({ radiosity: v }); } },
       { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.materials.setFlags({ textures: v }); } },
       { keys: ["color grid", "colorgrid", "grid color", "grid"], label: "color grid", apply: (v) => { this.materials.setFlags({ colorGrid: v }); } },
+      { keys: ["smooth grid", "smoothgrid", "grid smooth"], label: "smooth grid", apply: (v) => { this.materials.setFlags({ smoothGrid: v }); } },
       { keys: ["relief map", "reliefmap", "height map", "heightmap"], label: "relief map", apply: (v) => {
         if (v) this.setDebugMap("heightmap");
         else if (this.debugMap === "heightmap") this.setDebugMap("composite");
@@ -608,6 +609,7 @@ export class WorldView {
       { key: "reliefmap", label: "Relief Map", on: this.debugMap === "heightmap" },
       { key: "glare", label: "Specular glare", on: f.glare },
       { key: "colorGrid", label: "Color Grid", on: this.materials.flags.colorGrid },
+      { key: "smoothGrid", label: "Smooth Grid", on: this.materials.flags.smoothGrid },
     ];
   }
 
@@ -624,6 +626,7 @@ export class WorldView {
       `radiosity: ${this.materials.flags.radiosity ? "**on**" : "off"}`,
       `textures: ${this.materials.flags.textures ? "**on**" : "off"}`,
       `color grid: ${this.materials.flags.colorGrid ? "**on**" : "off"}`,
+      `smooth grid: ${this.materials.flags.smoothGrid ? "**on**" : "off"}`,
       `relief map: ${this.debugMap === "heightmap" ? "**on**" : "off"}`,
     ].join(" · ");
   }

@@ -25,6 +25,7 @@ export interface MaterialFlags {
   radiosity: boolean;
   textures: boolean;
   colorGrid: boolean;
+  smoothGrid: boolean;
 }
 
 const PBR_SAMPLER = {
@@ -55,6 +56,8 @@ export class MaterialResources {
   private plotSize = 48;
   private ambientFloor = 0.20;
   private lightGain = 2.85;
+  private visibilityRadius = 200;
+  private hazeStart = 50;
   private dirty = true;
 
   private constructor(
@@ -68,7 +71,8 @@ export class MaterialResources {
     this.normalArray = normalArray;
     this.roughnessArray = roughnessArray;
     this.flags = {
-      lightmap: true, radiosity: true, textures: texturesAvailable, colorGrid: true,
+      lightmap: true, radiosity: true, textures: texturesAvailable,
+      colorGrid: true, smoothGrid: true,
     };
     const dev = gpu.device;
     this.layout = dev.createBindGroupLayout({
@@ -79,7 +83,7 @@ export class MaterialResources {
         { binding: 3, visibility: STAGE.FRAGMENT, sampler: { type: "filtering" } },
         { binding: 4, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
         { binding: 5, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
-        { binding: 6, visibility: STAGE.FRAGMENT, buffer: { type: "uniform" } },
+        { binding: 6, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
       ],
     });
     this.uniform = GpuBuffer.create(gpu, 96, BUF.UNIFORM | BUF.COPY_DST);
@@ -167,6 +171,9 @@ export class MaterialResources {
     if (flags.colorGrid !== undefined && flags.colorGrid !== this.flags.colorGrid) {
       this.flags.colorGrid = flags.colorGrid; changed = true;
     }
+    if (flags.smoothGrid !== undefined && flags.smoothGrid !== this.flags.smoothGrid) {
+      this.flags.smoothGrid = flags.smoothGrid; changed = true;
+    }
     if (changed) this.dirty = true;
   }
 
@@ -193,6 +200,14 @@ export class MaterialResources {
     }
   }
 
+  setVisibility(radiusTiles: number, hazeStartTiles: number): void {
+    if (this.visibilityRadius !== radiusTiles || this.hazeStart !== hazeStartTiles) {
+      this.visibilityRadius = radiusTiles;
+      this.hazeStart = hazeStartTiles;
+      this.dirty = true;
+    }
+  }
+
   /** Write the uniform only when something changed (not per-frame work). */
   sync(): void {
     if (!this.dirty) return;
@@ -212,6 +227,9 @@ export class MaterialResources {
     d[11] = this.radioSize[1];
     d[12] = this.ambientFloor;
     d[20] = this.flags.colorGrid ? 1 : 0;
+    d[21] = this.visibilityRadius;
+    d[22] = this.hazeStart;
+    d[23] = this.flags.smoothGrid ? 1 : 0;
     this.gpu.queue.writeBuffer(this.uniform.raw, 0, d);
   }
 
