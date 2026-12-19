@@ -809,3 +809,13 @@ Shifted the wood material from brick-red to warm brown timber and expanded featu
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Added a weathered stain/grime/moss/rust PBR material (index 31) and scattered crisp stain patches across building wall/roof/boat feature maps, plus noise-driven stain patches on grass and roads in the camera-space feature-map prepass. Verified typecheck, vitest 70/70, `next build`, and headless Chrome WebGPU with `?code=0x09cc50d1889de701` — zero GPU errors.
+
+## graphics-bloom
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-19
+- **Status:** Done
+- **Completed:** 2026-12-19
+- **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
+
+Added final-stage bloom filter: scene renders into an off-screen texture, bright areas extract at half resolution, separable 9-tap Gaussian blur passes, and composite back onto the canvas. Added "Bloom Filter" settings checkbox and `/enable|/disable bloom` aliases. Verified typecheck, vitest 70/70, `next build`, and headless Chrome WebGPU with `?code=0x09cc50d1889de701` — zero GPU errors.

@@ -37,7 +37,11 @@ The frame is now assembled as explicit render stages:
 4. Haze: alpha-blended ground/city pass; skipped when disabled.
 5. Specular glare: building specular source rendered to an off-screen
    texture, then an unrolled outer-ring convolution pass (no centre tap)
-   added to the canvas. The
+   added to the canvas.
+6. Bloom filter (final stage, **Bloom Filter** checkbox): the scene is
+   rendered to an off-screen scene texture, bright areas are extracted at
+   half resolution, blurred with separable 9-tap Gaussian passes, and
+   composited back over the scene onto the canvas. The
    source pass stays depth-aware at full resolution; when the light
    effect resolution is reduced (1/2/4) it uses a matching reduced-size
    depth buffer populated by a depth-only prepass.

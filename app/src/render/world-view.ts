@@ -32,6 +32,7 @@ import type { BuildingKind } from "@/buildings/spec";
 import { MaterialResources } from "./materials";
 import { LightMapController } from "./lightmap";
 import { GlarePass } from "./glare-pass";
+import { BloomPass } from "./bloom-pass";
 import { ShadowMap } from "./shadow-map";
 import {
   DEFAULT_RENDER_CONFIG, type RenderConfig,
@@ -116,12 +117,15 @@ export class WorldView {
   private readonly materials: MaterialResources;
   private readonly lightMaps: LightMapController;
   private readonly glare: GlarePass;
+  private readonly bloom: BloomPass;
   private readonly shadowMap: ShadowMap;
   private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
   private featureTexture: WgpuTexture | null = null;
   private featureView: WgpuTextureView | null = null;
+  private sceneTexture: WgpuTexture | null = null;
+  private sceneView: WgpuTextureView | null = null;
   private fbW = 0;
   private fbH = 0;
   private lost = false;
@@ -206,6 +210,7 @@ export class WorldView {
     this.field = new TerrainField(terrain.seed);
     this.lightMaps = new LightMapController(gpu);
     this.glare = new GlarePass(gpu, format);
+    this.bloom = new BloomPass(gpu, format);
     this.config = {
       ...DEFAULT_RENDER_CONFIG,
       textures: materials.texturesAvailable,
@@ -578,7 +583,15 @@ export class WorldView {
     });
     this.featureView = this.featureTexture.createView();
     this.materials.setFeatureScreen(this.featureView);
+    this.sceneTexture?.destroy();
+    this.sceneTexture = this.gpu.device.createTexture({
+      size: { width: w, height: h },
+      format: this.format,
+      usage: TEXU.RENDER_ATTACHMENT | TEXU.TEXTURE_BINDING,
+    });
+    this.sceneView = this.sceneTexture.createView();
     this.glare.resize(w, h);
+    this.bloom.resize(w, h, this.sceneView);
   }
 
   get ready(): boolean {
@@ -645,6 +658,7 @@ export class WorldView {
       { keys: ["relief mapping", "relief", "hill shading"], label: "relief mapping", apply: (v) => { this.config.relief = v; this.applyConfig(); } },
       { keys: ["haze", "fog"], label: "haze", apply: (v) => { this.config.haze = v; this.applyConfig(); } },
       { keys: ["glare"], label: "glare", apply: (v) => { this.config.glare = v; this.applyConfig(); } },
+      { keys: ["bloom", "bloom filter", "bloomfilter"], label: "bloom filter", apply: (v) => { this.config.bloom = v; this.applyConfig(); } },
       { keys: ["lightmap", "lightmaps", "light map", "light maps", "light"], label: "lightmap", apply: (v) => { this.config.lightmap = v; this.applyConfig(); } },
       { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.config.radiosity = v; this.applyConfig(); } },
       { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.config.textures = v; this.applyConfig(); } },
@@ -675,6 +689,7 @@ export class WorldView {
       { key: "haze", label: "Haze", on: c.haze },
       { key: "relief", label: "Relief mapping", on: c.relief },
       { key: "glare", label: "Specular glare", on: c.glare },
+      { key: "bloom", label: "Bloom Filter", on: c.bloom },
       { key: "colorGrid", label: "Color Grid", on: c.colorGrid },
       { key: "smoothGrid", label: "Smooth Grid", on: c.smoothGrid },
     ];
@@ -737,6 +752,7 @@ export class WorldView {
       `relief mapping: ${c.relief ? "**on**" : "off"}`,
       `haze: ${c.haze ? "**on**" : "off"}`,
       `glare: ${c.glare ? "**on**" : "off"}`,
+      `bloom filter: ${c.bloom ? "**on**" : "off"}`,
       `lightmap: ${c.lightmap ? "**on**" : "off"}`,
       `radiosity: ${c.radiosity ? "**on**" : "off"}`,
       `textures: ${c.textures ? "**on**" : "off"}`,
@@ -999,9 +1015,11 @@ export class WorldView {
     const encoder = this.gpu.device.createCommandEncoder();
     this.scene.generate(this.queue, encoder);
     const canvasView = this.context.getCurrentTexture().createView();
+    const bloomActive = this.config.bloom && !debugActive && this.sceneView !== null;
+    const targetView = bloomActive ? this.sceneView! : canvasView;
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
-        view: canvasView,
+        view: targetView,
         clearValue: { r: 0.72, g: 0.78, b: 0.84, a: 1.0 },
         loadOp: "clear",
         storeOp: "store",
@@ -1031,7 +1049,10 @@ export class WorldView {
     }
     pass.end();
     if (!debugActive && this.config.glare) {
-      this.glare.render(encoder, canvasView, this.depthView, this.boxes, this.wedges);
+      this.glare.render(encoder, targetView, this.depthView, this.boxes, this.wedges);
+    }
+    if (bloomActive) {
+      this.bloom.render(encoder, canvasView);
     }
     this.gpu.queue.submit([encoder.finish()]);
   }
@@ -1047,7 +1068,9 @@ export class WorldView {
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
     this.depthTexture?.destroy();
     this.featureTexture?.destroy();
+    this.sceneTexture?.destroy();
     this.glare.dispose();
+    this.bloom.dispose();
     this.lightMaps.dispose();
     this.shadowMap.dispose();
     this.materials.dispose();

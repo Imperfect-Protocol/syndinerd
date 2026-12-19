@@ -10,6 +10,7 @@ export interface RenderConfig {
   haze: boolean;
   relief: boolean;
   glare: boolean;
+  bloom: boolean;
   colorGrid: boolean;
   smoothGrid: boolean;
   /** Effective convolution kernel: 1 = off, 3 = 3×3, 5 = 5×5. */
@@ -26,6 +27,7 @@ export const DEFAULT_RENDER_CONFIG: RenderConfig = {
   haze: true,
   relief: true,
   glare: true,
+  bloom: true,
   colorGrid: true,
   smoothGrid: true,
   kernelSize: 3,
@@ -77,6 +79,7 @@ export function sameConfig(a: RenderConfig, b: RenderConfig): boolean {
     && a.haze === b.haze
     && a.relief === b.relief
     && a.glare === b.glare
+    && a.bloom === b.bloom
     && a.colorGrid === b.colorGrid
     && a.smoothGrid === b.smoothGrid
     && a.kernelSize === b.kernelSize
