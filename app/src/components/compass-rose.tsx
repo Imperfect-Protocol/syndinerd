@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DEFAULT_ELEVATION } from "@/render/view-model";
 
 const CARDINALS: Array<{ label: string; dx: number; dy: number; north?: boolean }> = [
   { label: "N", dx: 0, dy: -1, north: true },
@@ -31,7 +32,7 @@ export default function CompassRose({
   getElevation: () => number;
 }) {
   const [yaw, setYaw] = useState(-Math.PI / 4);
-  const [elevation, setElevation] = useState(1.0);
+  const [elevation, setElevation] = useState(DEFAULT_ELEVATION);
 
   useEffect(() => {
     const tick = () => {

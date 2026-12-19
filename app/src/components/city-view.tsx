@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { WorldView } from "@/render/world-view";
+import { DEFAULT_ELEVATION } from "@/render/view-model";
 import { Terrain } from "@/lib/world/terrain";
 import { Building, BuildingKind } from "@/lib/economy/god";
 import type { FlatPatch } from "@/lib/world/terrain";
@@ -146,7 +147,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     setShadow: (value) => viewRef.current?.setShadow(value),
     setLightPower: (percent) => viewRef.current?.setLightPower(percent),
     getViewYaw: () => viewRef.current?.viewYaw() ?? -Math.PI / 4,
-    getViewElevation: () => viewRef.current?.viewElevation() ?? 1.0,
+    getViewElevation: () => viewRef.current?.viewElevation() ?? DEFAULT_ELEVATION,
     beginPlacement: (kind, rot, preview) =>
       viewRef.current?.beginPlacement(kind, rot, (gi, gj, ci, cj) => handlePlace.current(gi, gj, ci, cj), preview),
     cancelPlacement: () => viewRef.current?.cancelPlacement(),
