@@ -42,16 +42,16 @@ fn highlightVs(@builtin(vertex_index) vi : u32,
 @fragment
 fn highlightFs(out : VOut) -> @location(0) vec4<f32> {
   let edge = min(min(out.uv.x, 1.0 - out.uv.x), min(out.uv.y, 1.0 - out.uv.y));
-  let border = 1.0 - smoothstep(0.03, 0.10, edge);
+  let glow = clamp(out.flash, 0.0, 1.0);
+  let border = 1.0 - smoothstep(mix(0.03, 0.10, glow), mix(0.10, 0.34, glow), edge);
   // mode 0 = red (blocked), 1 = green (fits), 2 = dark green (plaza/road claim)
   let tint = select(
     select(vec3<f32>(0.95, 0.28, 0.22), vec3<f32>(0.10, 0.52, 0.22), out.valid > 1.5),
     vec3<f32>(0.25, 0.95, 0.45),
     out.valid > 0.5 && out.valid < 1.5
   );
-  let glow = clamp(out.flash, 0.0, 1.0);
-  let lit = mix(tint, vec3<f32>(1.0, 0.94, 0.62), glow * 0.55);
-  let alpha = clamp(0.16 + 0.34 * border + glow * 0.35, 0.0, 1.0);
+  let lit = mix(tint, vec3<f32>(1.0, 0.94, 0.62), glow * 0.6);
+  let alpha = clamp(0.16 + (0.34 + glow * 0.3) * border + glow * 0.3, 0.0, 1.0);
   return vec4<f32>(lit * (1.0 + glow * 0.65), alpha);
 }
 `;
