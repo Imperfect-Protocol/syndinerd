@@ -52,6 +52,12 @@ html, body {
   top: 60px;
   right: 18px;
   width: 230px;
+  max-height: calc(100vh - 78px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
   z-index: 30;
   padding: 12px 14px;
   border-radius: 12px;
@@ -639,3 +645,10 @@ html, body {
 .stat-chip.code-chip { cursor: pointer; font: inherit; }
 .stat-chip.code-chip .value { color: var(--gold); }
 .stat-chip.code-chip:hover { border-color: var(--gold); }
+
+.settings-panel::-webkit-scrollbar { width: 6px; }
+.settings-panel::-webkit-scrollbar-track { background: transparent; }
+.settings-panel::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
