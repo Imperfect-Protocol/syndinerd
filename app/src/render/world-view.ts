@@ -150,6 +150,7 @@ export class WorldView {
   /** Radiosity power 10..80 percent. */
   private lightPower = 50;
   private lastRenderMs = 0;
+  private frameTimes: number[] = [];
   private fps = 0;
 
   private previewAnchor: [number, number] | null = null;
@@ -878,9 +879,16 @@ export class WorldView {
     if (this.lastRenderMs > 0) {
       const dt = nowMs - this.lastRenderMs;
       if (dt > 0 && dt <= 1000) {
-        const instant = 1000 / dt;
-        this.fps = this.fps === 0 ? instant : this.fps * 0.9 + instant * 0.1;
+        this.frameTimes.push(dt);
+        if (this.frameTimes.length > 100) this.frameTimes.shift();
+        const alpha = 2 / (this.frameTimes.length + 1);
+        let ema = this.frameTimes[0];
+        for (let i = 1; i < this.frameTimes.length; i++) {
+          ema += alpha * (this.frameTimes[i] - ema);
+        }
+        this.fps = 1000 / ema;
       } else if (dt > 1000) {
+        this.frameTimes.length = 0;
         this.fps = 0;
       }
     }
