@@ -749,3 +749,13 @@ Replaced runtime shader effect flags with compile-time pipeline/shader variants 
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Added view-frustum culling and 3-level mipmaps: building box/wedge instances are culled per frame on CPU with per-part bounding spheres (all render stages and glare draw only visible instances), the ground mesh is chunked (32×32 tiles) and only frustum-intersecting chunks draw, and city/grid overlays skip when the 48×48 plot is outside the frustum. PBR material texture arrays generate 3 mip levels at load and sample with distance LOD; direct light maps and radiosity maps bake 3-level mip chains and sample trilinearly via unfilterable `textureLoad`. Also set defaults to kernel 3×3, light resolution 2×2, Shadow 30% ambient (slider 40) and Light 40%. Verified library/app typechecks, vitest 70/70, `next build`, and headless Chrome WebGPU with zero console or GPU validation errors.
+
+## graphics-self-shadows
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-19
+- **Status:** Done
+- **Completed:** 2026-12-19
+- **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
+
+Added building self-shadows via a 1024² orthographic sun-depth `ShadowMap` baked on demand (when buildings, relief or sun change) over all box/wedge parts, with `materialSelfShadow` sampling using unrolled 3×3 PCF and surface bias in building base/glare shaders. Verified library/app typechecks, vitest 70/70, `next build`, and headless Chrome WebGPU against `?code=0x09cc50d1889de701` with zero console or GPU validation errors.

@@ -32,6 +32,7 @@ import type { BuildingKind } from "@/buildings/spec";
 import { MaterialResources } from "./materials";
 import { LightMapController } from "./lightmap";
 import { GlarePass } from "./glare-pass";
+import { ShadowMap } from "./shadow-map";
 import {
   DEFAULT_RENDER_CONFIG, type RenderConfig,
 } from "./render-config";
@@ -111,9 +112,11 @@ export class WorldView {
   private readonly boxes: BoxClump;
   private readonly wedges: WedgeClump;
   private readonly highlight: HighlightClump;
+  private readonly group0: WgpuBindGroup;
   private readonly materials: MaterialResources;
   private readonly lightMaps: LightMapController;
   private readonly glare: GlarePass;
+  private readonly shadowMap: ShadowMap;
   private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
@@ -181,6 +184,7 @@ export class WorldView {
   ) {
     this.frameUniform = frameUniform;
     this.flatsUniform = flatsUniform;
+    this.group0 = group0;
     this.materials = materials;
     this.materials.setAmbientFloor((100 - this.shadow) / 200);
     this.materials.setRadiosityPower(this.lightPower / 100);
@@ -217,6 +221,7 @@ export class WorldView {
     this.glare.setKernel(this.config.kernelSize);
     this.glare.setResolutionDivisor(this.config.resolutionDivisor);
     this.lightMaps.setResolutionDivisor(this.config.resolutionDivisor);
+    this.shadowMap = new ShadowMap(gpu, group0, frameUniform);
     this.setTerrain(terrain, founded);
   }
 
@@ -754,6 +759,7 @@ export class WorldView {
     this.boxes.setInstances(boxData, boxCount);
     this.wedges.setInstances(wedgeData, wedgeCount);
     this.ground.setObjects(buildings, originI, originJ);
+    this.shadowMap.markDirty();
     this.requestLightMapBake();
   }
 
@@ -795,6 +801,7 @@ export class WorldView {
       ...this.mood,
       sunDir: [dir[0] / len, dir[1] / len, dir[2] / len],
     };
+    this.shadowMap.markDirty();
     this.requestLightMapBake();
   }
 
@@ -928,6 +935,16 @@ export class WorldView {
     this.record.setUp(axes.up, this.fbW);
     this.record.setFwd(axes.fwd, this.fbH);
     const [claimI, claimJ] = this.claim();
+    // Re-bake the sun self-shadow map on demand, before the frame uniform
+    // is overwritten with the camera view-projection.
+    const shadowVP = this.shadowMap.bake(
+      this.mood.sunDir,
+      claimI + WORLD_SIZE / 2,
+      claimJ + WORLD_SIZE / 2,
+      this.boxes,
+      this.wedges,
+    );
+    if (shadowVP) this.materials.setShadowMap(this.shadowMap.view, shadowVP);
     // params.xw: the ground mesh's integer window origin (the mesh lattice
     // snaps to whole tiles so the field never slides); params.yz: the claim
     // window's global origin (see ground-clump)
@@ -1002,6 +1019,7 @@ export class WorldView {
     this.depthTexture?.destroy();
     this.glare.dispose();
     this.lightMaps.dispose();
+    this.shadowMap.dispose();
     this.materials.dispose();
     this.gpu.device.destroy();
   }

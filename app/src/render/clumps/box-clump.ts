@@ -67,8 +67,9 @@ ${pbrAlbedo}
   if (materialInPlot(out.world)) {
     let d = materialDirectAt(out.world);
     vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
-  }` : /* wgsl */ `
-  let vis = 1.0;`;
+  }
+  vis = vis * materialSelfShadow(out.worldPos, geomN);` : /* wgsl */ `
+  var vis = materialSelfShadow(out.worldPos, geomN);`;
 
   return /* wgsl */ `
 struct BOut {
@@ -150,7 +151,8 @@ ${pbrSetup}
   let sun = normalize(frame.sunDir.xyz);
   let ndl = max(dot(n, sun), 0.0);
   let flat = 0.78 + 0.22 * frame.sunDir.z;
-  let shade = (0.78 + 0.22 * ndl) / flat;
+  let shadow = materialSelfShadow(out.worldPos, geomN);
+  let shade = (0.78 + 0.22 * ndl * shadow) / flat;
   if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
   return vec4<f32>(col * shade, 1.0);
 }
@@ -175,7 +177,11 @@ export class BoxClump extends RenderClump {
   private glarePipeline!: WgpuRenderPipeline;
   private glareDepthPipeline!: WgpuRenderPipeline;
   private readonly pipelineLayout: WgpuPipelineLayout;
+  private readonly shadowLayout: WgpuPipelineLayout;
   private readonly instances: GpuBuffer;
+  private readonly shadowInstances: GpuBuffer;
+  private shadowCount = 0;
+  private shadowPipeline!: WgpuRenderPipeline;
   private sourceData = new Float32Array(0);
   private sourceCount = 0;
   private readonly visibleScratch = new Float32Array(MAX_BOX_INSTANCES * 16);
@@ -196,7 +202,11 @@ export class BoxClump extends RenderClump {
     this.pipelineLayout = dev.createPipelineLayout({
       bindGroupLayouts: [group0Layout, materials.layout],
     });
+    this.shadowLayout = dev.createPipelineLayout({
+      bindGroupLayouts: [group0Layout],
+    });
     this.instances = GpuBuffer.create(gpu, MAX_BOX_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
+    this.shadowInstances = GpuBuffer.create(gpu, MAX_BOX_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
     this.rebuildPipelines(config);
   }
 
@@ -251,6 +261,12 @@ export class BoxClump extends RenderClump {
       vertex,
       depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" },
     });
+    this.shadowPipeline = dev.createRenderPipeline({
+      ...base,
+      layout: this.shadowLayout,
+      vertex,
+      depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "less" },
+    });
     this.lightPipeline = config.lightmap ? dev.createRenderPipeline({
       ...base,
       vertex,
@@ -275,10 +291,21 @@ export class BoxClump extends RenderClump {
     this.sourceCount = Math.min(count, MAX_BOX_INSTANCES);
     this.sourceData = data.slice(0, this.sourceCount * 16);
     this.visibleCount = this.sourceCount;
+    this.shadowCount = this.sourceCount;
     this.lastPlanes = null;
     if (this.sourceCount > 0) {
       this.gpu.queue.writeBuffer(this.instances.raw, 0, this.sourceData);
+      this.gpu.queue.writeBuffer(this.shadowInstances.raw, 0, this.sourceData);
     }
+  }
+
+  /** Sun-depth pass over all box parts (including off-camera occluders). */
+  drawShadow(pass: WgpuRenderPassEncoder): void {
+    if (this.shadowCount === 0) return;
+    pass.setPipeline(this.shadowPipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setVertexBuffer(0, this.shadowInstances.raw);
+    pass.draw(36, this.shadowCount);
   }
 
   /** Keep only building parts intersecting the camera frustum. */

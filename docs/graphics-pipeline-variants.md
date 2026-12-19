@@ -85,6 +85,16 @@ and exposes the existing checkboxes plus:
 - Defaults: kernel smoothing 3×3, light FX resolution 2×2 half, Shadow 40
   (30% ambient), Light 40%.
 
+## Self-shadows
+
+- `ShadowMap` renders an orthographic 1024² depth32float sun-depth map over
+  all building box/wedge parts (including off-camera occluders), re-baked
+  only when buildings, relief or the sun direction change.
+- Building base and glare shaders sample it with an unrolled 3×3 PCF and
+  surface bias (`materialSelfShadow`), so roofs, walls and towers shadow
+  their own parts and neighbouring parts in addition to the ground light
+  map.
+
 ## Determinism
 
 - All PBR material maps are generated deterministically from static SVG

@@ -15,7 +15,7 @@ import {
 } from "imperfect-graphics";
 import type {
   GpuDevice, LightMapTexture, WgpuBindGroup, WgpuBindGroupLayout,
-  WgpuTextureView,
+  WgpuTexture, WgpuTextureView,
 } from "imperfect-graphics";
 import {
   PBR_MATERIALS, PBR_MATERIAL_IDS, PBR_TEXTURE_SIZE,
@@ -40,8 +40,12 @@ export class MaterialResources {
   private readonly roughnessArray: TextureArray;
   private readonly dummyDirect: TextureArray;
   private readonly dummyRadio: TextureArray;
+  private readonly dummyShadow: WgpuTexture;
+  private readonly shadowVPBuffer: GpuBuffer;
+  private readonly shadowVPData = new Float32Array(16);
   private directView: WgpuTextureView;
   private radioView: WgpuTextureView;
+  private shadowView: WgpuTextureView;
   private directSize: [number, number] = [1, 1];
   private radioSize: [number, number] = [1, 1];
   private group: WgpuBindGroup;
@@ -76,6 +80,8 @@ export class MaterialResources {
         { binding: 4, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
         { binding: 5, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
         { binding: 6, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
+        { binding: 7, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
+        { binding: 8, visibility: STAGE.FRAGMENT, buffer: { type: "uniform" } },
       ],
     });
     this.uniform = GpuBuffer.create(gpu, 96, BUF.UNIFORM | BUF.COPY_DST);
@@ -87,6 +93,13 @@ export class MaterialResources {
       width: 4, height: 4, layers: 1, format: "r32float", mipLevelCount: 3,
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
     });
+    this.dummyShadow = dev.createTexture({
+      size: { width: 1, height: 1 },
+      format: "depth32float",
+      usage: TEXU.TEXTURE_BINDING | TEXU.RENDER_ATTACHMENT,
+    });
+    this.shadowView = this.dummyShadow.createView();
+    this.shadowVPBuffer = GpuBuffer.create(gpu, 64, BUF.UNIFORM | BUF.COPY_DST);
     this.directView = this.dummyDirect.raw.createView({ dimension: "2d" });
     this.radioView = this.dummyRadio.raw.createView({ dimension: "2d" });
     this.group = this.buildGroup();
@@ -129,6 +142,8 @@ export class MaterialResources {
         { binding: 4, resource: this.directView },
         { binding: 5, resource: this.radioView },
         { binding: 6, resource: { buffer: this.uniform.raw } },
+        { binding: 7, resource: this.shadowView },
+        { binding: 8, resource: { buffer: this.shadowVPBuffer.raw } },
       ],
     });
   }
@@ -152,6 +167,13 @@ export class MaterialResources {
     this.radioSize = radio ? [radio.width, radio.height] : [1, 1];
     this.group = this.buildGroup();
     this.dirty = true;
+  }
+
+  setShadowMap(view: WgpuTextureView, vp: ArrayLike<number>): void {
+    this.shadowView = view;
+    this.shadowVPData.set(vp);
+    this.gpu.queue.writeBuffer(this.shadowVPBuffer.raw, 0, this.shadowVPData);
+    this.group = this.buildGroup();
   }
 
   setLightGain(gain: number): void {
@@ -211,5 +233,6 @@ export class MaterialResources {
     this.roughnessArray.dispose();
     this.dummyDirect.dispose();
     this.dummyRadio.dispose();
+    this.dummyShadow.destroy();
   }
 }
