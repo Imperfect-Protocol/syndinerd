@@ -62,8 +62,11 @@ export default function SettingsPanel({
           disabled={!settings.kernelEnabled}
           onChange={(event) => onKernel(settings.kernelEnabled, KERNEL_SIZES[Number(event.target.value)])}
           aria-label="Convolution kernel size"
+          aria-valuetext={`${effectiveKernel}x${effectiveKernel}`}
         />
-        <span className="settings-slider-value">{effectiveKernel}x{effectiveKernel}</span>
+        <span className="settings-slider-balloon" role="tooltip">
+          {effectiveKernel}x{effectiveKernel}
+        </span>
       </div>
       <label className="settings-row">
         <input
@@ -84,8 +87,11 @@ export default function SettingsPanel({
           disabled={!settings.lightResEnabled}
           onChange={(event) => onLightRes(settings.lightResEnabled, RES_DIVISORS[Number(event.target.value)])}
           aria-label="Light effect resolution"
+          aria-valuetext={RES_LABELS[effectiveRes]}
         />
-        <span className="settings-slider-value">{RES_LABELS[effectiveRes]}</span>
+        <span className="settings-slider-balloon" role="tooltip">
+          {RES_LABELS[effectiveRes]}
+        </span>
       </div>
     </div>
   );
