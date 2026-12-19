@@ -52,19 +52,38 @@ off-screen targets / re-bake once when the resolution actually changes.
 The navbar settings panel opens with a live **FPS** counter at the top
 and exposes the existing checkboxes plus:
 
-- **Kernel smoothing** checkbox + 1×1 / 3×3 / 5×5 slider (effective
-  kernel 1×1 when off).
+- **Kernel smoothing** checkbox + 1×1 / 3×3 / 5×5 slider, default 3×3
+  (effective kernel 1×1 when off).
 - **Light FX resolution** checkbox + reversed slider running coarse to
   fine: 4×4 quarter / 2×2 half / 1×1 full, defaulting to 2×2 half for
   both the light maps and the glare pass (effective full resolution when
   off).
 - **Shadow** slider (0–100): ambient runs from 50% at 0 shadow down to
-  0% at full shadow (default 60 → 20% ambient).
+  0% at full shadow (default 40 → 30% ambient).
 - **Light** slider (10–80%): sets the radiosity power uniform
-  (`material.light.z`, default 50%).
+  (`material.light.z`, default 40%).
 
 `CityViewHandle` exposes `graphicsSettings()`, `setKernelSmoothing()` and
 `setLightResolution()`; `game.tsx` polls while the panel is open.
+
+## Frustum culling and 3-level mipmaps
+
+- Buildings are CPU frustum-culled per frame: `BoxClump` and `WedgeClump`
+  keep the full instance source, test each part's bounding sphere against
+  the six view-frustum planes (`frustumPlanes` / `sphereCulled` from
+  imperfect-graphics), and upload only the visible instances for all
+  passes (base, light map, radiosity, glare depth/source).
+- Ground is split into 32×32-tile chunks with per-chunk index ranges and
+  bounding spheres; only chunks intersecting the view frustum are drawn.
+  City overlays and the claim grid are skipped when the 48×48 plot is
+  outside the frustum.
+- PBR material texture arrays (albedo/normal/roughness, 48×48) generate 3
+  mip levels at load and sample them with distance-based LOD.
+- Direct light maps and radiosity maps are baked with a 3-level mip chain
+  (full, half, quarter) and sampled trilinearly with manual unfilterable
+  `textureLoad` across the 3 levels.
+- Defaults: kernel smoothing 3×3, light FX resolution 2×2 half, Shadow 40
+  (30% ambient), Light 40%.
 
 ## Determinism
 

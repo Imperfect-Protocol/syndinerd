@@ -48,8 +48,8 @@ export class MaterialResources {
   private plotX = 0;
   private plotY = 0;
   private plotSize = 48;
-  private ambientFloor = 0.20;
-  private radiosityPower = 0.50;
+  private ambientFloor = 0.30;
+  private radiosityPower = 0.40;
   private lightGain = 2.85;
   private visibilityRadius = 200;
   private hazeStart = 50;
@@ -80,11 +80,11 @@ export class MaterialResources {
     });
     this.uniform = GpuBuffer.create(gpu, 96, BUF.UNIFORM | BUF.COPY_DST);
     this.dummyDirect = TextureArray.create(gpu, {
-      width: 1, height: 1, layers: 1, format: "r32float",
+      width: 4, height: 4, layers: 1, format: "r32float", mipLevelCount: 3,
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
     });
     this.dummyRadio = TextureArray.create(gpu, {
-      width: 1, height: 1, layers: 1, format: "r32float",
+      width: 4, height: 4, layers: 1, format: "r32float", mipLevelCount: 3,
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
     });
     this.directView = this.dummyDirect.raw.createView({ dimension: "2d" });
@@ -98,19 +98,19 @@ export class MaterialResources {
       PBR_MATERIAL_IDS.map((id) => PBR_MATERIALS[id][field]);
     try {
       const albedo = await TextureArray.fromSVGs(gpu, svgs("albedo"), size, size, {
-        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER,
+        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER, mipLevels: 3,
       });
       const normal = await TextureArray.fromSVGs(gpu, svgs("normal"), size, size, {
-        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER,
+        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER, mipLevels: 3,
       });
       const roughness = await TextureArray.fromSVGs(gpu, svgs("roughness"), size, size, {
-        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER,
+        rasterizer: rasterizeSvg, sampler: PBR_SAMPLER, mipLevels: 3,
       });
       return new MaterialResources(gpu, albedo, normal, roughness, true);
     } catch {
       const fallback = (): TextureArray => TextureArray.create(gpu, {
         width: size, height: size, layers: PBR_MATERIAL_IDS.length,
-        format: "rgba8unorm",
+        format: "rgba8unorm", mipLevelCount: 3,
         usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
         sampler: PBR_SAMPLER,
       });

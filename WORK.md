@@ -739,3 +739,13 @@ Implements the four chapters of `/Users/sadhbh/.opencode/plan/IMPERFECT_GRAPHICS
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Replaced runtime shader effect flags with compile-time pipeline/shader variants and staged render passes in Syndinerd: `RenderConfig` (`app/src/render/render-config.ts`), generated `wgslMaterial(config)` (omits disabled stages, unrolls 1×1/3×3/5×5 convolution kernels with only non-zero taps), relief/flat `terrainWgsl(relief)`, plain/PBR base variants, and separate base → light-map multiply → radiosity additive → haze alpha stages plus the specular glare convolution pass. Added settings-panel checkbox + slider controls for kernel size (1×1/3×3/5×5) and light-effect resolution (1×1/2×2/4×4), with a reduced-resolution depth prepass so glare stays depth-aware and WebGPU-valid at half/quarter resolution. Material textures remain deterministic 48×48 SVG-authored PBR maps rasterized once at page load and reused across all pipeline rebuilds; `LightMapController` caches by deterministic state key and re-bakes only on state/resolution changes. Verified: library web+Node tsconfigs and app `tsc --noEmit` clean, vitest 70/70, economy-check 74/74, no-autoplace-check, `next build` clean, headless Chrome WebGPU settings/slider sweep with zero console or WebGPU errors.
+
+## graphics-culling-mipmaps
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-19
+- **Status:** Done
+- **Completed:** 2026-12-19
+- **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
+
+Added view-frustum culling and 3-level mipmaps: building box/wedge instances are culled per frame on CPU with per-part bounding spheres (all render stages and glare draw only visible instances), the ground mesh is chunked (32×32 tiles) and only frustum-intersecting chunks draw, and city/grid overlays skip when the 48×48 plot is outside the frustum. PBR material texture arrays generate 3 mip levels at load and sample with distance LOD; direct light maps and radiosity maps bake 3-level mip chains and sample trilinearly via unfilterable `textureLoad`. Also set defaults to kernel 3×3, light resolution 2×2, Shadow 30% ambient (slider 40) and Light 40%. Verified library/app typechecks, vitest 70/70, `next build`, and headless Chrome WebGPU with zero console or GPU validation errors.

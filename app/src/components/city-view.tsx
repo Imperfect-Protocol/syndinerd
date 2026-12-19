@@ -137,9 +137,9 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
     featureStates: () => viewRef.current?.featureStates() ?? [],
     graphicsSettings: () => viewRef.current?.graphicsSettings() ?? {
       features: [],
-      kernelEnabled: true, kernelSize: 5,
+      kernelEnabled: true, kernelSize: 3,
       lightResEnabled: true, lightResDivisor: 2,
-      shadow: 60, light: 50, fps: 0,
+      shadow: 40, light: 40, fps: 0,
     },
     setKernelSmoothing: (enabled, size) => viewRef.current?.setKernelSmoothing(enabled, size),
     setLightResolution: (enabled, divisor) => viewRef.current?.setLightResolution(enabled, divisor),

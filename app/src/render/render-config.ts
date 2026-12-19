@@ -24,7 +24,7 @@ export const DEFAULT_RENDER_CONFIG: RenderConfig = {
   glare: true,
   colorGrid: true,
   smoothGrid: true,
-  kernelSize: 5,
+  kernelSize: 3,
   resolutionDivisor: 2,
 };
 

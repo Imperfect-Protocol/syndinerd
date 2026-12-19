@@ -72,9 +72,9 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [graphicsSettings, setGraphicsSettings] = useState<GraphicsSettingsState>({
     features: [],
-    kernelEnabled: true, kernelSize: 5,
+    kernelEnabled: true, kernelSize: 3,
     lightResEnabled: true, lightResDivisor: 2,
-    shadow: 60, light: 50, fps: 0,
+    shadow: 40, light: 40, fps: 0,
   });
   const cityRef = useRef<CityViewHandle | null>(null);
   const didDemo = useRef(false);

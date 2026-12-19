@@ -20,11 +20,12 @@ import {
   DEFAULT_RENDER_CONFIG, materialShaderConfig,
   type MaterialShaderConfig, type RenderConfig,
 } from "../render-config";
+import { cullInstances, planesEqual, type FrustumPlanes } from "./instance-cull";
 
 function boxWgsl(config: MaterialShaderConfig): string {
   const pbr = config.textures;
   const pbrSetup = pbr ? /* wgsl */ `
-  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5));
+  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5), out.world);
   let col = pbr.albedo;
   let geomN = normalize(out.normal);
   let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
@@ -34,7 +35,7 @@ function boxWgsl(config: MaterialShaderConfig): string {
   let n = geomN;
   let roughness = 0.65;`;
   const pbrAlbedo = pbr
-    ? `  let albedo = materialSamplePbr(uv, i32(out.mat + 0.5)).albedo;`
+    ? `  let albedo = materialSamplePbr(uv, i32(out.mat + 0.5), out.world).albedo;`
     : `  let albedo = out.color;`;
   const lightFs = config.lightmap ? /* wgsl */ `
 @fragment
@@ -175,7 +176,11 @@ export class BoxClump extends RenderClump {
   private glareDepthPipeline!: WgpuRenderPipeline;
   private readonly pipelineLayout: WgpuPipelineLayout;
   private readonly instances: GpuBuffer;
-  private count = 0;
+  private sourceData = new Float32Array(0);
+  private sourceCount = 0;
+  private readonly visibleScratch = new Float32Array(MAX_BOX_INSTANCES * 16);
+  private visibleCount = 0;
+  private lastPlanes: FrustumPlanes | null = null;
   private config: RenderConfig = DEFAULT_RENDER_CONFIG;
 
   constructor(
@@ -267,9 +272,23 @@ export class BoxClump extends RenderClump {
   }
 
   setInstances(data: Float32Array, count: number): void {
-    this.count = Math.min(count, MAX_BOX_INSTANCES);
-    if (this.count > 0) {
-      this.gpu.queue.writeBuffer(this.instances.raw, 0, data);
+    this.sourceCount = Math.min(count, MAX_BOX_INSTANCES);
+    this.sourceData = data.slice(0, this.sourceCount * 16);
+    this.visibleCount = this.sourceCount;
+    this.lastPlanes = null;
+    if (this.sourceCount > 0) {
+      this.gpu.queue.writeBuffer(this.instances.raw, 0, this.sourceData);
+    }
+  }
+
+  /** Keep only building parts intersecting the camera frustum. */
+  setFrustum(planes: FrustumPlanes): void {
+    if (this.lastPlanes !== null && planesEqual(this.lastPlanes, planes)) return;
+    this.lastPlanes = planes;
+    const n = cullInstances(planes, this.sourceData, this.sourceCount, this.visibleScratch);
+    this.visibleCount = n;
+    if (n > 0) {
+      this.gpu.queue.writeBuffer(this.instances.raw, 0, this.visibleScratch.subarray(0, n * 16));
     }
   }
 
@@ -278,49 +297,49 @@ export class BoxClump extends RenderClump {
   }
 
   override drawPass(pass: WgpuRenderPassEncoder): void {
-    if (this.count === 0) return;
+    if (this.visibleCount === 0) return;
     pass.setPipeline(this.basePipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
-    pass.draw(36, this.count);
+    pass.draw(36, this.visibleCount);
   }
 
   drawLightPass(pass: WgpuRenderPassEncoder): void {
-    if (this.count === 0 || this.lightPipeline === null) return;
+    if (this.visibleCount === 0 || this.lightPipeline === null) return;
     pass.setPipeline(this.lightPipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
-    pass.draw(36, this.count);
+    pass.draw(36, this.visibleCount);
   }
 
   drawRadioPass(pass: WgpuRenderPassEncoder): void {
-    if (this.count === 0 || this.radioPipeline === null) return;
+    if (this.visibleCount === 0 || this.radioPipeline === null) return;
     pass.setPipeline(this.radioPipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
-    pass.draw(36, this.count);
+    pass.draw(36, this.visibleCount);
   }
 
   /** Depth-only prepass for the reduced-resolution glare target. */
   drawGlareDepth(pass: WgpuRenderPassEncoder): void {
-    if (this.count === 0) return;
+    if (this.visibleCount === 0) return;
     pass.setPipeline(this.glareDepthPipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
-    pass.draw(36, this.count);
+    pass.draw(36, this.visibleCount);
   }
 
   /** Specular-only pass into the off-screen glare source texture. */
   drawGlare(pass: WgpuRenderPassEncoder): void {
-    if (this.count === 0) return;
+    if (this.visibleCount === 0) return;
     pass.setPipeline(this.glarePipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);
-    pass.draw(36, this.count);
+    pass.draw(36, this.visibleCount);
   }
 }

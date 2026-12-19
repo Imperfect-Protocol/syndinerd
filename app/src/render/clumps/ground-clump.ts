@@ -21,7 +21,7 @@
  * rides the biome texture's single u32 texel (binding 2). Only syndinerd
  * reads any of these.
  */
-import { BUF, GpuBuffer, RenderClump, WGSL_COMMON, wgslMaterial } from "imperfect-graphics";
+import { BUF, GpuBuffer, RenderClump, WGSL_COMMON, sphereCulled, wgslMaterial } from "imperfect-graphics";
 import type { GpuDevice } from "imperfect-graphics";
 import type {
   WgpuBindGroup, WgpuBindGroupLayout, WgpuPipelineLayout,
@@ -38,6 +38,7 @@ import { rotatedFootprint } from "@/buildings/registry";
 import { frontPlazaTiles } from "@/buildings/geometry";
 import type { BuildingKind } from "@/buildings/spec";
 import type { MaterialResources } from "../materials";
+import type { FrustumPlanes } from "./instance-cull";
 
 /** Half the ground mesh, in tiles — covers the view at maximum zoom. */
 export const GROUND_RADIUS = 208;
@@ -72,7 +73,7 @@ function groundWgsl(policy: OverlayPolicy, config: GroundShaderConfig): string {
   let grassMix = smoothstep(BEACH - 0.02, BEACH + 0.06, h);
   if (waterMix > 0.0) {
     let waterUV = p * 0.5 + vec2<f32>(frame.camPos.x * 0.012, frame.camPos.x * 0.008);
-    let wp = materialSamplePbr(waterUV, 9);
+    let wp = materialSamplePbr(waterUV, 9, p);
     let depthT = smoothstep(0.16, SEA, h);
     let waveN = wp.normal * 2.0 - vec3<f32>(1.0);
     let wave = 0.92 + 0.16 * waveN.x;
@@ -80,7 +81,7 @@ function groundWgsl(policy: OverlayPolicy, config: GroundShaderConfig): string {
     albedo = mix(albedo, waterCol, waterMix);
   }
   if (grassMix > 0.0) {
-    let gp = materialSamplePbr(p, 8);
+    let gp = materialSamplePbr(p, 8, p);
     let ore = value2(p, ${NOISE_LAYERS.ore.cells}, layerSalt(seed, ${NOISE_LAYERS.ore.mul}, ${NOISE_LAYERS.ore.add}));
     let rockMix = smoothstep(0.70, 0.80, ore) * smoothstep(BEACH, BEACH + 0.05, h);
     let mottle = 0.92 + 0.16 * value2(p, 1.7, seed + 909);
@@ -176,10 +177,10 @@ fn cityAlbedo(p : vec2f, kind : f32) -> vec3f {
   let concrete = vec3<f32>(0.82, 0.84, 0.88);
   let road = vec3<f32>(0.30, 0.31, 0.34);
   if (kind > 1.5) {
-    return materialSamplePbr(p * 0.75, 7).albedo;
+    return materialSamplePbr(p * 0.75, 7, p).albedo;
   }
   if (kind > 0.5) { return concrete; }
-  return materialSamplePbr(p, 6).albedo;
+  return materialSamplePbr(p, 6, p).albedo;
 }
 ` : /* wgsl */ `
 fn cityAlbedo(p : vec2f, kind : f32) -> vec3f {
@@ -525,6 +526,62 @@ function gridMesh(cells: number, step = 1): { verts: Float32Array; indices: Uint
 const GRID_SUBDIV = 3;
 const GRID_CELLS = WORLD_SIZE * GRID_SUBDIV;
 
+/** Ground mesh chunk size (tiles) for per-frustum culling. */
+const GROUND_CHUNK_CELLS = 32;
+
+interface GroundChunk {
+  firstIndex: number;
+  indexCount: number;
+  cx: number;
+  cy: number;
+  radius: number;
+}
+
+function chunkedGridMesh(cells: number, chunkCells: number): {
+  verts: Float32Array;
+  indices: Uint32Array;
+  chunks: GroundChunk[];
+} {
+  const verts = new Float32Array((cells + 1) * (cells + 1) * 2);
+  let v = 0;
+  for (let j = 0; j <= cells; j++) {
+    for (let i = 0; i <= cells; i++) {
+      verts[v++] = i;
+      verts[v++] = j;
+    }
+  }
+  const indices = new Uint32Array(cells * cells * 6);
+  const chunks: GroundChunk[] = [];
+  let n = 0;
+  for (let cy0 = 0; cy0 < cells; cy0 += chunkCells) {
+    const cy1 = Math.min(cells, cy0 + chunkCells);
+    for (let cx0 = 0; cx0 < cells; cx0 += chunkCells) {
+      const cx1 = Math.min(cells, cx0 + chunkCells);
+      const firstIndex = n;
+      for (let j = cy0; j < cy1; j++) {
+        for (let i = cx0; i < cx1; i++) {
+          const a = j * (cells + 1) + i;
+          const b = a + 1;
+          const c = a + cells + 1;
+          const d = c + 1;
+          indices[n++] = a; indices[n++] = b; indices[n++] = d;
+          indices[n++] = a; indices[n++] = d; indices[n++] = c;
+        }
+      }
+      const hx = (cx1 - cx0) * 0.5;
+      const hy = (cy1 - cy0) * 0.5;
+      chunks.push({
+        firstIndex,
+        indexCount: n - firstIndex,
+        cx: (cx0 + cx1) * 0.5,
+        cy: (cy0 + cy1) * 0.5,
+        radius: Math.hypot(hx, hy, 2.0) + 0.5,
+      });
+    }
+  }
+  return { verts, indices, chunks };
+}
+
 const QUAD = new Float32Array([
   0, 0, 1, 0, 1, 1,
   0, 0, 1, 1, 0, 1,
@@ -544,6 +601,9 @@ export class GroundClump extends RenderClump {
   private readonly pipelineLayout: WgpuPipelineLayout;
   private readonly groundVerts: GpuBuffer;
   private readonly groundIndices: GpuBuffer;
+  private readonly groundChunks: GroundChunk[];
+  private readonly visibleGroundChunks: GroundChunk[];
+  private plotVisible = true;
   private readonly gridVerts: GpuBuffer;
   private readonly gridIndices: GpuBuffer;
   private readonly cityVerts: GpuBuffer;
@@ -575,7 +635,9 @@ export class GroundClump extends RenderClump {
     this.pipelineLayout = dev.createPipelineLayout({
       bindGroupLayouts: [group0Layout, materials.layout],
     });
-    const ground = gridMesh(GROUND_CELLS);
+    const ground = chunkedGridMesh(GROUND_CELLS, GROUND_CHUNK_CELLS);
+    this.groundChunks = ground.chunks;
+    this.visibleGroundChunks = [...ground.chunks];
     this.groundVerts = GpuBuffer.seeded(gpu, ground.verts, BUF.VERTEX);
     this.groundIndices = GpuBuffer.seeded(gpu, ground.indices, BUF.INDEX);
     const grid = gridMesh(GRID_CELLS, 1 / GRID_SUBDIV);
@@ -584,6 +646,27 @@ export class GroundClump extends RenderClump {
     this.cityVerts = GpuBuffer.create(gpu, policy.maxCityTiles * 16, BUF.VERTEX | BUF.COPY_DST);
     this.indexVerts = GpuBuffer.create(gpu, policy.maxCityTiles * 16, BUF.VERTEX | BUF.COPY_DST);
     this.rebuildPipelines(config);
+  }
+
+  /** Cull ground chunks and the city/claim overlays to the view frustum. */
+  setFrustum(
+    planes: FrustumPlanes,
+    originX: number,
+    originY: number,
+    claimI: number,
+    claimJ: number,
+  ): void {
+    const visible = this.visibleGroundChunks;
+    visible.length = 0;
+    for (const chunk of this.groundChunks) {
+      if (!sphereCulled(planes, originX + chunk.cx, originY + chunk.cy, 0.5, chunk.radius)) {
+        visible.push(chunk);
+      }
+    }
+    const plotRadius = WORLD_SIZE * Math.SQRT1_2 + 2;
+    this.plotVisible = !sphereCulled(
+      planes, claimI + WORLD_SIZE / 2, claimJ + WORLD_SIZE / 2, 0.5, plotRadius,
+    );
   }
 
   /** Rebuild the pipeline variants for a new render configuration. */
@@ -834,18 +917,25 @@ export class GroundClump extends RenderClump {
     // static world — a pure draw, no generation kernels
   }
 
+  private drawGround(pass: WgpuRenderPassEncoder, pipeline: WgpuRenderPipeline): void {
+    if (this.visibleGroundChunks.length === 0) return;
+    pass.setVertexBuffer(0, this.groundVerts.raw);
+    pass.setIndexBuffer(this.groundIndices.raw, "uint32");
+    pass.setPipeline(pipeline);
+    for (const chunk of this.visibleGroundChunks) {
+      pass.drawIndexed(chunk.indexCount, 1, chunk.firstIndex);
+    }
+  }
+
   override drawPass(pass: WgpuRenderPassEncoder): void {
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
 
-    pass.setVertexBuffer(0, this.groundVerts.raw);
-    pass.setIndexBuffer(this.groundIndices.raw, "uint32");
-    pass.setPipeline(this.groundPipeline);
-    pass.drawIndexed(GROUND_CELLS * GROUND_CELLS * 6);
+    this.drawGround(pass, this.groundPipeline);
 
     // indexmap: object-id quads over the grey ground, nothing else
     if (this.debugIndex === 1) {
-      if (this.indexCount > 0) {
+      if (this.indexCount > 0 && this.plotVisible) {
         pass.setVertexBuffer(0, this.indexVerts.raw);
         pass.setPipeline(this.indexPipeline);
         pass.draw(6, this.indexCount);
@@ -854,16 +944,18 @@ export class GroundClump extends RenderClump {
     }
 
     if (!this.overlaysVisible) return;
-    if (this.cityCount > 0) {
+    if (this.plotVisible && this.cityCount > 0) {
       pass.setVertexBuffer(0, this.cityVerts.raw);
       pass.setPipeline(this.cityPipeline);
       pass.draw(6, this.cityCount);
     }
 
-    pass.setVertexBuffer(0, this.gridVerts.raw);
-    pass.setIndexBuffer(this.gridIndices.raw, "uint32");
-    pass.setPipeline(this.gridPipeline);
-    pass.drawIndexed(GRID_CELLS * GRID_CELLS * 6);
+    if (this.plotVisible) {
+      pass.setVertexBuffer(0, this.gridVerts.raw);
+      pass.setIndexBuffer(this.gridIndices.raw, "uint32");
+      pass.setPipeline(this.gridPipeline);
+      pass.drawIndexed(GRID_CELLS * GRID_CELLS * 6);
+    }
   }
 
   /** Light-map stage: multiply-blended on top of the base pass. */
@@ -871,11 +963,8 @@ export class GroundClump extends RenderClump {
     if (this.groundLightPipeline === null) return;
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
-    pass.setVertexBuffer(0, this.groundVerts.raw);
-    pass.setIndexBuffer(this.groundIndices.raw, "uint32");
-    pass.setPipeline(this.groundLightPipeline);
-    pass.drawIndexed(GROUND_CELLS * GROUND_CELLS * 6);
-    if (this.overlaysVisible && this.cityCount > 0 && this.cityLightPipeline !== null) {
+    this.drawGround(pass, this.groundLightPipeline);
+    if (this.overlaysVisible && this.plotVisible && this.cityCount > 0 && this.cityLightPipeline !== null) {
       pass.setVertexBuffer(0, this.cityVerts.raw);
       pass.setPipeline(this.cityLightPipeline);
       pass.draw(6, this.cityCount);
@@ -887,11 +976,8 @@ export class GroundClump extends RenderClump {
     if (this.groundRadioPipeline === null) return;
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
-    pass.setVertexBuffer(0, this.groundVerts.raw);
-    pass.setIndexBuffer(this.groundIndices.raw, "uint32");
-    pass.setPipeline(this.groundRadioPipeline);
-    pass.drawIndexed(GROUND_CELLS * GROUND_CELLS * 6);
-    if (this.overlaysVisible && this.cityCount > 0 && this.cityRadioPipeline !== null) {
+    this.drawGround(pass, this.groundRadioPipeline);
+    if (this.overlaysVisible && this.plotVisible && this.cityCount > 0 && this.cityRadioPipeline !== null) {
       pass.setVertexBuffer(0, this.cityVerts.raw);
       pass.setPipeline(this.cityRadioPipeline);
       pass.draw(6, this.cityCount);
@@ -903,11 +989,8 @@ export class GroundClump extends RenderClump {
     if (this.groundHazePipeline === null) return;
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
-    pass.setVertexBuffer(0, this.groundVerts.raw);
-    pass.setIndexBuffer(this.groundIndices.raw, "uint32");
-    pass.setPipeline(this.groundHazePipeline);
-    pass.drawIndexed(GROUND_CELLS * GROUND_CELLS * 6);
-    if (this.overlaysVisible && this.cityCount > 0 && this.cityHazePipeline !== null) {
+    this.drawGround(pass, this.groundHazePipeline);
+    if (this.overlaysVisible && this.plotVisible && this.cityCount > 0 && this.cityHazePipeline !== null) {
       pass.setVertexBuffer(0, this.cityVerts.raw);
       pass.setPipeline(this.cityHazePipeline);
       pass.draw(6, this.cityCount);

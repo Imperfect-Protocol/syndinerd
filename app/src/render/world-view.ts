@@ -11,7 +11,7 @@
  * footprint preview; a click hands the chosen global tiles back to the app.
  */
 import {
-  BUF, DEFAULT_TIME_OF_DAY, FrameRecord, GpuBuffer,
+  BUF, DEFAULT_TIME_OF_DAY, FrameRecord, frustumPlanes, GpuBuffer,
   GpuDevice, GROUND_GRADE, hash01v, IsoCamera, KernelQueue, Light,
   Scene, SkyClump, SKY_MOODS, STAGE, TEXU,
 } from "imperfect-graphics";
@@ -142,13 +142,13 @@ export class WorldView {
   /** Compile-time pipeline configuration; toggles rebuild pipeline variants. */
   private config: RenderConfig = { ...DEFAULT_RENDER_CONFIG };
   private kernelEnabled = true;
-  private kernelSizeRaw: 1 | 3 | 5 = 5;
+  private kernelSizeRaw: 1 | 3 | 5 = 3;
   private lightResEnabled = true;
   private lightResDivisorRaw: 1 | 2 | 4 = 2;
   /** Shadow strength 0..100: ambient runs 50% at 0 down to 0% at 100. */
-  private shadow = 60;
+  private shadow = 40;
   /** Radiosity power 10..80 percent. */
-  private lightPower = 50;
+  private lightPower = 40;
   private lastRenderMs = 0;
   private readonly frameTimes = new Float64Array(100);
   private frameTimeIndex = 0;
@@ -932,6 +932,11 @@ export class WorldView {
     // snaps to whole tiles so the field never slides); params.yz: the claim
     // window's global origin (see ground-clump)
     const [viewX, viewY] = this.view.viewOrigin(this.iso.focus);
+    // Frustum cull: only draw buildings and ground chunks inside the view.
+    const planes = frustumPlanes(viewProj);
+    this.boxes.setFrustum(planes);
+    this.wedges.setFrustum(planes);
+    this.ground.setFrustum(planes, viewX, viewY, claimI, claimJ);
     this.record.setParams(viewX, claimI, claimJ, viewY);
     this.record.setSunDir(this.mood.sunDir);
     // the debug maps are flat charts, not terrain: relief off whenever a
