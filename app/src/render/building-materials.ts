@@ -83,6 +83,8 @@ export function materialForPart(kind: string, part: MaterialPart, isRoof: boolea
 
   if (kind === "shopping_mall") {
     if (isRoof) return mat("dark_grey_metal_roof");
+    // flanking towers are plaster with windows; central atrium is glass
+    if (part.w < 2.0 && part.h > 1.5) return mat("white_plaster");
     if (part.h > 1.2) return mat("window_glass");
     if (isDark(c)) return mat("dark_grey_metal_roof");
     return mat("white_plaster");
