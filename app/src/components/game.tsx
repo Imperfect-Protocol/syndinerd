@@ -7,7 +7,7 @@ import Navbar from "@/components/navbar";
 import CompassRose from "@/components/compass-rose";
 import SettingsPanel from "@/components/settings-panel";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
-import type { FeatureState } from "@/components/city-view";
+import type { GraphicsSettingsState } from "@/components/city-view";
 import { ASSETS, EconomyState, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
 import { rotatedFootprint } from "@/buildings/registry";
 import { patchHeights } from "@/lib/world/terrain";
@@ -70,7 +70,11 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
   const busyRef = useRef(false);
   const [tilesVersion, setTilesVersion] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [featureStates, setFeatureStates] = useState<FeatureState[]>([]);
+  const [graphicsSettings, setGraphicsSettings] = useState<GraphicsSettingsState>({
+    features: [],
+    kernelEnabled: true, kernelSize: 5,
+    lightResEnabled: true, lightResDivisor: 1,
+  });
   const cityRef = useRef<CityViewHandle | null>(null);
   const didDemo = useRef(false);
   const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("demo");
@@ -100,7 +104,10 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
   // chat /enable and /disable commands share the same toggles).
   useEffect(() => {
     if (!settingsOpen) return;
-    const tick = () => setFeatureStates(cityRef.current?.featureStates() ?? []);
+    const tick = () => {
+      const s = cityRef.current?.graphicsSettings();
+      if (s) setGraphicsSettings(s);
+    };
     tick();
     const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
@@ -108,8 +115,20 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
 
   const toggleFeature = useCallback((key: string, on: boolean) => {
     cityRef.current?.setFeature(key, on);
-    setFeatureStates((prev) =>
-      prev.map((feature) => (feature.key === key ? { ...feature, on } : feature)));
+    const s = cityRef.current?.graphicsSettings();
+    if (s) setGraphicsSettings(s);
+  }, []);
+
+  const setKernelSmoothing = useCallback((enabled: boolean, size: 1 | 3 | 5) => {
+    cityRef.current?.setKernelSmoothing(enabled, size);
+    const s = cityRef.current?.graphicsSettings();
+    if (s) setGraphicsSettings(s);
+  }, []);
+
+  const setLightResolution = useCallback((enabled: boolean, divisor: 1 | 2 | 4) => {
+    cityRef.current?.setLightResolution(enabled, divisor);
+    const s = cityRef.current?.graphicsSettings();
+    if (s) setGraphicsSettings(s);
   }, []);
 
   const send = useCallback(
@@ -267,7 +286,13 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         settingsOpen={settingsOpen}
         onToggleSettings={() => setSettingsOpen((open) => !open)}
       />
-      <SettingsPanel open={settingsOpen} features={featureStates} onToggle={toggleFeature} />
+      <SettingsPanel
+        open={settingsOpen}
+        settings={graphicsSettings}
+        onToggle={toggleFeature}
+        onKernel={setKernelSmoothing}
+        onLightRes={setLightResolution}
+      />
       <CompassRose
         getYaw={() => cityRef.current?.getViewYaw() ?? -Math.PI / 4}
         getElevation={() => cityRef.current?.getViewElevation() ?? 1.0}

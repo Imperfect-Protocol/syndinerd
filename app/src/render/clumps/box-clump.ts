@@ -1,25 +1,75 @@
 /**
- * BoxClump — syndinerd's buildings as a SkyNERD RenderClump: the unit
- * cube instanced once per template PART (48-byte instances carrying the
- * part's offset from its building's footprint centre plus a rot count),
- * rotated 90° steps over the vertical axis in the vertex shader and
- * shaded by the scene's ONE sun through the shared Frame uniform.
- * Cube corners/normals come from function-local arrays indexed by
- * vertex_index — the draw pattern proven in this app.
+ * BoxClump — syndinerd's buildings as instanced boxes.
+ *
+ * Compile-time pipeline variants: PBR vs plain-colour base, light-map
+ * multiply stage, radiosity additive stage, and a specular-only glare
+ * stage. No feature on/off branches live in the shaders; toggling a
+ * setting rebuilds the pipeline set.
  */
 import {
-  BUF, GpuBuffer, RenderClump, WGSL_COMMON, WGSL_MATERIAL,
+  BUF, GpuBuffer, RenderClump, WGSL_COMMON, wgslMaterial,
 } from "imperfect-graphics";
-import type { GpuDevice } from "imperfect-graphics";
 import type {
-  WgpuBindGroup, WgpuBindGroupLayout,
+  GpuDevice, WgpuBindGroup, WgpuBindGroupLayout, WgpuPipelineLayout,
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
 import { MAX_BOX_INSTANCES } from "../templates";
 import { ROT2_WGSL } from "./rot2.wgsl";
 import type { MaterialResources } from "../materials";
+import {
+  DEFAULT_RENDER_CONFIG, materialShaderConfig,
+  type MaterialShaderConfig, type RenderConfig,
+} from "../render-config";
 
-const BOX_WGSL = /* wgsl */ `
+function boxWgsl(config: MaterialShaderConfig): string {
+  const pbr = config.textures;
+  const pbrSetup = pbr ? /* wgsl */ `
+  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5));
+  let col = pbr.albedo;
+  let geomN = normalize(out.normal);
+  let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
+  let roughness = pbr.roughness;` : /* wgsl */ `
+  let col = out.color;
+  let geomN = normalize(out.normal);
+  let n = geomN;
+  let roughness = 0.65;`;
+  const pbrAlbedo = pbr
+    ? `  let albedo = materialSamplePbr(uv, i32(out.mat + 0.5)).albedo;`
+    : `  let albedo = out.color;`;
+  const lightFs = config.lightmap ? /* wgsl */ `
+@fragment
+fn boxLightFs(out : BOut) -> @location(0) vec4<f32> {
+  if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
+  if (!materialInPlot(out.world)) { discard; }
+  let geomN = normalize(out.normal);
+  let sun = normalize(frame.sunDir.xyz);
+  let d = materialDirectAt(out.world);
+  let vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
+  let direct = vis * max(dot(geomN, sun), 0.0) * material.light.x;
+  let L = clamp(direct + material.light.y, 0.0, 1.0);
+  return vec4<f32>(L, L, L, 1.0);
+}
+` : "";
+  const radioFs = config.lightmap && config.radiosity ? /* wgsl */ `
+@fragment
+fn boxRadioFs(out : BOut) -> @location(0) vec4<f32> {
+  if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
+  if (!materialInPlot(out.world)) { discard; }
+  let uv = out.uv * 2.0;
+${pbrAlbedo}
+  let lb = materialRadioAt(out.world) * material.light.x * RADIOSITY_POWER;
+  return vec4<f32>(albedo * lb, 1.0);
+}
+` : "";
+  const visCode = config.lightmap ? /* wgsl */ `
+  var vis = 1.0;
+  if (materialInPlot(out.world)) {
+    let d = materialDirectAt(out.world);
+    vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
+  }` : /* wgsl */ `
+  let vis = 1.0;`;
+
+  return /* wgsl */ `
 struct BOut {
   @builtin(position) clip : vec4<f32>,
   @location(0) normal : vec3<f32>,
@@ -34,11 +84,10 @@ ${ROT2_WGSL}
 
 @vertex
 fn boxVs(@builtin(vertex_index) vi : u32,
-         @location(0) v0 : vec4<f32>, // centerX, centerY, rot, zBase
-         @location(1) v1 : vec4<f32>, // relX, relY, sizeX, sizeY
-         @location(2) v2 : vec4<f32>, // height, r, g, b
-         @location(3) v3 : vec4<f32>  // buildingId, -, -, -
-) -> BOut {
+         @location(0) v0 : vec4<f32>,
+         @location(1) v1 : vec4<f32>,
+         @location(2) v2 : vec4<f32>,
+         @location(3) v3 : vec4<f32>) -> BOut {
   var cubeP = array<vec3<f32>, 36>(
     vec3<f32>(0.5, -0.5, -0.5), vec3<f32>(0.5, 0.5, -0.5), vec3<f32>(0.5, 0.5, 0.5),
     vec3<f32>(0.5, -0.5, -0.5), vec3<f32>(0.5, 0.5, 0.5), vec3<f32>(0.5, -0.5, 0.5),
@@ -71,11 +120,7 @@ fn boxVs(@builtin(vertex_index) vi : u32,
   let rot = u32(v0.z + 0.5);
   let rel = vec2<f32>(v1.x + p.x * v1.z, v1.y + p.y * v1.w);
   let r = rot2(rel, rot);
-  let world = vec3<f32>(
-    v0.x + r.x,
-    v0.y + r.y,
-    v0.w + (p.z + 0.5) * v2.x
-  );
+  let world = vec3<f32>(v0.x + r.x, v0.y + r.y, v0.w + (p.z + 0.5) * v2.x);
   let n = cubeN[vi];
   let nr = rot2(vec2<f32>(n.x, n.y), rot);
   let jitter = fract(sin(v0.x * 12.9898 + v0.y * 78.233) * 43758.5453);
@@ -98,110 +143,127 @@ fn boxVs(@builtin(vertex_index) vi : u32,
 }
 
 @fragment
-fn boxFs(out : BOut) -> @location(0) vec4<f32> {
+fn boxBaseFs(out : BOut) -> @location(0) vec4<f32> {
   let uv = out.uv * 2.0;
-  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5));
-  let col = select(out.color, pbr.albedo, material.flags.z > 0.5);
-  let geomN = normalize(out.normal);
-  let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
+${pbrSetup}
   let sun = normalize(frame.sunDir.xyz);
-  let useLightMap = material.flags.x > 0.5 && materialInPlot(out.world);
-  var vis = 1.0;
-  var L = 0.0;
-  if (useLightMap) {
-    let d = materialDirectAt(out.world);
-    let b = materialRadioAt(out.world);
-    vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
-    let direct = vis * max(dot(n, sun), 0.0) * material.flags.w;
-    L = materialCombineLight(direct, b);
-  } else {
-    let ndl = max(dot(n, sun), 0.0);
-    let flat = 0.78 + 0.22 * frame.sunDir.z;
-    L = (0.78 + 0.22 * ndl) / flat;
-  }
-  let spec = materialSpecular(n, vis, out.world, uv, pbr.roughness);
-  return vec4<f32>(col * L + spec, 1.0);
+  let ndl = max(dot(n, sun), 0.0);
+  let flat = 0.78 + 0.22 * frame.sunDir.z;
+  let shade = (0.78 + 0.22 * ndl) / flat;
+  if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
+  return vec4<f32>(col * shade, 1.0);
 }
-
+${lightFs}
+${radioFs}
 @fragment
 fn boxGlareFs(out : BOut) -> @location(0) vec4<f32> {
   let uv = out.uv * 2.0;
-  let pbr = materialSamplePbr(uv, i32(out.mat + 0.5));
-  let geomN = normalize(out.normal);
-  let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
+${pbrSetup}
   let sun = normalize(frame.sunDir.xyz);
-  let useLightMap = material.flags.x > 0.5 && materialInPlot(out.world);
-  var vis = 1.0;
-  if (useLightMap) {
-    let d = materialDirectAt(out.world);
-    vis = clamp(d / max(sun.z, 1e-3), 0.0, 1.0);
-  }
-  return vec4<f32>(materialSpecularGlare(n, vis, out.world, uv, pbr.roughness), 1.0);
+${visCode}
+  if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
+  return vec4<f32>(materialSpecularGlare(n, vis, out.world, uv, roughness), 1.0);
 }
 `;
+}
 
 export class BoxClump extends RenderClump {
-  private readonly pipeline: WgpuRenderPipeline;
-  private readonly glarePipeline: WgpuRenderPipeline;
+  private basePipeline!: WgpuRenderPipeline;
+  private lightPipeline: WgpuRenderPipeline | null = null;
+  private radioPipeline: WgpuRenderPipeline | null = null;
+  private glarePipeline!: WgpuRenderPipeline;
+  private glareDepthPipeline!: WgpuRenderPipeline;
+  private readonly pipelineLayout: WgpuPipelineLayout;
   private readonly instances: GpuBuffer;
   private count = 0;
+  private config: RenderConfig = DEFAULT_RENDER_CONFIG;
 
   constructor(
     private readonly gpu: GpuDevice,
-    canvasFormat: string,
+    private readonly canvasFormat: string,
     private readonly group0: WgpuBindGroup,
     group0Layout: WgpuBindGroupLayout,
-    private readonly materials: MaterialResources
+    private readonly materials: MaterialResources,
+    config: RenderConfig = DEFAULT_RENDER_CONFIG,
   ) {
     super("boxes");
     const dev = gpu.device;
-    const module = dev.createShaderModule({ code: WGSL_COMMON + WGSL_MATERIAL + BOX_WGSL });
-    const pipelineLayout = dev.createPipelineLayout({
+    this.pipelineLayout = dev.createPipelineLayout({
       bindGroupLayouts: [group0Layout, materials.layout],
     });
-    this.pipeline = dev.createRenderPipeline({
-      layout: pipelineLayout,
-      vertex: {
-        module, entryPoint: "boxVs",
-        buffers: [
-          { arrayStride: 64, stepMode: "instance", attributes: [
-            { shaderLocation: 0, offset: 0, format: "float32x4" },
-            { shaderLocation: 1, offset: 16, format: "float32x4" },
-            { shaderLocation: 2, offset: 32, format: "float32x4" },
-            { shaderLocation: 3, offset: 48, format: "float32x4" },
-          ] },
-        ],
-      },
-      fragment: { module, entryPoint: "boxFs", targets: [{ format: canvasFormat }] },
+    this.instances = GpuBuffer.create(gpu, MAX_BOX_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
+    this.rebuildPipelines(config);
+  }
+
+  setConfig(config: RenderConfig): void {
+    this.config = config;
+    this.rebuildPipelines(config);
+  }
+
+  private rebuildPipelines(config: RenderConfig): void {
+    const dev = this.gpu.device;
+    const module = dev.createShaderModule({
+      code: WGSL_COMMON + wgslMaterial(materialShaderConfig(config)) + boxWgsl(materialShaderConfig(config)),
+    });
+    const layout = this.pipelineLayout;
+    const base = {
+      layout,
       primitive: { topology: "triangle-list", cullMode: "none" },
-      depthStencil: {
-        format: "depth24plus",
-        depthWriteEnabled: true,
-        depthCompare: "less",
-      },
+    } as const;
+    const vertex = {
+      module, entryPoint: "boxVs",
+      buffers: [
+        { arrayStride: 64, stepMode: "instance", attributes: [
+          { shaderLocation: 0, offset: 0, format: "float32x4" },
+          { shaderLocation: 1, offset: 16, format: "float32x4" },
+          { shaderLocation: 2, offset: 32, format: "float32x4" },
+          { shaderLocation: 3, offset: 48, format: "float32x4" },
+        ] },
+      ],
+    };
+    const multiplyBlend = {
+      color: { srcFactor: "dst", dstFactor: "zero", operation: "add" },
+      alpha: { srcFactor: "zero", dstFactor: "one", operation: "add" },
+    };
+    const additiveBlend = {
+      color: { srcFactor: "one", dstFactor: "one", operation: "add" },
+      alpha: { srcFactor: "zero", dstFactor: "one", operation: "add" },
+    };
+    this.basePipeline = dev.createRenderPipeline({
+      ...base,
+      vertex,
+      fragment: { module, entryPoint: "boxBaseFs", targets: [{ format: this.canvasFormat }] },
+      depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" },
     });
     this.glarePipeline = dev.createRenderPipeline({
-      layout: pipelineLayout,
-      vertex: {
-        module, entryPoint: "boxVs",
-        buffers: [
-          { arrayStride: 64, stepMode: "instance", attributes: [
-            { shaderLocation: 0, offset: 0, format: "float32x4" },
-            { shaderLocation: 1, offset: 16, format: "float32x4" },
-            { shaderLocation: 2, offset: 32, format: "float32x4" },
-            { shaderLocation: 3, offset: 48, format: "float32x4" },
-          ] },
-        ],
-      },
+      ...base,
+      vertex,
       fragment: { module, entryPoint: "boxGlareFs", targets: [{ format: "rgba8unorm" }] },
-      primitive: { topology: "triangle-list", cullMode: "none" },
-      depthStencil: {
-        format: "depth24plus",
-        depthWriteEnabled: false,
-        depthCompare: "less-equal",
-      },
+      depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less-equal" },
     });
-    this.instances = GpuBuffer.create(gpu, MAX_BOX_INSTANCES * 64, BUF.VERTEX | BUF.COPY_DST);
+    this.glareDepthPipeline = dev.createRenderPipeline({
+      ...base,
+      vertex,
+      depthStencil: { format: "depth24plus", depthWriteEnabled: true, depthCompare: "less" },
+    });
+    this.lightPipeline = config.lightmap ? dev.createRenderPipeline({
+      ...base,
+      vertex,
+      fragment: {
+        module, entryPoint: "boxLightFs",
+        targets: [{ format: this.canvasFormat, blend: multiplyBlend }],
+      },
+      depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less-equal" },
+    }) : null;
+    this.radioPipeline = config.lightmap && config.radiosity ? dev.createRenderPipeline({
+      ...base,
+      vertex,
+      fragment: {
+        module, entryPoint: "boxRadioFs",
+        targets: [{ format: this.canvasFormat, blend: additiveBlend }],
+      },
+      depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less-equal" },
+    }) : null;
   }
 
   setInstances(data: Float32Array, count: number): void {
@@ -217,7 +279,35 @@ export class BoxClump extends RenderClump {
 
   override drawPass(pass: WgpuRenderPassEncoder): void {
     if (this.count === 0) return;
-    pass.setPipeline(this.pipeline);
+    pass.setPipeline(this.basePipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.bindGroup);
+    pass.setVertexBuffer(0, this.instances.raw);
+    pass.draw(36, this.count);
+  }
+
+  drawLightPass(pass: WgpuRenderPassEncoder): void {
+    if (this.count === 0 || this.lightPipeline === null) return;
+    pass.setPipeline(this.lightPipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.bindGroup);
+    pass.setVertexBuffer(0, this.instances.raw);
+    pass.draw(36, this.count);
+  }
+
+  drawRadioPass(pass: WgpuRenderPassEncoder): void {
+    if (this.count === 0 || this.radioPipeline === null) return;
+    pass.setPipeline(this.radioPipeline);
+    pass.setBindGroup(0, this.group0);
+    pass.setBindGroup(1, this.materials.bindGroup);
+    pass.setVertexBuffer(0, this.instances.raw);
+    pass.draw(36, this.count);
+  }
+
+  /** Depth-only prepass for the reduced-resolution glare target. */
+  drawGlareDepth(pass: WgpuRenderPassEncoder): void {
+    if (this.count === 0) return;
+    pass.setPipeline(this.glareDepthPipeline);
     pass.setBindGroup(0, this.group0);
     pass.setBindGroup(1, this.materials.bindGroup);
     pass.setVertexBuffer(0, this.instances.raw);

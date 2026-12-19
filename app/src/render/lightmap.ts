@@ -143,6 +143,10 @@ export class LightMapController {
   private direct: LightMapTexture | null = null;
   private radiosity: LightMapTexture | null = null;
   private retired: LightMapTexture[] = [];
+  private lastKey: string | null = null;
+  private resolutionDivisor: 1 | 2 | 4 = 1;
+  readonly baseDirectResolution = 480;
+  readonly baseRadiosityResolution = 48;
   directResolution = 480;
   radiosityResolution = 48;
   radiosityPasses = 3;
@@ -154,9 +158,36 @@ export class LightMapController {
     this.baker = new LightMapBaker(gpu);
   }
 
-  /** Mark the maps stale for the given scene state (coalesced). */
+  /** Change light-map render resolution (1 full, 2 half, 4 quarter).
+   *  Re-bakes deterministically once if the pending state changed. */
+  setResolutionDivisor(divisor: 1 | 2 | 4): void {
+    if (divisor === this.resolutionDivisor) return;
+    this.resolutionDivisor = divisor;
+    this.directResolution = Math.max(1, Math.round(this.baseDirectResolution / divisor));
+    this.radiosityResolution = Math.max(1, Math.round(this.baseRadiosityResolution / divisor));
+    if (this.pending) this.request(this.pending);
+  }
+
+  private keyFor(req: LightMapRequest): string {
+    const buildings = req.buildings.map((b) =>
+      `${b.id ?? 0}:${b.kind}:${b.i},${b.j},${b.rot}:${b.complete === false ? 0 : 1}:${b.progress ?? 0}`,
+    ).join(";");
+    const flats = req.field.flats.map((f) =>
+      `${f.x},${f.y},${f.w},${f.d},${f.z},${f.layer ?? "building"}`,
+    ).join(";");
+    const sun = req.sunDir.map((v) => v.toFixed(6)).join(",");
+    return `${req.field.seed}|${req.originI},${req.originJ}|${sun}|${buildings}|${flats}|${this.directResolution}x${this.radiosityResolution}|${this.radiosityPasses}`;
+  }
+
+  /** Mark the maps stale for the given scene state (coalesced). A
+   *  deterministic state key means identical requests bake ONCE only. */
   request(req: LightMapRequest): void {
     this.pending = req;
+    const key = this.keyFor(req);
+    if (key === this.lastKey && this.direct !== null && this.radiosity !== null) {
+      this.dirty = false;
+      return;
+    }
     this.dirty = true;
   }
 
@@ -169,6 +200,7 @@ export class LightMapController {
     if (!this.dirty || this.pending === null) return null;
     this.dirty = false;
     const req = this.pending;
+    this.lastKey = this.keyFor(req);
     const mesh = buildGroundMesh(req.field, req.originI, req.originJ);
     const occluders = buildOccluders(req.buildings, req.originI, req.originJ, req.field);
     const direct = this.baker.bakeDirect({

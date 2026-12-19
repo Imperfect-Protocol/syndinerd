@@ -12,7 +12,8 @@
  * sampled over an unbounded plane — panning never reaches an edge.
  */
 import { BEACH, NOISE_LAYERS, RELIEF, SEA, WORLD_SIZE } from "@/lib/world/terrain";
-export const TERRAIN_WGSL = /* wgsl */ `
+export function terrainWgsl(relief: boolean): string {
+  return /* wgsl */ `
 const SEA   : f32 = ${SEA};
 const BEACH : f32 = ${BEACH};
 const RELIEF: f32 = ${RELIEF};
@@ -108,10 +109,9 @@ fn fieldHeight(p : vec2<f32>) -> f32 {
 }
 
 // the drawn elevation in tiles: water is the z=0 plane, land rises gently.
-// frame.features.y is the relief switch — 0 flattens every draw (the
-// /show debug maps are flat charts, not terrain).
+// This vertex variant is compiled with relief either on or flat.
 fn surfaceZ(p : vec2<f32>) -> f32 {
-  return max(fieldHeight(p) - SEA, 0.0) * RELIEF * frame.features.y;
+${relief ? "  return max(fieldHeight(p) - SEA, 0.0) * RELIEF;" : "  return 0.0;"}
 }
 
 // the surface normal by central differences (SkyNERD's relief law)
@@ -122,3 +122,6 @@ fn groundNormal(p : vec2<f32>) -> vec3<f32> {
   return normalize(vec3<f32>(-dx, -dy, 1.0));
 }
 `;
+}
+
+export const TERRAIN_WGSL = terrainWgsl(true);

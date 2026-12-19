@@ -11,10 +11,9 @@
  * footprint preview; a click hands the chosen global tiles back to the app.
  */
 import {
-  BUF, DEFAULT_FEATURES, DEFAULT_TIME_OF_DAY, FrameRecord, GpuBuffer,
+  BUF, DEFAULT_TIME_OF_DAY, FrameRecord, GpuBuffer,
   GpuDevice, GROUND_GRADE, hash01v, IsoCamera, KernelQueue, Light,
   Scene, SkyClump, SKY_MOODS, STAGE, TEXU,
-  type RenderFeatures,
 } from "imperfect-graphics";
 import type {
   GpuDevice as GpuDeviceT, SkyMood, WgpuCanvasContext, WgpuTexture,
@@ -33,6 +32,9 @@ import type { BuildingKind } from "@/buildings/spec";
 import { MaterialResources } from "./materials";
 import { LightMapController } from "./lightmap";
 import { GlarePass } from "./glare-pass";
+import {
+  DEFAULT_RENDER_CONFIG, type RenderConfig,
+} from "./render-config";
 
 /** Debug map name -> index carried in frame.extras.w by the /show command.
  *  Any other name is encoded as 100 + hash(name) % 9000 so the shader can
@@ -137,10 +139,12 @@ export class WorldView {
   /** Anchor tile of the last computed preview — the placement preview is
    *  computed once per square and only recomputed when the cursor moves
    *  onto a different square. */
-  /** The renderer's feature toggles — /enable and /disable switch these
-   *  live. Relief is ON by default in composite view (the world reads as
-   *  gentle country, not a flat chart); debug maps always flatten. */
-  private features: RenderFeatures = { ...DEFAULT_FEATURES, relief: true, glare: true };
+  /** Compile-time pipeline configuration; toggles rebuild pipeline variants. */
+  private config: RenderConfig = { ...DEFAULT_RENDER_CONFIG };
+  private kernelEnabled = true;
+  private kernelSizeRaw: 1 | 3 | 5 = 5;
+  private lightResEnabled = true;
+  private lightResDivisorRaw: 1 | 2 | 4 = 1;
 
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
@@ -184,14 +188,23 @@ export class WorldView {
     this.field = new TerrainField(terrain.seed);
     this.lightMaps = new LightMapController(gpu);
     this.glare = new GlarePass(gpu, format);
-    this.ground = new GroundClump(gpu, format, group0, group0Layout, materials);
+    this.config = {
+      ...DEFAULT_RENDER_CONFIG,
+      textures: materials.texturesAvailable,
+      kernelSize: this.kernelEnabled ? this.kernelSizeRaw : 1,
+      resolutionDivisor: this.lightResEnabled ? this.lightResDivisorRaw : 1,
+    };
+    this.ground = new GroundClump(gpu, format, group0, group0Layout, materials, undefined, this.config);
     this.scene.addClump(this.ground);
-    this.boxes = new BoxClump(gpu, format, group0, group0Layout, materials);
+    this.boxes = new BoxClump(gpu, format, group0, group0Layout, materials, this.config);
     this.scene.addClump(this.boxes);
-    this.wedges = new WedgeClump(gpu, format, group0, group0Layout, materials);
+    this.wedges = new WedgeClump(gpu, format, group0, group0Layout, materials, this.config);
     this.scene.addClump(this.wedges);
-    this.highlight = new HighlightClump(gpu, format, group0, group0Layout);
+    this.highlight = new HighlightClump(gpu, format, group0, group0Layout, this.config.relief);
     this.scene.addClump(this.highlight);
+    this.glare.setKernel(this.config.kernelSize);
+    this.glare.setResolutionDivisor(this.config.resolutionDivisor);
+    this.lightMaps.setResolutionDivisor(this.config.resolutionDivisor);
     this.setTerrain(terrain, founded);
   }
 
@@ -568,22 +581,39 @@ export class WorldView {
     this.requestLightMapBake();
   }
 
+  /** Rebuild pipeline variants for the current configuration. */
+  private applyConfig(): void {
+    const prevRelief = this.config.relief;
+    this.config = {
+      ...this.config,
+      kernelSize: this.kernelEnabled ? this.kernelSizeRaw : 1,
+      resolutionDivisor: this.lightResEnabled ? this.lightResDivisorRaw : 1,
+    };
+    this.ground.setConfig(this.config);
+    this.boxes.setConfig(this.config);
+    this.wedges.setConfig(this.config);
+    this.highlight.setRelief(this.config.relief);
+    this.glare.setKernel(this.config.kernelSize);
+    this.glare.setResolutionDivisor(this.config.resolutionDivisor);
+    this.lightMaps.setResolutionDivisor(this.config.resolutionDivisor);
+    if (prevRelief !== this.config.relief) {
+      this.setBuildings(this.buildingRefs);
+    }
+  }
+
   /** Toggle a rendering feature by name (aliases accepted). Returns the
-   *  God's reply line. Relief reseats the buildings on the flat plane. */
+   *  God's reply line. Rebuilds the affected pipeline variants. */
   setFeature(nameRaw: string, on: boolean): string {
     const name = nameRaw.trim().toLowerCase();
     const table: Array<{ keys: string[]; label: string; apply: (v: boolean) => void }> = [
-      { keys: ["relief mapping", "relief map", "relief", "hill shading"], label: "relief mapping", apply: (v) => { this.features.relief = v; this.setBuildings(this.buildingRefs); } },
-      { keys: ["shadow mapping", "shadow map", "shadows", "shadow"], label: "shadow mapping", apply: (v) => { this.features.sunShadows = v; } },
-      { keys: ["haze", "fog"], label: "haze", apply: (v) => { this.features.haze = v; } },
-      { keys: ["water reflections", "reflections", "water"], label: "water reflections", apply: (v) => { this.features.waterReflections = v; } },
-      { keys: ["glare"], label: "glare", apply: (v) => { this.features.glare = v; } },
-      { keys: ["checker", "checkerboard"], label: "checker", apply: (v) => { this.features.checker = v; } },
-      { keys: ["lightmap", "lightmaps", "light map", "light maps", "light"], label: "lightmap", apply: (v) => { this.materials.setFlags({ lightmap: v }); } },
-      { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.materials.setFlags({ radiosity: v }); } },
-      { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.materials.setFlags({ textures: v }); } },
-      { keys: ["color grid", "colorgrid", "grid color", "grid"], label: "color grid", apply: (v) => { this.materials.setFlags({ colorGrid: v }); } },
-      { keys: ["smooth grid", "smoothgrid", "grid smooth"], label: "smooth grid", apply: (v) => { this.materials.setFlags({ smoothGrid: v }); } },
+      { keys: ["relief mapping", "relief", "hill shading"], label: "relief mapping", apply: (v) => { this.config.relief = v; this.applyConfig(); } },
+      { keys: ["haze", "fog"], label: "haze", apply: (v) => { this.config.haze = v; this.applyConfig(); } },
+      { keys: ["glare"], label: "glare", apply: (v) => { this.config.glare = v; this.applyConfig(); } },
+      { keys: ["lightmap", "lightmaps", "light map", "light maps", "light"], label: "lightmap", apply: (v) => { this.config.lightmap = v; this.applyConfig(); } },
+      { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.config.radiosity = v; this.applyConfig(); } },
+      { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.config.textures = v; this.applyConfig(); } },
+      { keys: ["color grid", "colorgrid", "grid color", "grid"], label: "color grid", apply: (v) => { this.config.colorGrid = v; this.applyConfig(); } },
+      { keys: ["smooth grid", "smoothgrid", "grid smooth"], label: "smooth grid", apply: (v) => { this.config.smoothGrid = v; this.applyConfig(); } },
       { keys: ["relief map", "reliefmap", "height map", "heightmap"], label: "relief map", apply: (v) => {
         if (v) this.setDebugMap("heightmap");
         else if (this.debugMap === "heightmap") this.setDebugMap("composite");
@@ -599,34 +629,62 @@ export class WorldView {
 
   /** The graphics-effect checkboxes for the settings panel. */
   featureStates(): Array<{ key: string; label: string; on: boolean }> {
-    const f = this.features;
+    const c = this.config;
     return [
-      { key: "lightmap", label: "Light map", on: this.materials.flags.lightmap },
-      { key: "radiosity", label: "Radiosity", on: this.materials.flags.radiosity },
-      { key: "textures", label: "PBR textures", on: this.materials.flags.textures },
-      { key: "haze", label: "Haze", on: f.haze },
-      { key: "relief", label: "Relief mapping", on: f.relief },
+      { key: "lightmap", label: "Light map", on: c.lightmap },
+      { key: "radiosity", label: "Radiosity", on: c.radiosity },
+      { key: "textures", label: "PBR textures", on: c.textures },
+      { key: "haze", label: "Haze", on: c.haze },
+      { key: "relief", label: "Relief mapping", on: c.relief },
       { key: "reliefmap", label: "Relief Map", on: this.debugMap === "heightmap" },
-      { key: "glare", label: "Specular glare", on: f.glare },
-      { key: "colorGrid", label: "Color Grid", on: this.materials.flags.colorGrid },
-      { key: "smoothGrid", label: "Smooth Grid", on: this.materials.flags.smoothGrid },
+      { key: "glare", label: "Specular glare", on: c.glare },
+      { key: "colorGrid", label: "Color Grid", on: c.colorGrid },
+      { key: "smoothGrid", label: "Smooth Grid", on: c.smoothGrid },
     ];
+  }
+
+  graphicsSettings(): {
+    features: Array<{ key: string; label: string; on: boolean }>;
+    kernelEnabled: boolean;
+    kernelSize: 1 | 3 | 5;
+    lightResEnabled: boolean;
+    lightResDivisor: 1 | 2 | 4;
+  } {
+    return {
+      features: this.featureStates(),
+      kernelEnabled: this.kernelEnabled,
+      kernelSize: this.kernelSizeRaw,
+      lightResEnabled: this.lightResEnabled,
+      lightResDivisor: this.lightResDivisorRaw,
+    };
+  }
+
+  setKernelSmoothing(enabled: boolean, size: 1 | 3 | 5): void {
+    if (this.kernelEnabled === enabled && this.kernelSizeRaw === size) return;
+    this.kernelEnabled = enabled;
+    this.kernelSizeRaw = size;
+    this.applyConfig();
+  }
+
+  setLightResolution(enabled: boolean, divisor: 1 | 2 | 4): void {
+    if (this.lightResEnabled === enabled && this.lightResDivisorRaw === divisor) return;
+    this.lightResEnabled = enabled;
+    this.lightResDivisorRaw = divisor;
+    this.applyConfig();
   }
 
   /** The feature toggles, one line each — /show caps. */
   featureCaps(): string {
-    const f = this.features;
+    const c = this.config;
     return [
-      `relief mapping: ${f.relief ? "**on**" : "off"}`,
-      `shadow mapping: ${f.sunShadows ? "**on**" : "off"}`,
-      `haze: ${f.haze ? "**on**" : "off"}`,
-      `water reflections: ${f.waterReflections ? "**on**" : "off"}`,
-      `glare: ${f.glare ? "**on**" : "off"}`,
-      `lightmap: ${this.materials.flags.lightmap ? "**on**" : "off"}`,
-      `radiosity: ${this.materials.flags.radiosity ? "**on**" : "off"}`,
-      `textures: ${this.materials.flags.textures ? "**on**" : "off"}`,
-      `color grid: ${this.materials.flags.colorGrid ? "**on**" : "off"}`,
-      `smooth grid: ${this.materials.flags.smoothGrid ? "**on**" : "off"}`,
+      `relief mapping: ${c.relief ? "**on**" : "off"}`,
+      `haze: ${c.haze ? "**on**" : "off"}`,
+      `glare: ${c.glare ? "**on**" : "off"}`,
+      `lightmap: ${c.lightmap ? "**on**" : "off"}`,
+      `radiosity: ${c.radiosity ? "**on**" : "off"}`,
+      `textures: ${c.textures ? "**on**" : "off"}`,
+      `color grid: ${c.colorGrid ? "**on**" : "off"}`,
+      `smooth grid: ${c.smoothGrid ? "**on**" : "off"}`,
       `relief map: ${this.debugMap === "heightmap" ? "**on**" : "off"}`,
     ].join(" · ");
   }
@@ -659,7 +717,7 @@ export class WorldView {
     // relief off flattens the world to the sea plane — the buildings go
     // flat with it, or they would float over a chart
     const liftAt = (x: number, y: number): number =>
-      this.features.relief ? elevationOf(this.field.heightAt(x, y)) : 0;
+      this.config.relief ? elevationOf(this.field.heightAt(x, y)) : 0;
     const { boxData, boxCount, wedgeData, wedgeCount } =
       expandBuildings(buildings, originI, originJ, liftAt);
     this.boxes.setInstances(boxData, boxCount);
@@ -828,12 +886,7 @@ export class WorldView {
     // the debug maps are flat charts, not terrain: relief off whenever a
     // debug map is showing (everything except /show composite)
     const debugActive = debugIndexFor(this.debugMap) !== 0;
-    this.record.setFeatures([
-      this.features.haze ? 1 : 0,
-      debugActive ? 0 : (this.features.relief ? 1 : 0),
-      this.features.sunShadows ? 1 : 0,
-      this.features.waterReflections ? 1 : 0,
-    ]);
+    this.record.setFeatures([0, 0, 0, 0]);
     this.record.setZenith(this.mood.zenith, this.mood.discSize);
     this.record.setFog(this.mood.fog, this.mood.brightness);
     this.record.setSunTint(this.mood.disc, this.mood.ambient);
@@ -859,9 +912,24 @@ export class WorldView {
         depthStoreOp: "store",
       },
     });
-    this.scene.draw(pass);
+    // Stage order: base geometry → light map (multiply) → radiosity
+    // (additive) → haze (alpha), then the specular/glare convolution stage.
+    if (this.sky.visible) this.sky.drawPass(pass);
+    this.ground.drawPass(pass);
+    if (this.boxes.visible) this.boxes.drawPass(pass);
+    if (this.wedges.visible) this.wedges.drawPass(pass);
+    if (this.highlight.visible) this.highlight.drawPass(pass);
+    if (!debugActive) {
+      this.ground.drawLightPass(pass);
+      if (this.boxes.visible) this.boxes.drawLightPass(pass);
+      if (this.wedges.visible) this.wedges.drawLightPass(pass);
+      this.ground.drawRadioPass(pass);
+      if (this.boxes.visible) this.boxes.drawRadioPass(pass);
+      if (this.wedges.visible) this.wedges.drawRadioPass(pass);
+      this.ground.drawHazePass(pass);
+    }
     pass.end();
-    if (!debugActive && this.features.glare) {
+    if (!debugActive && this.config.glare) {
       this.glare.render(encoder, canvasView, this.depthView, this.boxes, this.wedges);
     }
     this.gpu.queue.submit([encoder.finish()]);

@@ -1,0 +1,82 @@
+# Graphics pipeline variants, staged passes and deterministic textures
+
+Compile-time rendering variants replace every runtime graphics on/off
+flag in Syndinerd's WGSL. Toggling a setting selects a shader/pipeline
+variant or skips a pass; it never re-rasterizes material textures.
+
+## Compile-time configuration
+
+- `app/src/render/render-config.ts` — `RenderConfig` (`lightmap`,
+  `radiosity`, `textures`, `haze`, `relief`, `glare`, `colorGrid`,
+  `smoothGrid`, effective `kernelSize` 1/3/5, effective
+  `resolutionDivisor` 1/2/4) plus `materialShaderConfig` /
+  `groundShaderConfig` adapters and `sameConfig`.
+- `imperfect-graphics/src/textures/material-wgsl.ts` — `wgslMaterial(config)`
+  emits only the bindings/functions for the enabled stages (no
+  `frame.features` reads or runtime flag branches). Convolution kernels
+  for 1×1 / 3×3 / 5×5 are unrolled at generation time and emit only
+  non-zero taps. `WGSL_MATERIAL` remains the all-on 5×5 default.
+- `app/src/render/terrain-wgsl.ts` — `terrainWgsl(relief)` compiles the
+  relief vertex law or a flat plane; no runtime relief flag.
+- `app/src/render/materials.ts` — `MaterialResources` keeps the 30
+  deterministic SVG-authored PBR maps (48×48 albedo/normal/roughness)
+  rasterized once at page load into texture arrays. Its uniform carries
+  dynamic values only (plot, light gain/ambient, map sizes, visibility,
+  haze start); there is no flags field.
+
+## Staged passes
+
+The frame is now assembled as explicit render stages:
+
+1. Base geometry (`groundFs`, `cityBaseFs`, `boxBaseFs`, `wedgeBaseFs`):
+   plain colours or PBR materials selected at compile time.
+2. Light map: multiply-blended ground/city/box/wedge pass
+   (`srcFactor: "dst", dstFactor: "zero"`).
+3. Radiosity: additive pass on top of the light map (`one/one`), only
+   built when both `lightmap` and `radiosity` are enabled.
+4. Haze: alpha-blended ground/city pass; skipped when disabled.
+5. Specular glare: building specular source rendered to an off-screen
+   texture, then an unrolled convolution pass added to the canvas. The
+   source pass stays depth-aware at full resolution; when the light
+   effect resolution is reduced (1/2/4) it uses a matching reduced-size
+   depth buffer populated by a depth-only prepass.
+
+`WorldView.applyConfig()` rebuilds the ground/box/wedge/highlight
+pipelines and glare kernel variant on configuration changes; the glare
+resolution and light-map resolution changes only recreate their
+off-screen targets / re-bake once when the resolution actually changes.
+`MaterialResources` is never recreated.
+
+## Settings UI
+
+The navbar settings panel exposes the existing checkboxes plus:
+
+- **Kernel smoothing** checkbox + 1×1 / 3×3 / 5×5 slider (effective
+  kernel 1×1 when off).
+- **Light FX resolution** checkbox + 1×1 full / 2×2 half / 4×4 quarter
+  slider (effective full resolution when off).
+
+`CityViewHandle` exposes `graphicsSettings()`, `setKernelSmoothing()` and
+`setLightResolution()`; `game.tsx` polls while the panel is open.
+
+## Determinism
+
+- All PBR material maps are generated deterministically from static SVG
+  definitions and rasterized once during `MaterialResources.create`.
+- `LightMapController` keys requests by seed, plot origin, sun direction,
+  buildings, flats, resolutions and radiosity passes, so identical state
+  never re-bakes; resolution changes trigger one deterministic re-bake.
+- No texture work runs on a timer or per frame.
+
+## Verification
+
+- `imperfect-graphics`: web and Node tsconfigs clean.
+- `app`: `tsc --noEmit` clean; vitest 70/70 (including
+  `tests/render-variants.test.ts` checking variant omission, unrolled
+  non-zero kernels and relief/flat terrain codegen); economy-check
+  74/74; no-autoplace-check; `next build` clean.
+- Headless Chrome WebGPU: every settings checkbox toggled off/on, both
+  sliders stepped through all values, and kernel/light-resolution
+  checkboxes toggled with zero console or WebGPU validation errors; pixel
+  captures differ across kernel sizes, light resolutions, PBR, relief,
+  light map, glare and haze.

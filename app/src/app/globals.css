@@ -105,6 +105,26 @@ html, body {
   cursor: pointer;
 }
 .settings-label { font-size: 13px; color: var(--text); }
+.settings-divider { height: 1px; background: var(--glass-border); margin: 8px 0; }
+.settings-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 6px 28px;
+}
+.settings-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.settings-slider-row input[type="range"]:disabled { opacity: 0.4; cursor: default; }
+.settings-slider-value {
+  min-width: 72px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---------- compass rose (right upper corner below the navbar) ---------- */
 .compass-rose {

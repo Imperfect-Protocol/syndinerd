@@ -6,10 +6,10 @@
 import { BUF, GpuBuffer, RenderClump, WGSL_COMMON } from "imperfect-graphics";
 import type { GpuDevice } from "imperfect-graphics";
 import type {
-  WgpuBindGroup, WgpuBindGroupLayout,
+  WgpuBindGroup, WgpuBindGroupLayout, WgpuPipelineLayout,
   WgpuRenderPassEncoder, WgpuRenderPipeline,
 } from "imperfect-graphics";
-import { TERRAIN_WGSL } from "../terrain-wgsl";
+import { terrainWgsl } from "../terrain-wgsl";
 
 const MAX_TILES = 192;
 
@@ -52,22 +52,37 @@ fn highlightFs(out : VOut) -> @location(0) vec4<f32> {
 `;
 
 export class HighlightClump extends RenderClump {
-  private readonly pipeline: WgpuRenderPipeline;
+  private pipeline!: WgpuRenderPipeline;
+  private readonly pipelineLayout: WgpuPipelineLayout;
   private readonly instances: GpuBuffer;
   private readonly data = new Float32Array(MAX_TILES * 4);
   private count = 0;
 
   constructor(
     private readonly gpu: GpuDevice,
-    canvasFormat: string,
+    private readonly canvasFormat: string,
     private readonly group0: WgpuBindGroup,
-    group0Layout: WgpuBindGroupLayout
+    group0Layout: WgpuBindGroupLayout,
+    relief = true,
   ) {
     super("highlight");
     const dev = gpu.device;
-    const module = dev.createShaderModule({ code: WGSL_COMMON + TERRAIN_WGSL + HIGHLIGHT_WGSL });
+    this.pipelineLayout = dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] });
+    this.instances = GpuBuffer.create(gpu, MAX_TILES * 16, BUF.VERTEX | BUF.COPY_DST);
+    this.rebuildPipeline(relief);
+  }
+
+  setRelief(relief: boolean): void {
+    this.rebuildPipeline(relief);
+  }
+
+  private rebuildPipeline(relief: boolean): void {
+    const dev = this.gpu.device;
+    const module = dev.createShaderModule({
+      code: WGSL_COMMON + terrainWgsl(relief) + HIGHLIGHT_WGSL,
+    });
     this.pipeline = dev.createRenderPipeline({
-      layout: dev.createPipelineLayout({ bindGroupLayouts: [group0Layout] }),
+      layout: this.pipelineLayout,
       vertex: {
         module, entryPoint: "highlightVs",
         buffers: [{ arrayStride: 16, stepMode: "instance", attributes: [{ shaderLocation: 0, offset: 0, format: "float32x4" }] }],
@@ -75,7 +90,7 @@ export class HighlightClump extends RenderClump {
       fragment: {
         module, entryPoint: "highlightFs",
         targets: [{
-          format: canvasFormat,
+          format: this.canvasFormat,
           blend: {
             color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha", operation: "add" },
             alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
@@ -85,7 +100,6 @@ export class HighlightClump extends RenderClump {
       primitive: { topology: "triangle-list", cullMode: "none" },
       depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less-equal" },
     });
-    this.instances = GpuBuffer.create(gpu, MAX_TILES * 16, BUF.VERTEX | BUF.COPY_DST);
   }
 
   /** Show these tiles (global tile coordinates) — footprint tiles green

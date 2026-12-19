@@ -6,7 +6,9 @@
  *   MaterialParams uniform.
  *
  * The PBR SVG maps are rasterized ONCE at page load at 48×48 and uploaded
- * into GPU texture arrays; nothing re-rasterizes on placement or per frame.
+ * into GPU texture arrays; nothing re-rasterizes on placement, toggles or
+ * per frame. The uniform carries dynamic values only (no on/off flags —
+ * feature toggles select shader/pipeline variants instead).
  */
 import {
   BUF, GpuBuffer, STAGE, TEXU, TextureArray,
@@ -20,14 +22,6 @@ import {
 } from "./textures/pbr-materials";
 import { rasterizeSvg } from "./textures/svg-rasterizer";
 
-export interface MaterialFlags {
-  lightmap: boolean;
-  radiosity: boolean;
-  textures: boolean;
-  colorGrid: boolean;
-  smoothGrid: boolean;
-}
-
 const PBR_SAMPLER = {
   addressModeU: "repeat",
   addressModeV: "repeat",
@@ -38,7 +32,7 @@ const PBR_SAMPLER = {
 
 export class MaterialResources {
   readonly layout: WgpuBindGroupLayout;
-  readonly flags: MaterialFlags;
+  readonly texturesAvailable: boolean;
   private readonly uniform: GpuBuffer;
   private readonly uniformData = new Float32Array(24);
   private readonly albedoArray: TextureArray;
@@ -70,10 +64,7 @@ export class MaterialResources {
     this.albedoArray = albedoArray;
     this.normalArray = normalArray;
     this.roughnessArray = roughnessArray;
-    this.flags = {
-      lightmap: true, radiosity: true, textures: texturesAvailable,
-      colorGrid: true, smoothGrid: true,
-    };
+    this.texturesAvailable = texturesAvailable;
     const dev = gpu.device;
     this.layout = dev.createBindGroupLayout({
       entries: [
@@ -87,8 +78,6 @@ export class MaterialResources {
       ],
     });
     this.uniform = GpuBuffer.create(gpu, 96, BUF.UNIFORM | BUF.COPY_DST);
-    // r32float dummy maps are single-layer 1×1; they're only bound when a
-    // light map is absent and flags gate the shader reads.
     this.dummyDirect = TextureArray.create(gpu, {
       width: 1, height: 1, layers: 1, format: "r32float",
       usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
@@ -118,8 +107,6 @@ export class MaterialResources {
       });
       return new MaterialResources(gpu, albedo, normal, roughness, true);
     } catch {
-      // If SVG rasterization is unavailable, keep a valid bind group with
-      // textures disabled (shader falls back to part colours/flat normals).
       const fallback = (): TextureArray => TextureArray.create(gpu, {
         width: size, height: size, layers: PBR_MATERIAL_IDS.length,
         format: "rgba8unorm",
@@ -155,26 +142,6 @@ export class MaterialResources {
     this.plotY = originJ;
     this.plotSize = size;
     this.dirty = true;
-  }
-
-  setFlags(flags: Partial<MaterialFlags>): void {
-    let changed = false;
-    if (flags.lightmap !== undefined && flags.lightmap !== this.flags.lightmap) {
-      this.flags.lightmap = flags.lightmap; changed = true;
-    }
-    if (flags.radiosity !== undefined && flags.radiosity !== this.flags.radiosity) {
-      this.flags.radiosity = flags.radiosity; changed = true;
-    }
-    if (flags.textures !== undefined && flags.textures !== this.flags.textures) {
-      this.flags.textures = flags.textures; changed = true;
-    }
-    if (flags.colorGrid !== undefined && flags.colorGrid !== this.flags.colorGrid) {
-      this.flags.colorGrid = flags.colorGrid; changed = true;
-    }
-    if (flags.smoothGrid !== undefined && flags.smoothGrid !== this.flags.smoothGrid) {
-      this.flags.smoothGrid = flags.smoothGrid; changed = true;
-    }
-    if (changed) this.dirty = true;
   }
 
   setLightMaps(direct: LightMapTexture | null, radio: LightMapTexture | null): void {
@@ -213,23 +180,19 @@ export class MaterialResources {
     if (!this.dirty) return;
     this.dirty = false;
     const d = this.uniformData;
+    d.fill(0);
     d[0] = this.plotX;
     d[1] = this.plotY;
     d[2] = this.plotSize;
     d[3] = this.plotSize;
-    d[4] = this.flags.lightmap ? 1 : 0;
-    d[5] = this.flags.radiosity ? 1 : 0;
-    d[6] = this.flags.textures ? 1 : 0;
-    d[7] = this.lightGain;
+    d[4] = this.lightGain;
+    d[5] = this.ambientFloor;
     d[8] = this.directSize[0];
     d[9] = this.directSize[1];
     d[10] = this.radioSize[0];
     d[11] = this.radioSize[1];
-    d[12] = this.ambientFloor;
-    d[20] = this.flags.colorGrid ? 1 : 0;
-    d[21] = this.visibilityRadius;
-    d[22] = this.hazeStart;
-    d[23] = this.flags.smoothGrid ? 1 : 0;
+    d[12] = this.visibilityRadius;
+    d[13] = this.hazeStart;
     this.gpu.queue.writeBuffer(this.uniform.raw, 0, d);
   }
 
