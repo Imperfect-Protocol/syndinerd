@@ -636,7 +636,6 @@ export class WorldView {
       { key: "textures", label: "PBR textures", on: c.textures },
       { key: "haze", label: "Haze", on: c.haze },
       { key: "relief", label: "Relief mapping", on: c.relief },
-      { key: "reliefmap", label: "Relief Map", on: this.debugMap === "heightmap" },
       { key: "glare", label: "Specular glare", on: c.glare },
       { key: "colorGrid", label: "Color Grid", on: c.colorGrid },
       { key: "smoothGrid", label: "Smooth Grid", on: c.smoothGrid },
