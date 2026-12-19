@@ -84,11 +84,18 @@ function groundWgsl(policy: OverlayPolicy, config: GroundShaderConfig): string {
     albedo = mix(albedo, waterCol, waterMix);
   }
   if (grassMix > 0.0) {
-    let gp = materialSamplePbr(p, 8, p);
+    let t = frame.camPos.x;
+    let sway = sin(t * 1.8 + p.x * 1.3 + p.y * 0.7);
+    let gust = sin(t * 0.9 + p.x * 0.35 - p.y * 0.45);
+    let windUV = vec2<f32>(sway * 0.03 + gust * 0.02, cos(t * 1.5 + p.x * 0.8) * 0.02);
+    let gp = materialSamplePbr(p + windUV, 8, p);
+    let gn = gp.normal * 2.0 - vec3<f32>(1.0);
     let ore = value2(p, ${NOISE_LAYERS.ore.cells}, layerSalt(seed, ${NOISE_LAYERS.ore.mul}, ${NOISE_LAYERS.ore.add}));
     let rockMix = smoothstep(0.70, 0.80, ore) * smoothstep(BEACH, BEACH + 0.05, h);
     let mottle = 0.92 + 0.16 * value2(p, 1.7, seed + 909);
-    albedo = mix(albedo, gp.albedo * mottle, grassMix * (1.0 - rockMix));
+    let shimmer = 0.5 + 0.5 * sin(t * 3.0 + p.x * 2.1 + p.y * 1.7 + gn.x * 2.0);
+    let tone = 0.90 + 0.12 * sway + 0.10 * shimmer * clamp(gn.x * 0.8 + 0.5, 0.0, 1.0);
+    albedo = mix(albedo, gp.albedo * mottle * tone, grassMix * (1.0 - rockMix));
   }
   return albedo;` : /* wgsl */ `
   return terrainColour(p, h);`;
