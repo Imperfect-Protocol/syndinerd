@@ -44,6 +44,7 @@ function placementPreview(god: God, kind: BuildingKind, rotRequest: number, auto
 function sameGraphicsSettings(a: GraphicsSettingsState, b: GraphicsSettingsState): boolean {
   if (a.kernelEnabled !== b.kernelEnabled || a.kernelSize !== b.kernelSize
     || a.lightResEnabled !== b.lightResEnabled || a.lightResDivisor !== b.lightResDivisor
+    || a.animationEnabled !== b.animationEnabled || a.animationRate !== b.animationRate
     || a.shadow !== b.shadow || a.light !== b.light || a.fps !== b.fps
     || a.features.length !== b.features.length) return false;
   for (let i = 0; i < a.features.length; i++) {
@@ -87,6 +88,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
     features: [],
     kernelEnabled: true, kernelSize: 3,
     lightResEnabled: true, lightResDivisor: 2,
+    animationEnabled: true, animationRate: 25,
     shadow: 76, light: 64, fps: 0,
   });
   const cityRef = useRef<CityViewHandle | null>(null);
@@ -140,6 +142,11 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
 
   const setLightResolution = useCallback((enabled: boolean, divisor: 1 | 2 | 4) => {
     cityRef.current?.setLightResolution(enabled, divisor);
+    updateGraphics(cityRef.current?.graphicsSettings());
+  }, [updateGraphics]);
+
+  const setAnimation = useCallback((enabled: boolean, rate: number) => {
+    cityRef.current?.setAnimation(enabled, rate);
     updateGraphics(cityRef.current?.graphicsSettings());
   }, [updateGraphics]);
 
@@ -316,6 +323,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         onToggle={toggleFeature}
         onKernel={setKernelSmoothing}
         onLightRes={setLightResolution}
+        onAnimation={setAnimation}
         onShadow={setShadow}
         onLightPower={setLightPower}
       />

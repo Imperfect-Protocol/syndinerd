@@ -68,8 +68,8 @@ and exposes the existing checkboxes plus:
   0% at full shadow (default 76 → 12% ambient).
 - **Light** slider (10–80%): sets the radiosity power uniform
   (`material.light.z`, default 64%).
-- **Animation** checkbox + framerate slider: steps 0, 1/32, 1/16, 1/8,
-  1/4, 1/2, 1 (0–100%). Compile-time grass/water animation variant; when
+- **Animation** checkbox + framerate slider: steps 0, 1/16, 1/8, 1/4,
+  1/2, 1 (0%, 6.25%, 12.5%, 25%, 50%, 100%), default 25%. Compile-time grass/water animation variant; when
   off/0% the renderer only renders on demand (camera, resize, settings,
   buildings/terrain changes) and reuses the retained still image; the
   placement highlight is drawn as a post-effect overlay over that still.

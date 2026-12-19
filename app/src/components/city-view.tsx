@@ -38,6 +38,8 @@ export interface GraphicsSettingsState {
   kernelSize: 1 | 3 | 5;
   lightResEnabled: boolean;
   lightResDivisor: 1 | 2 | 4;
+  animationEnabled: boolean;
+  animationRate: number;
   shadow: number;
   light: number;
   fps: number;
@@ -53,6 +55,7 @@ export interface CityViewHandle {
   graphicsSettings(): GraphicsSettingsState;
   setKernelSmoothing(enabled: boolean, size: 1 | 3 | 5): void;
   setLightResolution(enabled: boolean, divisor: 1 | 2 | 4): void;
+  setAnimation(enabled: boolean, rate: number): void;
   setShadow(value: number): void;
   setLightPower(percent: number): void;
   /** Current camera yaw in radians (for the compass rose). */
@@ -140,10 +143,12 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       features: [],
       kernelEnabled: true, kernelSize: 3,
       lightResEnabled: true, lightResDivisor: 2,
+      animationEnabled: true, animationRate: 25,
       shadow: 76, light: 64, fps: 0,
     },
     setKernelSmoothing: (enabled, size) => viewRef.current?.setKernelSmoothing(enabled, size),
     setLightResolution: (enabled, divisor) => viewRef.current?.setLightResolution(enabled, divisor),
+    setAnimation: (enabled, rate) => viewRef.current?.setAnimation(enabled, rate),
     setShadow: (value) => viewRef.current?.setShadow(value),
     setLightPower: (percent) => viewRef.current?.setLightPower(percent),
     getViewYaw: () => viewRef.current?.viewYaw() ?? -Math.PI / 4,

@@ -2,8 +2,8 @@ import { PBR_MATERIAL_IDS, PBR_SPECULAR } from "./textures/pbr-materials";
 
 /** Compile-time render pipeline configuration: toggles select shader
  *  variants / stages, never runtime on/off branches inside WGSL. */
-/** Animation framerate steps: off, 1/32, 1/16, 1/8, 1/4, 1/2, full. */
-export const ANIMATION_RATES = [0, 3.125, 6.25, 12.5, 25, 50, 100];
+/** Animation framerate steps: off, 1/16, 1/8, 1/4, 1/2, full. */
+export const ANIMATION_RATES = [0, 6.25, 12.5, 25, 50, 100];
 
 export interface RenderConfig {
   lightmap: boolean;
@@ -31,7 +31,7 @@ export const DEFAULT_RENDER_CONFIG: RenderConfig = {
   textures: true,
   featureMap: true,
   animation: true,
-  animationRate: 100,
+  animationRate: 25,
   haze: true,
   relief: true,
   glare: true,

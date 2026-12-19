@@ -159,7 +159,7 @@ export class WorldView {
   private lightResEnabled = true;
   private lightResDivisorRaw: 1 | 2 | 4 = 2;
   private animationEnabled = true;
-  private animationRateRaw = 100;
+  private animationRateRaw = 25;
   private animationTick = 0;
   /** Shadow strength 0..100: ambient runs 50% at 0 down to 0% at 100. */
   private shadow = 76;
