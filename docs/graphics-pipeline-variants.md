@@ -85,6 +85,24 @@ and exposes the existing checkboxes plus:
 - Defaults: kernel smoothing 3×3, light FX resolution 2×2 half, Shadow 40
   (30% ambient), Light 40%.
 
+## Realistic low-poly building and boat materials
+
+Geometry stays low-poly; architectural detail comes from the expanded
+31-material PBR palette and per-material feature maps:
+
+- New materials: pale stone masonry, red clay roof tiles, slate roof,
+  corrugated metal, white plaster, cream stucco, dark timber, striped
+  canvas awning, farm crops, park lawn, stadium pitch, red/blue painted
+  boat hulls, marine white, red/navy/teal painted metal, gold trim,
+  charcoal plaster and white paint.
+- Feature maps add tall stone windows, shuttered stucco windows, gold
+  cinema windows, terracotta skylight, portholes/windows with hull
+  stripes, stadium field markings, park paths and parking bay paint.
+- Per-kind assignment gives each building and boat its own realistic
+  wall/roof palette (stone/slate civic buildings, brick/clay houses,
+  timber/canvas market, industrial concrete/corrugated works, glass mall
+  entrance, painted marine vessels, etc.).
+
 ## Feature map screen prepass
 
 - Each PBR material has a 48×48 feature map (crisp nearest-sampled) that

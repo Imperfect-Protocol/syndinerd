@@ -22,7 +22,27 @@ export type PbrMaterialId =
   | "dark_brown_mud"
   | "dark_green_grass"
   | "dark_blue_wavy_water"
-  | "window_glass";
+  | "window_glass"
+  | "pale_stone_masonry"
+  | "red_clay_tiles"
+  | "slate_roof"
+  | "corrugated_metal"
+  | "white_plaster"
+  | "cream_stucco"
+  | "dark_timber"
+  | "canvas_awning"
+  | "farm_crops"
+  | "park_lawn"
+  | "stadium_pitch"
+  | "boat_hull_red"
+  | "boat_hull_blue"
+  | "marine_white"
+  | "red_painted_metal"
+  | "navy_painted_metal"
+  | "gold_trim"
+  | "charcoal_plaster"
+  | "teal_painted_metal"
+  | "white_paint";
 
 export const PBR_MATERIAL_IDS: PbrMaterialId[] = [
   "dark_red_brick",
@@ -36,6 +56,26 @@ export const PBR_MATERIAL_IDS: PbrMaterialId[] = [
   "dark_green_grass",
   "dark_blue_wavy_water",
   "window_glass",
+  "pale_stone_masonry",
+  "red_clay_tiles",
+  "slate_roof",
+  "corrugated_metal",
+  "white_plaster",
+  "cream_stucco",
+  "dark_timber",
+  "canvas_awning",
+  "farm_crops",
+  "park_lawn",
+  "stadium_pitch",
+  "boat_hull_red",
+  "boat_hull_blue",
+  "marine_white",
+  "red_painted_metal",
+  "navy_painted_metal",
+  "gold_trim",
+  "charcoal_plaster",
+  "teal_painted_metal",
+  "white_paint",
 ];
 
 export const PBR_MATERIAL_INDEX: Record<PbrMaterialId, number> =
@@ -456,6 +496,388 @@ const glassRough = (() => {
   return svg(parts.join(""));
 })();
 
+// --- pale stone masonry ---------------------------------------------------
+const stoneAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#9d9687")];
+  const tones = ["#d2cab7", "#c9c0ad", "#d8d0be", "#c3b9a5"];
+  for (let row = 0; row < 6; row++) {
+    const y = row * 8;
+    const off = row % 2 === 0 ? 0 : -8;
+    for (let col = 0; col < 4; col++) {
+      const x = off + col * 16 + 1;
+      parts.push(rect(x, y + 1, 14, 6, tones[(row + col) % tones.length]));
+      parts.push(rect(x, y + 1, 14, 1, "#f0eadb", `opacity="0.28"`));
+      parts.push(rect(x, y + 6, 14, 1, "#8d8575", `opacity="0.4"`));
+    }
+  }
+  for (const [x, y, s] of scatter(34, 503)) parts.push(dot(x, y, s * 0.35, "#8b8374", `opacity="0.25"`));
+  return svg(parts.join(""));
+})();
+
+const stoneNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let row = 0; row < 6; row++) {
+    const y = row * 8;
+    parts.push(rect(0, y, 48, 1, N(112, 128)));
+    parts.push(rect(0, y + 1, 48, 1, N(144, 128)));
+    const off = row % 2 === 0 ? 0 : 8;
+    for (let x = off; x < 48; x += 16) parts.push(rect(x, y, 1, 8, N(128, 112)));
+  }
+  return svg(parts.join(""));
+})();
+
+const stoneRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#c2c2c2")];
+  for (const [x, y, s] of scatter(44, 509)) parts.push(dot(x, y, s * 0.7, s > 1.1 ? "#d4d4d4" : "#a6a6a6", `opacity="0.5"`));
+  return svg(parts.join(""));
+})();
+
+// --- red clay roof tiles --------------------------------------------------
+const clayTilesAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#7a3024")];
+  for (let row = 0; row < 8; row++) {
+    const y = row * 6;
+    const off = row % 2 === 0 ? 0 : 4;
+    for (let x = off - 8; x < 48; x += 8) {
+      const tone = (row + x) % 3 === 0 ? "#a94a35" : (row + x) % 3 === 1 ? "#8e3b2c" : "#9c4331";
+      parts.push(rect(x + 1, y, 6, 5, tone));
+      parts.push(rect(x + 1, y, 1.5, 5, "#c46a4e", `opacity="0.35"`));
+      parts.push(rect(x + 6, y, 1, 5, "#5e2119", `opacity="0.6"`));
+    }
+    parts.push(rect(0, y + 5, 48, 1, "#552019", `opacity="0.55"`));
+  }
+  return svg(parts.join(""));
+})();
+
+const clayTilesNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let row = 0; row < 8; row++) {
+    const y = row * 6;
+    parts.push(rect(0, y, 48, 1, N(128, 106)));
+    const off = row % 2 === 0 ? 0 : 4;
+    for (let x = off - 8; x < 48; x += 8) {
+      parts.push(rect(x + 1, y, 1.5, 5, N(106, 128)));
+      parts.push(rect(x + 4, y, 1.5, 5, N(150, 128)));
+    }
+  }
+  return svg(parts.join(""));
+})();
+
+const clayTilesRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#b0b0b0")];
+  for (const [x, y, s] of scatter(46, 521)) parts.push(dot(x, y, s * 0.6, s > 1.1 ? "#c8c8c8" : "#969696", `opacity="0.55"`));
+  return svg(parts.join(""));
+})();
+
+// --- slate roof -----------------------------------------------------------
+const slateAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#2f3944")];
+  const tones = ["#4b5865", "#414d59", "#556371", "#3b4753"];
+  for (let row = 0; row < 6; row++) {
+    const y = row * 8;
+    const off = row % 2 === 0 ? 0 : 6;
+    for (let x = off - 12; x < 48; x += 12) {
+      parts.push(rect(x + 0.8, y, 10.4, 6.6, tones[(row * 2 + Math.abs(x)) % tones.length]));
+      parts.push(rect(x + 0.8, y, 10.4, 1, "#71808f", `opacity="0.28"`));
+      parts.push(rect(x + 0.8, y + 6, 10.4, 0.8, "#1e2630", `opacity="0.65"`));
+    }
+  }
+  return svg(parts.join(""));
+})();
+
+const slateNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let row = 0; row < 6; row++) {
+    const y = row * 8;
+    parts.push(rect(0, y, 48, 1, N(128, 112)));
+    parts.push(rect(0, y + 6, 48, 1, N(128, 146)));
+    const off = row % 2 === 0 ? 0 : 6;
+    for (let x = off; x < 48; x += 12) parts.push(rect(x, y, 1, 7, N(116, 128)));
+  }
+  return svg(parts.join(""));
+})();
+
+const slateRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#8a8a8a")];
+  for (const [x, y, s] of scatter(40, 541)) parts.push(dot(x, y, s * 0.6, s > 1.1 ? "#a2a2a2" : "#747474", `opacity="0.5"`));
+  return svg(parts.join(""));
+})();
+
+// --- corrugated metal -----------------------------------------------------
+const corrugatedAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#666d74")];
+  for (let x = 0; x < 48; x += 4) {
+    parts.push(rect(x, 0, 1.2, 48, "#4c535a"));
+    parts.push(rect(x + 1.2, 0, 1.2, 48, "#858d95"));
+    parts.push(rect(x + 2.4, 0, 1.6, 48, "#6b7279"));
+  }
+  for (const [x, y] of scatter(26, 557)) parts.push(line(x, y, x + 3, y + 0.5, "#8a6a4f", 0.6, `opacity="0.45"`));
+  return svg(parts.join(""));
+})();
+
+const corrugatedNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let x = 0; x < 48; x += 4) {
+    parts.push(rect(x, 0, 1.5, 48, N(168, 128)));
+    parts.push(rect(x + 1.5, 0, 1.5, 48, N(128, 128)));
+    parts.push(rect(x + 3, 0, 1, 48, N(92, 128)));
+  }
+  return svg(parts.join(""));
+})();
+
+const corrugatedRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#6e6e6e")];
+  for (let x = 0; x < 48; x += 4) parts.push(rect(x, 0, 1.2, 48, "#969696"));
+  for (const [x, y] of scatter(24, 563)) parts.push(dot(x, y, 0.8, "#9a9a9a", `opacity="0.5"`));
+  return svg(parts.join(""));
+})();
+
+// --- white plaster / cream stucco / charcoal plaster ----------------------
+const plasterAlbedo = (base: string, hi: string, lo: string, seed: number): string => {
+  const parts = [rect(0, 0, 48, 48, base)];
+  for (const [x, y, s] of scatter(70, seed)) {
+    parts.push(dot(x, y, 0.8 + s * 0.7, s > 1.1 ? hi : lo, `opacity="0.35"`));
+  }
+  parts.push(line(5, 12, 17, 12.4, lo, 0.5, `opacity="0.45"`));
+  parts.push(line(30, 33, 42, 32.6, lo, 0.5, `opacity="0.4"`));
+  return svg(parts.join(""));
+};
+const plasterNormal = (seed: number): string => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (const [x, y, s] of scatter(44, seed)) {
+    parts.push(dot(x, y, 0.9 + s * 0.8, s > 1.1 ? N(136, 131) : N(120, 125), `opacity="0.5"`));
+  }
+  return svg(parts.join(""));
+};
+const plasterRough = (base: string, seed: number): string => {
+  const parts = [rect(0, 0, 48, 48, base)];
+  for (const [x, y, s] of scatter(38, seed)) {
+    parts.push(dot(x, y, 0.8 + s * 0.6, s > 1.1 ? "#d6d6d6" : "#b4b4b4", `opacity="0.45"`));
+  }
+  return svg(parts.join(""));
+};
+const whitePlasterAlbedo = plasterAlbedo("#e3e1d9", "#f2f0e9", "#c9c7bf", 571);
+const whitePlasterNormal = plasterNormal(577);
+const whitePlasterRough = plasterRough("#c6c6c6", 581);
+const creamStuccoAlbedo = plasterAlbedo("#d8c7a5", "#e8d9ba", "#b9a784", 587);
+const creamStuccoNormal = plasterNormal(593);
+const creamStuccoRough = plasterRough("#c0c0c0", 599);
+const charcoalPlasterAlbedo = plasterAlbedo("#3e3c46", "#55515d", "#2c2a33", 601);
+const charcoalPlasterNormal = plasterNormal(607);
+const charcoalPlasterRough = plasterRough("#aeaeae", 613);
+
+// --- dark timber ----------------------------------------------------------
+const timberAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#4b3525")];
+  for (let row = 0; row < 6; row++) {
+    const y = row * 8;
+    parts.push(rect(0, y, 48, 7, row % 2 === 0 ? "#523a29" : "#463021"));
+    parts.push(rect(0, y + 7, 48, 1, "#2b1c12"));
+    for (let i = 0; i < 4; i++) {
+      const yy = y + 1 + ((row * 3 + i * 2) % 6);
+      parts.push(line((i * 14 + row * 5) % 48, yy, ((i * 14 + row * 5) % 48) + 12, yy + 0.4,
+        i % 2 ? "#6b4c35" : "#352318", 0.7, `opacity="0.65"`));
+    }
+    parts.push(dot((row * 17 + 9) % 48, y + 3, 0.8, "#2f2016", `opacity="0.7"`));
+  }
+  return svg(parts.join(""));
+})();
+
+const timberNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let row = 0; row < 6; row++) {
+    const y = row * 8;
+    parts.push(rect(0, y, 48, 1, N(128, 108)));
+    parts.push(rect(0, y + 1.5, 48, 1, N(128, 140)));
+    for (let i = 0; i < 3; i++) parts.push(line((i * 17 + row * 5) % 48, y + 3 + i, ((i * 17 + row * 5) % 48) + 9, y + 3 + i, N(122, 128), 0.6, `opacity="0.5"`));
+  }
+  return svg(parts.join(""));
+})();
+
+const timberRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#a6a6a6")];
+  for (let row = 0; row < 6; row++) parts.push(rect(0, row * 8 + 7, 48, 1, "#d0d0d0"));
+  for (const [x, y, s] of scatter(34, 617)) parts.push(dot(x, y, s * 0.6, "#8c8c8c", `opacity="0.4"`));
+  return svg(parts.join(""));
+})();
+
+// --- striped canvas awning ------------------------------------------------
+const awningAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#e6ddc7")];
+  for (let x = 0; x < 48; x += 12) {
+    parts.push(rect(x, 0, 6, 48, "#a23b32"));
+    parts.push(rect(x + 6, 0, 6, 48, "#e6ddc7"));
+  }
+  for (let y = 0; y < 48; y += 4) parts.push(line(0, y, 48, y, "#000000", 0.4, `opacity="0.08"`));
+  return svg(parts.join(""));
+})();
+
+const awningNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let y = 0; y < 48; y += 4) parts.push(rect(0, y, 48, 0.8, N(128, 136)));
+  return svg(parts.join(""));
+})();
+
+const awningRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#d0d0d0")];
+  for (let y = 0; y < 48; y += 4) parts.push(rect(0, y, 48, 0.8, "#e0e0e0"));
+  return svg(parts.join(""));
+})();
+
+// --- farm crops -----------------------------------------------------------
+const cropsAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#5c4730")];
+  for (let row = 0; row < 8; row++) {
+    const y = row * 6;
+    const gold = row % 2 === 0;
+    parts.push(rect(0, y + 1, 48, 3.6, gold ? "#b7a34e" : "#5c8a3a"));
+    for (let x = 0; x < 48; x += 3) {
+      const h = 2 + ((row * 7 + x * 3) % 3);
+      parts.push(line(x + 1, y + 4, x + 1 + ((x + row) % 3 - 1) * 0.4, y + 4 - h,
+        gold ? "#e2d17b" : "#86b55a", 0.7, `opacity="0.75"`));
+    }
+    parts.push(rect(0, y + 5, 48, 1, "#47351f", `opacity="0.7"`));
+  }
+  return svg(parts.join(""));
+})();
+
+const cropsNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let row = 0; row < 8; row++) {
+    const y = row * 6;
+    parts.push(rect(0, y + 1, 48, 3, N(128, 146)));
+    parts.push(rect(0, y + 5, 48, 1, N(128, 108)));
+    for (let x = 0; x < 48; x += 3) parts.push(dot(x + 1, y + 2, 0.7, N(132, 128)));
+  }
+  return svg(parts.join(""));
+})();
+
+const cropsRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#c4c4c4")];
+  for (let row = 0; row < 8; row++) parts.push(rect(0, row * 6 + 5, 48, 1, "#dedede"));
+  return svg(parts.join(""));
+})();
+
+// --- park lawn ------------------------------------------------------------
+const parkLawnAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#3c5d2f")];
+  for (const [x, y, s] of scatter(110, 631)) {
+    parts.push(line(x, y, x + (s - 1) * 1.5, y - 2 - s * 2, s > 1.15 ? "#517a41" : "#2f4b26", 0.8, `opacity="0.85"`));
+  }
+  for (const [x, y, s] of scatter(22, 641)) {
+    parts.push(dot(x, y, 0.6 + s * 0.25, s > 1.1 ? "#e8df9e" : "#d6d0dc", `opacity="0.85"`));
+  }
+  return svg(parts.join(""));
+})();
+
+const parkLawnNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (const [x, y, s] of scatter(74, 643)) {
+    const dx = s > 1.1 ? 18 : -18;
+    parts.push(line(x, y, x + (s - 1) * 1.5, y - 3, N(128 + dx, 128 + dx * 0.4), 0.8, `opacity="0.65"`));
+  }
+  return svg(parts.join(""));
+})();
+
+const parkLawnRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#d4d4d4")];
+  for (const [x, y, s] of scatter(60, 647)) parts.push(dot(x, y, 0.7, s > 1.1 ? "#e6e6e6" : "#bcbcbc", `opacity="0.6"`));
+  return svg(parts.join(""));
+})();
+
+// --- stadium pitch --------------------------------------------------------
+const pitchAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#2f6a2d")];
+  for (let i = 0; i < 6; i++) {
+    parts.push(rect(i * 8, 0, 8, 48, i % 2 === 0 ? "#377a34" : "#2b6029"));
+  }
+  for (const [x, y, s] of scatter(54, 653)) {
+    parts.push(dot(x, y, 0.6 + s * 0.3, s > 1.1 ? "#4f8f47" : "#285c26", `opacity="0.55"`));
+  }
+  return svg(parts.join(""));
+})();
+
+const pitchNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let i = 0; i < 6; i++) parts.push(rect(i * 8, 0, 1, 48, N(128, 134)));
+  for (const [x, y, s] of scatter(30, 659)) parts.push(dot(x, y, 0.7, N(130, 128), `opacity="0.4"`));
+  return svg(parts.join(""));
+})();
+
+const pitchRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#c8c8c8")];
+  for (let i = 0; i < 6; i++) parts.push(rect(i * 8, 0, 8, 48, i % 2 === 0 ? "#d2d2d2" : "#bebebe"));
+  return svg(parts.join(""));
+})();
+
+// --- painted boat hulls / marine white / painted metals -------------------
+function paintedPanels(base: string, seam: string, hi: string, seed: number, plankRows = 6) {
+  const albedoParts = [rect(0, 0, 48, 48, base)];
+  const normalParts = [rect(0, 0, 48, 48, FLAT_N)];
+  const roughParts = [rect(0, 0, 48, 48, "#4a4a4a")];
+  const rowH = 48 / plankRows;
+  for (let row = 0; row < plankRows; row++) {
+    const y = row * rowH;
+    albedoParts.push(rect(0, y, 48, rowH - 1, row % 2 === 0 ? base : seam, `opacity="0.18"`));
+    albedoParts.push(rect(0, y + rowH - 1, 48, 1, seam, `opacity="0.55"`));
+    normalParts.push(rect(0, y + rowH - 1, 48, 1, N(128, 110)));
+    roughParts.push(rect(0, y + rowH - 1, 48, 1, "#787878"));
+  }
+  for (const [x, y, s] of scatter(28, seed)) {
+    albedoParts.push(dot(x, y, 0.5 + s * 0.25, hi, `opacity="0.25"`));
+    normalParts.push(dot(x, y, 0.5 + s * 0.25, N(134, 128), `opacity="0.45"`));
+  }
+  for (let y = 0; y < 48; y += 12) {
+    for (let x = 4; x < 48; x += 10) {
+      albedoParts.push(dot(x, y + 3, 0.7, hi, `opacity="0.35"`));
+      normalParts.push(dot(x, y + 3, 0.7, N(150, 140), `opacity="0.6"`));
+    }
+  }
+  return {
+    albedo: svg(albedoParts.join("")),
+    normal: svg(normalParts.join("")),
+    rough: svg(roughParts.join("")),
+  };
+}
+
+const hullRed = paintedPanels("#8e2b24", "#5d1a16", "#c46a58", 661);
+const hullBlue = paintedPanels("#244a78", "#152e4e", "#6e94bd", 673);
+const marine = paintedPanels("#e5e5df", "#b9b9b2", "#ffffff", 677, 4);
+const redMetal = paintedPanels("#9c2b24", "#671b17", "#d16f60", 683, 4);
+const navyMetal = paintedPanels("#263a5f", "#17233c", "#607aa6", 691, 4);
+const tealMetal = paintedPanels("#2e7f8a", "#1c5159", "#75b8c0", 701, 4);
+
+const goldAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#c9a43b")];
+  for (let i = 0; i < 12; i++) {
+    parts.push(line(0, i * 4 + 1, 48, i * 4 + 1.4, i % 2 ? "#e2c56b" : "#a8852b", 0.7, `opacity="0.45"`));
+  }
+  for (const [x, y] of scatter(16, 709)) parts.push(dot(x, y, 0.6, "#f0dd9a", `opacity="0.45"`));
+  return svg(parts.join(""));
+})();
+const goldNormal = (() => {
+  const parts = [rect(0, 0, 48, 48, FLAT_N)];
+  for (let i = 0; i < 12; i++) parts.push(rect(0, i * 4, 48, 0.8, N(128, 134)));
+  return svg(parts.join(""));
+})();
+const goldRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#262626")];
+  for (let i = 0; i < 12; i++) parts.push(rect(0, i * 4, 48, 0.8, "#3a3a3a"));
+  return svg(parts.join(""));
+})();
+
+const whitePaintAlbedo = (() => {
+  const parts = [rect(0, 0, 48, 48, "#e9e9e3")];
+  for (const [x, y, s] of scatter(24, 719)) parts.push(dot(x, y, s * 0.6, "#d0d0c8", `opacity="0.35"`));
+  return svg(parts.join(""));
+})();
+const whitePaintNormal = svg(rect(0, 0, 48, 48, FLAT_N));
+const whitePaintRough = (() => {
+  const parts = [rect(0, 0, 48, 48, "#b4b4b4")];
+  for (const [x, y, s] of scatter(18, 727)) parts.push(dot(x, y, s * 0.6, "#c8c8c8", `opacity="0.4"`));
+  return svg(parts.join(""));
+})();
+
 const def = (id: PbrMaterialId, label: string,
              albedo: string, normal: string, roughness: string): PbrMaterialDefinition =>
   ({ id, label, albedo, normal, roughness });
@@ -472,16 +894,36 @@ export const PBR_MATERIALS: Record<PbrMaterialId, PbrMaterialDefinition> = {
   dark_green_grass: def("dark_green_grass", "Dark green grass", grassAlbedo, grassNormal, grassRough),
   dark_blue_wavy_water: def("dark_blue_wavy_water", "Dark blue slightly wavy water", waterAlbedo, waterNormal, waterRough),
   window_glass: def("window_glass", "Window glass", glassAlbedo, glassNormal, glassRough),
+  pale_stone_masonry: def("pale_stone_masonry", "Pale stone masonry", stoneAlbedo, stoneNormal, stoneRough),
+  red_clay_tiles: def("red_clay_tiles", "Red clay roof tiles", clayTilesAlbedo, clayTilesNormal, clayTilesRough),
+  slate_roof: def("slate_roof", "Slate roof", slateAlbedo, slateNormal, slateRough),
+  corrugated_metal: def("corrugated_metal", "Corrugated metal", corrugatedAlbedo, corrugatedNormal, corrugatedRough),
+  white_plaster: def("white_plaster", "White plaster", whitePlasterAlbedo, whitePlasterNormal, whitePlasterRough),
+  cream_stucco: def("cream_stucco", "Cream stucco", creamStuccoAlbedo, creamStuccoNormal, creamStuccoRough),
+  dark_timber: def("dark_timber", "Dark timber", timberAlbedo, timberNormal, timberRough),
+  canvas_awning: def("canvas_awning", "Striped canvas awning", awningAlbedo, awningNormal, awningRough),
+  farm_crops: def("farm_crops", "Farm crops", cropsAlbedo, cropsNormal, cropsRough),
+  park_lawn: def("park_lawn", "Park lawn", parkLawnAlbedo, parkLawnNormal, parkLawnRough),
+  stadium_pitch: def("stadium_pitch", "Stadium pitch", pitchAlbedo, pitchNormal, pitchRough),
+  boat_hull_red: def("boat_hull_red", "Red boat hull", hullRed.albedo, hullRed.normal, hullRed.rough),
+  boat_hull_blue: def("boat_hull_blue", "Blue boat hull", hullBlue.albedo, hullBlue.normal, hullBlue.rough),
+  marine_white: def("marine_white", "Marine white paint", marine.albedo, marine.normal, marine.rough),
+  red_painted_metal: def("red_painted_metal", "Red painted metal", redMetal.albedo, redMetal.normal, redMetal.rough),
+  navy_painted_metal: def("navy_painted_metal", "Navy painted metal", navyMetal.albedo, navyMetal.normal, navyMetal.rough),
+  gold_trim: def("gold_trim", "Gold trim", goldAlbedo, goldNormal, goldRough),
+  charcoal_plaster: def("charcoal_plaster", "Charcoal plaster", charcoalPlasterAlbedo, charcoalPlasterNormal, charcoalPlasterRough),
+  teal_painted_metal: def("teal_painted_metal", "Teal painted metal", tealMetal.albedo, tealMetal.normal, tealMetal.rough),
+  white_paint: def("white_paint", "White paint", whitePaintAlbedo, whitePaintNormal, whitePaintRough),
 };
 
 // --- Feature maps --------------------------------------------------------
 // Each material has a feature map deciding which material layer is used at
-// each fragment. Values encode material index * 16 in the red channel so
-// crisp, nearest-sampled texels survive rasterization.
+// each fragment. Values encode material index * 8 in the red channel so
+// crisp, nearest-sampled texels survive rasterization (up to 31 layers).
 const featureSvg = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" shape-rendering="crispEdges">${body}</svg>`;
 const featureColor = (id: PbrMaterialId): string => {
-  const v = PBR_MATERIAL_INDEX[id] * 16;
+  const v = PBR_MATERIAL_INDEX[id] * 8;
   const h = v.toString(16).padStart(2, "0");
   return `#${h}${h}${h}`;
 };
@@ -497,9 +939,66 @@ const featureWindows = (base: PbrMaterialId, frame: PbrMaterialId): string => {
   }
   return featureSvg(parts.join(""));
 };
+const featureWindowsTall = (base: PbrMaterialId, frame: PbrMaterialId): string => {
+  const parts = [rect(0, 0, 48, 48, featureColor(base))];
+  for (const x of [9, 27]) {
+    parts.push(rect(x, 7, 12, 32, featureColor(frame)));
+    parts.push(rect(x + 2, 9, 8, 28, featureColor("window_glass")));
+    parts.push(rect(x + 5, 9, 2, 28, featureColor(frame)));
+    parts.push(rect(x + 2, 17, 8, 2, featureColor(frame)));
+    parts.push(rect(x + 2, 27, 8, 2, featureColor(frame)));
+  }
+  return featureSvg(parts.join(""));
+};
+const featurePortholes = (base: PbrMaterialId, frame: PbrMaterialId): string => {
+  const parts = [rect(0, 0, 48, 48, featureColor(base))];
+  parts.push(rect(0, 0, 48, 4, featureColor("navy_painted_metal")));
+  for (const x of [6, 20, 34]) {
+    parts.push(rect(x, 16, 9, 9, featureColor(frame)));
+    parts.push(rect(x + 2, 18, 5, 5, featureColor("window_glass")));
+  }
+  return featureSvg(parts.join(""));
+};
+const featureHull = (base: PbrMaterialId): string => {
+  const parts = [
+    rect(0, 0, 48, 48, featureColor(base)),
+    rect(0, 40, 48, 8, featureColor("white_paint")),
+    rect(0, 39, 48, 1, featureColor("navy_painted_metal")),
+    rect(0, 0, 48, 3, featureColor("dark_timber")),
+  ];
+  return featureSvg(parts.join(""));
+};
+const featureSkylight = (base: PbrMaterialId): string => {
+  const parts = [rect(0, 0, 48, 48, featureColor(base))];
+  parts.push(rect(18, 18, 12, 12, featureColor("dark_timber")));
+  parts.push(rect(20, 20, 8, 8, featureColor("window_glass")));
+  return featureSvg(parts.join(""));
+};
+const featurePitch = (): string => {
+  const parts = [rect(0, 0, 48, 48, featureColor("stadium_pitch"))];
+  const line = featureColor("white_paint");
+  parts.push(rect(2, 2, 44, 2, line));
+  parts.push(rect(2, 44, 44, 2, line));
+  parts.push(rect(2, 2, 2, 44, line));
+  parts.push(rect(44, 2, 2, 44, line));
+  parts.push(rect(23, 2, 2, 44, line));
+  parts.push(rect(13, 2, 2, 9, line));
+  parts.push(rect(33, 2, 2, 9, line));
+  parts.push(rect(13, 11, 22, 2, line));
+  parts.push(rect(13, 37, 2, 9, line));
+  parts.push(rect(33, 37, 2, 9, line));
+  parts.push(rect(13, 35, 22, 2, line));
+  return featureSvg(parts.join(""));
+};
+const featureParkPath = (): string => {
+  const parts = [rect(0, 0, 48, 48, featureColor("park_lawn"))];
+  parts.push(rect(21, 0, 6, 48, featureColor("pale_stone_masonry")));
+  parts.push(rect(0, 21, 48, 6, featureColor("pale_stone_masonry")));
+  return featureSvg(parts.join(""));
+};
 
 export const PBR_FEATURES: Record<PbrMaterialId, string> = {
-  dark_red_brick: featureWindows("dark_red_brick", "dark_red_wood"),
+  dark_red_brick: featureWindows("dark_red_brick", "dark_timber"),
   dark_grey_metal_roof: featureConst("dark_grey_metal_roof"),
   white_grey_concrete_smooth: featureWindows("white_grey_concrete_smooth", "dark_grey_metal_roof"),
   white_grey_concrete_rough: featureWindows("white_grey_concrete_rough", "dark_grey_metal_roof"),
@@ -510,4 +1009,24 @@ export const PBR_FEATURES: Record<PbrMaterialId, string> = {
   dark_green_grass: featureConst("dark_green_grass"),
   dark_blue_wavy_water: featureConst("dark_blue_wavy_water"),
   window_glass: featureConst("window_glass"),
+  pale_stone_masonry: featureWindowsTall("pale_stone_masonry", "dark_timber"),
+  red_clay_tiles: featureSkylight("red_clay_tiles"),
+  slate_roof: featureConst("slate_roof"),
+  corrugated_metal: featureConst("corrugated_metal"),
+  white_plaster: featureWindows("white_plaster", "dark_grey_metal_roof"),
+  cream_stucco: featureWindows("cream_stucco", "dark_timber"),
+  dark_timber: featureConst("dark_timber"),
+  canvas_awning: featureConst("canvas_awning"),
+  farm_crops: featureConst("farm_crops"),
+  park_lawn: featureParkPath(),
+  stadium_pitch: featurePitch(),
+  boat_hull_red: featureHull("boat_hull_red"),
+  boat_hull_blue: featureHull("boat_hull_blue"),
+  marine_white: featurePortholes("marine_white", "navy_painted_metal"),
+  red_painted_metal: featureConst("red_painted_metal"),
+  navy_painted_metal: featureConst("navy_painted_metal"),
+  gold_trim: featureConst("gold_trim"),
+  charcoal_plaster: featureWindows("charcoal_plaster", "gold_trim"),
+  teal_painted_metal: featureConst("teal_painted_metal"),
+  white_paint: featureConst("white_paint"),
 };

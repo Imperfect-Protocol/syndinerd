@@ -118,7 +118,7 @@ fn wedgeVs(@builtin(vertex_index) vi : u32,
 @fragment
 fn wedgeFeatureFs(out : WOut) -> @location(0) vec4<f32> {
   let base = clamp(i32(out.mat + 0.5), 0, ${materialCount - 1});
-  ${featureOn ? `let f = i32(round(textureSampleLevel(featureArray, featureSamp, out.uv, base, 0.0).r * 255.0 / 16.0));
+  ${featureOn ? `let f = i32(round(textureSampleLevel(featureArray, featureSamp, out.uv, base, 0.0).r * 255.0 / 8.0));
   let idx = clamp(f, 0, ${materialCount - 1});` : `let idx = base;`}
   return vec4<f32>(f32(idx) / 255.0, 0.0, 0.0, 1.0);
 }
