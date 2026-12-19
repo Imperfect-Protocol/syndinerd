@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type KeyboardEvent } from "react";
 import type { GraphicsSettingsState } from "@/components/city-view";
+import { ANIMATION_RATES } from "@/render/render-config";
 
 interface Props {
   open: boolean;
@@ -9,6 +10,7 @@ interface Props {
   onToggle: (key: string, on: boolean) => void;
   onKernel: (enabled: boolean, size: 1 | 3 | 5) => void;
   onLightRes: (enabled: boolean, divisor: 1 | 2 | 4) => void;
+  onAnimation: (enabled: boolean, rate: number) => void;
   onShadow: (value: number) => void;
   onLightPower: (percent: number) => void;
 }
@@ -79,10 +81,11 @@ function SettingSlider({
 
 /** Sliding graphics-settings panel below the navbar. */
 export default function SettingsPanel({
-  open, settings, onToggle, onKernel, onLightRes, onShadow, onLightPower,
+  open, settings, onToggle, onKernel, onLightRes, onAnimation, onShadow, onLightPower,
 }: Props) {
   const kernelIndex = Math.max(0, KERNEL_SIZES.indexOf(settings.kernelSize));
   const resIndex = Math.max(0, RES_DIVISORS.indexOf(settings.lightResDivisor));
+  const animationIndex = Math.max(0, ANIMATION_RATES.indexOf(settings.animationRate));
 
   return (
     <div className={open ? "settings-panel open" : "settings-panel"} aria-hidden={!open}>
@@ -147,6 +150,25 @@ export default function SettingsPanel({
         ariaLabel="Light effect resolution"
         format={(index) => RES_LABELS[settings.lightResEnabled ? RES_DIVISORS[index] : 1]}
         onCommit={(index) => onLightRes(settings.lightResEnabled, RES_DIVISORS[index])}
+        tabIndex={open ? 0 : -1}
+      />
+      <label className="settings-row">
+        <input
+          type="checkbox"
+          checked={settings.animationEnabled}
+          onChange={(event) => onAnimation(event.target.checked, settings.animationRate)}
+          tabIndex={open ? 0 : -1}
+        />
+        <span className="settings-label">Animation</span>
+      </label>
+      <SettingSlider
+        value={animationIndex}
+        min={0}
+        max={ANIMATION_RATES.length - 1}
+        disabled={!settings.animationEnabled}
+        ariaLabel="Animation framerate"
+        format={(index) => `${settings.animationEnabled ? ANIMATION_RATES[index] : 0}%`}
+        onCommit={(index) => onAnimation(settings.animationEnabled, ANIMATION_RATES[index])}
         tabIndex={open ? 0 : -1}
       />
       <div className="settings-row settings-row-static">

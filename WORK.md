@@ -829,3 +829,13 @@ Added final-stage bloom filter: scene renders into an off-screen texture, bright
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Added Animation checkbox and compile-time static grass/water shader variant; with animation off WorldView renders only on demand and reuses a retained scene/bloom still via PresentPass, drawing placement highlight as an overlay pass over the frozen image. Fixed settings polling causing repeated scene rebuilds by memoizing the God snapshot and skipping unchanged graphics state updates. Verified typecheck, vitest 70/70, `next build`, and headless Chrome WebGPU idle FPS 0 with animation off — zero GPU errors.
+
+## graphics-animation-rate-steps
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-19
+- **Status:** Done
+- **Completed:** 2026-12-19
+- **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
+
+Changed animation framerate slider steps to 0, 1/32, 1/16, 1/8, 1/4, 1/2, 1 (0%, 3.125%, 6.25%, 12.5%, 25%, 50%, 100%) with frame-stride skipping in WorldView. Verified typecheck, vitest 70/70, `next build`, and headless Chrome WebGPU — zero errors.

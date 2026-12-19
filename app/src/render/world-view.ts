@@ -36,7 +36,7 @@ import { BloomPass } from "./bloom-pass";
 import { PresentPass } from "./present-pass";
 import { ShadowMap } from "./shadow-map";
 import {
-  DEFAULT_RENDER_CONFIG, type RenderConfig,
+  ANIMATION_RATES, DEFAULT_RENDER_CONFIG, type RenderConfig,
 } from "./render-config";
 
 /** Debug map name -> index carried in frame.extras.w by the /show command.
@@ -158,6 +158,9 @@ export class WorldView {
   private kernelSizeRaw: 1 | 3 | 5 = 3;
   private lightResEnabled = true;
   private lightResDivisorRaw: 1 | 2 | 4 = 2;
+  private animationEnabled = true;
+  private animationRateRaw = 100;
+  private animationTick = 0;
   /** Shadow strength 0..100: ambient runs 50% at 0 down to 0% at 100. */
   private shadow = 76;
   /** Radiosity power 10..80 percent. */
@@ -653,10 +656,16 @@ export class WorldView {
   /** Rebuild pipeline variants for the current configuration. */
   private applyConfig(): void {
     const prevRelief = this.config.relief;
+    const animationRate = this.animationEnabled && this.animationRateRaw > 0
+      ? this.animationRateRaw
+      : 0;
+    this.animationTick = 0;
     this.config = {
       ...this.config,
       kernelSize: this.kernelEnabled ? this.kernelSizeRaw : 1,
       resolutionDivisor: this.lightResEnabled ? this.lightResDivisorRaw : 1,
+      animation: animationRate > 0,
+      animationRate,
     };
     this.ground.setConfig(this.config);
     this.boxes.setConfig(this.config);
@@ -680,7 +689,7 @@ export class WorldView {
       { keys: ["haze", "fog"], label: "haze", apply: (v) => { this.config.haze = v; this.applyConfig(); } },
       { keys: ["glare"], label: "glare", apply: (v) => { this.config.glare = v; this.applyConfig(); } },
       { keys: ["bloom", "bloom filter", "bloomfilter"], label: "bloom filter", apply: (v) => { this.config.bloom = v; this.applyConfig(); } },
-      { keys: ["animation", "animate"], label: "animation", apply: (v) => { this.config.animation = v; this.applyConfig(); } },
+      { keys: ["animation", "animate"], label: "animation", apply: (v) => { this.animationEnabled = v; this.applyConfig(); } },
       { keys: ["lightmap", "lightmaps", "light map", "light maps", "light"], label: "lightmap", apply: (v) => { this.config.lightmap = v; this.applyConfig(); } },
       { keys: ["radiosity", "bounce"], label: "radiosity", apply: (v) => { this.config.radiosity = v; this.applyConfig(); } },
       { keys: ["textures", "texture"], label: "textures", apply: (v) => { this.config.textures = v; this.applyConfig(); } },
@@ -708,7 +717,6 @@ export class WorldView {
       { key: "radiosity", label: "Radiosity", on: c.radiosity },
       { key: "textures", label: "PBR textures", on: c.textures },
       { key: "featureMap", label: "Feature Map", on: c.featureMap },
-      { key: "animation", label: "Animation", on: c.animation },
       { key: "haze", label: "Haze", on: c.haze },
       { key: "relief", label: "Relief mapping", on: c.relief },
       { key: "glare", label: "Specular glare", on: c.glare },
@@ -724,6 +732,8 @@ export class WorldView {
     kernelSize: 1 | 3 | 5;
     lightResEnabled: boolean;
     lightResDivisor: 1 | 2 | 4;
+    animationEnabled: boolean;
+    animationRate: number;
     shadow: number;
     light: number;
     fps: number;
@@ -734,6 +744,8 @@ export class WorldView {
       kernelSize: this.kernelSizeRaw,
       lightResEnabled: this.lightResEnabled,
       lightResDivisor: this.lightResDivisorRaw,
+      animationEnabled: this.animationEnabled,
+      animationRate: this.animationRateRaw,
       shadow: this.shadow,
       light: this.lightPower,
       fps: this.fps,
@@ -770,6 +782,14 @@ export class WorldView {
     this.applyConfig();
   }
 
+  setAnimation(enabled: boolean, rate: number): void {
+    const next = ANIMATION_RATES.includes(rate) ? rate : 100;
+    if (this.animationEnabled === enabled && this.animationRateRaw === next) return;
+    this.animationEnabled = enabled;
+    this.animationRateRaw = next;
+    this.applyConfig();
+  }
+
   /** The feature toggles, one line each — /show caps. */
   featureCaps(): string {
     const c = this.config;
@@ -782,7 +802,7 @@ export class WorldView {
       `radiosity: ${c.radiosity ? "**on**" : "off"}`,
       `textures: ${c.textures ? "**on**" : "off"}`,
       `feature map: ${c.featureMap ? "**on**" : "off"}`,
-      `animation: ${c.animation ? "**on**" : "off"}`,
+      `animation: ${c.animation ? `**on** (${c.animationRate}%)` : "off"}`,
       `color grid: ${c.colorGrid ? "**on**" : "off"}`,
       `smooth grid: ${c.smoothGrid ? "**on**" : "off"}`,
       `relief map: ${this.debugMap === "heightmap" ? "**on**" : "off"}`,
@@ -983,8 +1003,16 @@ export class WorldView {
   render(nowMs: number): void {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null || this.sceneView === null) return;
-    const animate = this.config.animation;
+    const rate = this.config.animationRate;
+    const animate = this.config.animation && rate > 0;
     if (!animate && !this.renderDirty && !this.overlayDirty) return;
+    if (animate && rate < 100 && !this.renderDirty && !this.overlayDirty) {
+      const stride = Math.max(1, Math.round(100 / rate));
+      this.animationTick = (this.animationTick + 1) % stride;
+      if (this.animationTick !== 0) return;
+    } else {
+      this.animationTick = 0;
+    }
     this.frameCount = (this.frameCount + 1) >>> 0;
     const full = animate || this.renderDirty;
     const debugActive = debugIndexFor(this.debugMap) !== 0;
