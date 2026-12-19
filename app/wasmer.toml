@@ -4,14 +4,14 @@ version = "0.1.0"
 description = "SyndiNERD - An Artificial God and The First Settlements"
 
 [dependencies]
-"sadhbh-c0d3/edgejs-quickjs" = "=0.1.2"
+"wasmer/edgejs-quickjs" = "=0.2.5"
 
 [fs]
 "/app" = "./"
 
 [[command]]
 name = "run"
-module = "sadhbh-c0d3/edgejs-quickjs:edge"
+module = "wasmer/edgejs-quickjs:edge"
 runner = "https://webc.org/runner/wasi"
 
 [command.annotations.wasi]
