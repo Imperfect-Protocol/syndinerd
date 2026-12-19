@@ -57,6 +57,10 @@ The navbar settings panel exposes the existing checkboxes plus:
   fine: 4×4 quarter / 2×2 half / 1×1 full, defaulting to 2×2 half for
   both the light maps and the glare pass (effective full resolution when
   off).
+- **Shadow** slider (0–100): ambient runs from 50% at 0 shadow down to
+  0% at full shadow (default 60 → 20% ambient).
+- **Light** slider (10–80%): sets the radiosity power uniform
+  (`material.light.z`, default 50%).
 
 `CityViewHandle` exposes `graphicsSettings()`, `setKernelSmoothing()` and
 `setLightResolution()`; `game.tsx` polls while the panel is open.

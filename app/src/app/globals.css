@@ -97,6 +97,8 @@ html, body {
   user-select: none;
 }
 .settings-row:hover { background: rgba(255, 255, 255, 0.06); }
+.settings-row-static { cursor: default; }
+.settings-row-static:hover { background: transparent; }
 .settings-row input[type="checkbox"] {
   width: 15px;
   height: 15px;

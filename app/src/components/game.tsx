@@ -74,6 +74,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
     features: [],
     kernelEnabled: true, kernelSize: 5,
     lightResEnabled: true, lightResDivisor: 2,
+    shadow: 60, light: 50,
   });
   const cityRef = useRef<CityViewHandle | null>(null);
   const didDemo = useRef(false);
@@ -127,6 +128,18 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
 
   const setLightResolution = useCallback((enabled: boolean, divisor: 1 | 2 | 4) => {
     cityRef.current?.setLightResolution(enabled, divisor);
+    const s = cityRef.current?.graphicsSettings();
+    if (s) setGraphicsSettings(s);
+  }, []);
+
+  const setShadow = useCallback((value: number) => {
+    cityRef.current?.setShadow(value);
+    const s = cityRef.current?.graphicsSettings();
+    if (s) setGraphicsSettings(s);
+  }, []);
+
+  const setLightPower = useCallback((percent: number) => {
+    cityRef.current?.setLightPower(percent);
     const s = cityRef.current?.graphicsSettings();
     if (s) setGraphicsSettings(s);
   }, []);
@@ -292,6 +305,8 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         onToggle={toggleFeature}
         onKernel={setKernelSmoothing}
         onLightRes={setLightResolution}
+        onShadow={setShadow}
+        onLightPower={setLightPower}
       />
       <CompassRose
         getYaw={() => cityRef.current?.getViewYaw() ?? -Math.PI / 4}

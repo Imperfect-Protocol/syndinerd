@@ -129,7 +129,7 @@ fn groundRadioFs(in : VOut) -> @location(0) vec4<f32> {
   if (!materialInPlot(in.world)) { discard; }
   let h = fieldHeight(in.world);
   let albedo = terrainAlbedoAt(in.world, h);
-  let lb = materialRadioAt(in.world) * material.light.x * RADIOSITY_POWER;
+  let lb = materialRadioAt(in.world) * material.light.x * material.light.z;
   return vec4<f32>(albedo * lb, 1.0);
 }
 
@@ -142,7 +142,7 @@ fn cityRadioFs(in : CityOut) -> @location(0) vec4<f32> {
     if (m < 0.01) { discard; }
   }
   let albedo = cityAlbedo(in.world, in.kind);
-  let lb = materialRadioAt(in.world) * material.light.x * RADIOSITY_POWER;
+  let lb = materialRadioAt(in.world) * material.light.x * material.light.z;
   return vec4<f32>(albedo * lb, 1.0);
 }
 ` : "";

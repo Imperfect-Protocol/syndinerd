@@ -145,6 +145,10 @@ export class WorldView {
   private kernelSizeRaw: 1 | 3 | 5 = 5;
   private lightResEnabled = true;
   private lightResDivisorRaw: 1 | 2 | 4 = 2;
+  /** Shadow strength 0..100: ambient runs 50% at 0 down to 0% at 100. */
+  private shadow = 60;
+  /** Radiosity power 10..80 percent. */
+  private lightPower = 50;
 
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
@@ -172,6 +176,8 @@ export class WorldView {
     this.frameUniform = frameUniform;
     this.flatsUniform = flatsUniform;
     this.materials = materials;
+    this.materials.setAmbientFloor((100 - this.shadow) / 200);
+    this.materials.setRadiosityPower(this.lightPower / 100);
     void this.gpu.device.lost.then(() => {
       this.lost = true;
     });
@@ -648,6 +654,8 @@ export class WorldView {
     kernelSize: 1 | 3 | 5;
     lightResEnabled: boolean;
     lightResDivisor: 1 | 2 | 4;
+    shadow: number;
+    light: number;
   } {
     return {
       features: this.featureStates(),
@@ -655,7 +663,23 @@ export class WorldView {
       kernelSize: this.kernelSizeRaw,
       lightResEnabled: this.lightResEnabled,
       lightResDivisor: this.lightResDivisorRaw,
+      shadow: this.shadow,
+      light: this.lightPower,
     };
+  }
+
+  setShadow(shadow: number): void {
+    const next = Math.max(0, Math.min(100, Math.round(shadow)));
+    if (next === this.shadow) return;
+    this.shadow = next;
+    this.materials.setAmbientFloor((100 - next) / 200);
+  }
+
+  setLightPower(percent: number): void {
+    const next = Math.max(10, Math.min(80, Math.round(percent)));
+    if (next === this.lightPower) return;
+    this.lightPower = next;
+    this.materials.setRadiosityPower(next / 100);
   }
 
   setKernelSmoothing(enabled: boolean, size: 1 | 3 | 5): void {

@@ -9,56 +9,80 @@ interface Props {
   onToggle: (key: string, on: boolean) => void;
   onKernel: (enabled: boolean, size: 1 | 3 | 5) => void;
   onLightRes: (enabled: boolean, divisor: 1 | 2 | 4) => void;
+  onShadow: (value: number) => void;
+  onLightPower: (percent: number) => void;
 }
 
 const KERNEL_SIZES: Array<1 | 3 | 5> = [1, 3, 5];
 // Slider runs coarse → fine: 4x4 quarter, 2x2 half, 1x1 full.
 const RES_DIVISORS: Array<1 | 2 | 4> = [4, 2, 1];
 const RES_LABELS: Record<1 | 2 | 4, string> = { 1: "1x1 full", 2: "2x2 half", 4: "4x4 quarter" };
+const KEY_STEPS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"];
+
+interface SliderProps {
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  disabled?: boolean;
+  ariaLabel: string;
+  format: (value: number) => string;
+  onCommit: (value: number) => void;
+  tabIndex?: number;
+}
+
+/** Range slider that previews while dragging and applies on release. */
+function SettingSlider({
+  value, min, max, step = 1, disabled = false, ariaLabel, format, onCommit, tabIndex,
+}: SliderProps) {
+  const [draft, setDraft] = useState<number | null>(null);
+  const current = draft ?? value;
+  useEffect(() => {
+    if (draft === null) return;
+    const release = (): void => {
+      setDraft(null);
+      onCommit(draft);
+    };
+    window.addEventListener("pointerup", release, { once: true });
+    window.addEventListener("pointercancel", release, { once: true });
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  });
+  const onKeyUp = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (!KEY_STEPS.includes(event.key)) return;
+    const next = Number(event.currentTarget.value);
+    setDraft(null);
+    onCommit(next);
+  };
+  const display = format(current);
+  return (
+    <div className="settings-slider-row">
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={current}
+        disabled={disabled}
+        onChange={(event) => setDraft(Number(event.target.value))}
+        onKeyUp={onKeyUp}
+        aria-label={ariaLabel}
+        aria-valuetext={display}
+        tabIndex={tabIndex}
+      />
+      <span className="settings-slider-balloon" role="tooltip">{display}</span>
+    </div>
+  );
+}
 
 /** Sliding graphics-settings panel below the navbar. */
 export default function SettingsPanel({
-  open, settings, onToggle, onKernel, onLightRes,
+  open, settings, onToggle, onKernel, onLightRes, onShadow, onLightPower,
 }: Props) {
-  const [kernelDraft, setKernelDraft] = useState<number | null>(null);
-  const [resDraft, setResDraft] = useState<number | null>(null);
-  const kernelIndex = kernelDraft ?? Math.max(0, KERNEL_SIZES.indexOf(settings.kernelSize));
-  const resIndex = resDraft ?? Math.max(0, RES_DIVISORS.indexOf(settings.lightResDivisor));
-  const effectiveKernel = settings.kernelEnabled ? KERNEL_SIZES[kernelIndex] : 1;
-  const effectiveRes = settings.lightResEnabled ? RES_DIVISORS[resIndex] : 1;
-  const commitKernel = (index: number): void => {
-    setKernelDraft(null);
-    onKernel(settings.kernelEnabled, KERNEL_SIZES[index]);
-  };
-  const commitRes = (index: number): void => {
-    setResDraft(null);
-    onLightRes(settings.lightResEnabled, RES_DIVISORS[index]);
-  };
-  const onSliderKeyUp = (event: KeyboardEvent<HTMLInputElement>, commit: (index: number) => void): void => {
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) {
-      commit(Number(event.currentTarget.value));
-    }
-  };
-  useEffect(() => {
-    if (kernelDraft === null) return;
-    const release = (): void => commitKernel(kernelDraft);
-    window.addEventListener("pointerup", release, { once: true });
-    window.addEventListener("pointercancel", release, { once: true });
-    return () => {
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
-    };
-  });
-  useEffect(() => {
-    if (resDraft === null) return;
-    const release = (): void => commitRes(resDraft);
-    window.addEventListener("pointerup", release, { once: true });
-    window.addEventListener("pointercancel", release, { once: true });
-    return () => {
-      window.removeEventListener("pointerup", release);
-      window.removeEventListener("pointercancel", release);
-    };
-  });
+  const kernelIndex = Math.max(0, KERNEL_SIZES.indexOf(settings.kernelSize));
+  const resIndex = Math.max(0, RES_DIVISORS.indexOf(settings.lightResDivisor));
 
   return (
     <div className={open ? "settings-panel open" : "settings-panel"} aria-hidden={!open}>
@@ -89,23 +113,19 @@ export default function SettingsPanel({
         />
         <span className="settings-label">Kernel smoothing</span>
       </label>
-      <div className="settings-slider-row">
-        <input
-          type="range"
-          min={0}
-          max={2}
-          step={1}
-          value={kernelIndex}
-          disabled={!settings.kernelEnabled}
-          onChange={(event) => setKernelDraft(Number(event.target.value))}
-          onKeyUp={(event) => onSliderKeyUp(event, commitKernel)}
-          aria-label="Convolution kernel size"
-          aria-valuetext={`${effectiveKernel}x${effectiveKernel}`}
-        />
-        <span className="settings-slider-balloon" role="tooltip">
-          {effectiveKernel}x{effectiveKernel}
-        </span>
-      </div>
+      <SettingSlider
+        value={kernelIndex}
+        min={0}
+        max={2}
+        disabled={!settings.kernelEnabled}
+        ariaLabel="Convolution kernel size"
+        format={(index) => {
+          const size = settings.kernelEnabled ? KERNEL_SIZES[index] : 1;
+          return `${size}x${size}`;
+        }}
+        onCommit={(index) => onKernel(settings.kernelEnabled, KERNEL_SIZES[index])}
+        tabIndex={open ? 0 : -1}
+      />
       <label className="settings-row">
         <input
           type="checkbox"
@@ -115,23 +135,41 @@ export default function SettingsPanel({
         />
         <span className="settings-label">Light FX resolution</span>
       </label>
-      <div className="settings-slider-row">
-        <input
-          type="range"
-          min={0}
-          max={2}
-          step={1}
-          value={resIndex}
-          disabled={!settings.lightResEnabled}
-          onChange={(event) => setResDraft(Number(event.target.value))}
-          onKeyUp={(event) => onSliderKeyUp(event, commitRes)}
-          aria-label="Light effect resolution"
-          aria-valuetext={RES_LABELS[effectiveRes]}
-        />
-        <span className="settings-slider-balloon" role="tooltip">
-          {RES_LABELS[effectiveRes]}
-        </span>
+      <SettingSlider
+        value={resIndex}
+        min={0}
+        max={2}
+        disabled={!settings.lightResEnabled}
+        ariaLabel="Light effect resolution"
+        format={(index) => RES_LABELS[settings.lightResEnabled ? RES_DIVISORS[index] : 1]}
+        onCommit={(index) => onLightRes(settings.lightResEnabled, RES_DIVISORS[index])}
+        tabIndex={open ? 0 : -1}
+      />
+      <div className="settings-row settings-row-static">
+        <span className="settings-label">Shadow</span>
       </div>
+      <SettingSlider
+        value={settings.shadow}
+        min={0}
+        max={100}
+        step={2}
+        ariaLabel="Shadow strength"
+        format={(value) => `${(100 - value) / 2}% ambient`}
+        onCommit={onShadow}
+        tabIndex={open ? 0 : -1}
+      />
+      <div className="settings-row settings-row-static">
+        <span className="settings-label">Light</span>
+      </div>
+      <SettingSlider
+        value={settings.light}
+        min={10}
+        max={80}
+        ariaLabel="Radiosity light power"
+        format={(value) => `${value}%`}
+        onCommit={onLightPower}
+        tabIndex={open ? 0 : -1}
+      />
     </div>
   );
 }

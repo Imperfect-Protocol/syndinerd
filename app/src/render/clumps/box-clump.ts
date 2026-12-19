@@ -57,7 +57,7 @@ fn boxRadioFs(out : BOut) -> @location(0) vec4<f32> {
   if (!materialInPlot(out.world)) { discard; }
   let uv = out.uv * 2.0;
 ${pbrAlbedo}
-  let lb = materialRadioAt(out.world) * material.light.x * RADIOSITY_POWER;
+  let lb = materialRadioAt(out.world) * material.light.x * material.light.z;
   return vec4<f32>(albedo * lb, 1.0);
 }
 ` : "";

@@ -49,6 +49,7 @@ export class MaterialResources {
   private plotY = 0;
   private plotSize = 48;
   private ambientFloor = 0.20;
+  private radiosityPower = 0.50;
   private lightGain = 2.85;
   private visibilityRadius = 200;
   private hazeStart = 50;
@@ -167,6 +168,13 @@ export class MaterialResources {
     }
   }
 
+  setRadiosityPower(power: number): void {
+    if (this.radiosityPower !== power) {
+      this.radiosityPower = power;
+      this.dirty = true;
+    }
+  }
+
   setVisibility(radiusTiles: number, hazeStartTiles: number): void {
     if (this.visibilityRadius !== radiusTiles || this.hazeStart !== hazeStartTiles) {
       this.visibilityRadius = radiusTiles;
@@ -187,6 +195,7 @@ export class MaterialResources {
     d[3] = this.plotSize;
     d[4] = this.lightGain;
     d[5] = this.ambientFloor;
+    d[6] = this.radiosityPower;
     d[8] = this.directSize[0];
     d[9] = this.directSize[1];
     d[10] = this.radioSize[0];
