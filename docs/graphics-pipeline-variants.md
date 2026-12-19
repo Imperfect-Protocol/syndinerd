@@ -88,8 +88,9 @@ and exposes the existing checkboxes plus:
 ## Self-shadows
 
 - The direct light map and radiosity bake accumulate five jittered sun
-  directions (centre + four 4° offsets in the sun's tangent plane), so
-  baked light-map shadow edges are soft even with kernel smoothing off.
+  directions (centre + four 4° offsets in the sun's tangent plane), then
+  run a 7×7 log-normal ring-kernel smoothing pass at bake time, so baked
+  light-map shadow edges are soft even with kernel smoothing off.
 - `ShadowMap` renders one orthographic 1024² depth32float sun-depth map
   over all building box/wedge parts from the single main sun direction,
   re-baked only when buildings, relief or the sun direction change.
