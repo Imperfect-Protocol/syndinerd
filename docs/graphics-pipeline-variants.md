@@ -105,9 +105,10 @@ Geometry stays low-poly; architectural detail comes from the expanded
 
 ## Feature map screen prepass
 
-- Each PBR material has a 48×48 feature map (crisp nearest-sampled) that
-  encodes which material layer is used at each UV; brick/concrete walls
-  select window glass and frames, while other materials stay constant.
+- Each PBR material has a 48×96 feature map (crisp nearest-sampled):
+  top half = side-wall windows layout, bottom half = front-wall windows
+  plus entrance door; the wood material is warm brown timber, and doors
+  vary by wall material (wood, glazed, roller, gold-framed).
 - A camera-space feature-map prepass renders ground, city overlays,
   boxes and wedges into an off-screen `rgba8unorm` screen texture,
   resolving each fragment to its final material layer index.
