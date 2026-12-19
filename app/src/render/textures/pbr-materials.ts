@@ -297,19 +297,19 @@ const grainsRough = (() => {
 
 // --- warm brown wood (formerly too brick-red) -----------------------------
 const woodAlbedo = (() => {
-  const parts = [rect(0, 0, 48, 48, "#6a482c")];
+  const parts = [rect(0, 0, 48, 48, "#784532")];
   for (let row = 0; row < 6; row++) {
     const y = row * 8;
-    parts.push(rect(0, y, 48, 7, row % 2 === 0 ? "#755233" : "#5f4027"));
-    parts.push(rect(0, y + 7, 48, 1, "#3a2717"));
+    parts.push(rect(0, y, 48, 7, row % 2 === 0 ? "#834b36" : "#6f3e2c"));
+    parts.push(rect(0, y + 7, 48, 1, "#48291d"));
     for (let i = 0; i < 5; i++) {
       const yy = y + 1 + ((row * 3 + i * 2) % 6);
       parts.push(line((i * 13 + row * 7) % 48, yy, ((i * 13 + row * 7) % 48) + 12, yy + 0.4,
-        i % 2 ? "#916b44" : "#4b3220", 0.8, `opacity="0.7"`));
+        i % 2 ? "#a66c4c" : "#593323", 0.8, `opacity="0.7"`));
     }
   }
-  parts.push(dot(14, 20, 2.2, "#3f2b1a"));
-  parts.push(dot(34, 36, 1.8, "#3f2b1a"));
+  parts.push(dot(14, 20, 2.2, "#4c2c1e"));
+  parts.push(dot(34, 36, 1.8, "#4c2c1e"));
   return svg(parts.join(""));
 })();
 
