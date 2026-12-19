@@ -89,7 +89,7 @@ and exposes the existing checkboxes plus:
 
 - `ShadowMap` renders five orthographic 1024² depth32float sun-depth
   layers over all building box/wedge parts (including off-camera
-  occluders), from sun directions offset by 0.5° in the sun's tangent
+  occluders), from sun directions offset by 2° in the sun's tangent
   plane, re-baked only when buildings, relief or the sun direction change.
 - Building light/glare shaders accumulate light across the five
   directions (each starts black and adds 1 where lit) and apply a 3×3

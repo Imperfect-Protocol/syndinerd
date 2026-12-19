@@ -13,7 +13,7 @@ import type { WedgeClump } from "./clumps/wedge-clump";
 
 const SHADOW_SIZE = 1024;
 const SHADOW_LAYERS = 5;
-const SHADOW_ANGLE_RAD = (0.5 * Math.PI) / 180;
+const SHADOW_ANGLE_RAD = (2.0 * Math.PI) / 180;
 const SHADOW_HALF_EXTENT = 56;
 const LIGHT_DISTANCE = 160;
 const LIGHT_NEAR = 1;
