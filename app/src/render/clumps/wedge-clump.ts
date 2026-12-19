@@ -27,11 +27,13 @@ function wedgeWgsl(config: MaterialShaderConfig): string {
   let col = pbr.albedo;
   let geomN = normalize(out.normal);
   let n = materialTangentNormal(out.worldPos, uv, geomN, pbr.normal);
-  let roughness = pbr.roughness;` : /* wgsl */ `
+  let roughness = pbr.roughness;
+  let matLayer = pbr.layer;` : /* wgsl */ `
   let col = out.color;
   let geomN = normalize(out.normal);
   let n = geomN;
-  let roughness = 0.65;`;
+  let roughness = 0.65;
+  let matLayer = clamp(i32(out.mat + 0.5), 0, ${materialCount - 1});`;
   const pbrAlbedo = pbr
     ? `  let albedo = materialSamplePbr(uv, out.clip.xy, i32(out.mat + 0.5), out.world).albedo;`
     : `  let albedo = out.color;`;
@@ -144,8 +146,10 @@ fn wedgeGlareFs(out : WOut) -> @location(0) vec4<f32> {
   let uv = out.uv * 2.0;
 ${pbrSetup}
 ${visCode}
+  let specMask = materialSpecularMask(matLayer);
+  if (specMask <= 0.001) { discard; }
   if (distance(out.world, frame.camPos.yz) > material.range.x) { discard; }
-  return vec4<f32>(materialSpecularGlare(n, vis, out.world, uv, roughness), 1.0);
+  return vec4<f32>(materialSpecularGlare(n, vis, out.world, uv, roughness) * specMask, 1.0);
 }
 `;
 }

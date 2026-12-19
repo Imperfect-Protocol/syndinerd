@@ -1,4 +1,4 @@
-import { PBR_MATERIAL_IDS } from "./textures/pbr-materials";
+import { PBR_MATERIAL_IDS, PBR_SPECULAR } from "./textures/pbr-materials";
 
 /** Compile-time render pipeline configuration: toggles select shader
  *  variants / stages, never runtime on/off branches inside WGSL. */
@@ -41,6 +41,7 @@ export interface MaterialShaderConfig {
   kernelSize: 1 | 3 | 5;
   featureMap: boolean;
   materialCount: number;
+  specularMask: number[];
 }
 
 export interface GroundShaderConfig extends MaterialShaderConfig {
@@ -58,6 +59,7 @@ export function materialShaderConfig(config: RenderConfig): MaterialShaderConfig
     kernelSize: config.kernelSize,
     featureMap: config.featureMap,
     materialCount: PBR_MATERIAL_IDS.length,
+    specularMask: PBR_MATERIAL_IDS.map((id) => PBR_SPECULAR[id]),
   };
 }
 

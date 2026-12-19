@@ -36,8 +36,9 @@ The frame is now assembled as explicit render stages:
    built when both `lightmap` and `radiosity` are enabled.
 4. Haze: alpha-blended ground/city pass; skipped when disabled.
 5. Specular glare: building specular source rendered to an off-screen
-   texture, then an unrolled outer-ring convolution pass (no centre tap)
-   added to the canvas.
+   texture (buildings only, masked per material so matte surfaces like
+   brick/stone/plaster/terrain emit none), then an unrolled outer-ring
+   convolution pass (no centre tap) added to the canvas.
 6. Bloom filter (final stage, **Bloom Filter** checkbox): the scene is
    rendered to an off-screen scene texture, bright areas are extracted at
    half resolution, blurred with separable 9-tap Gaussian passes, and
