@@ -39,7 +39,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
     kernelEnabled: true, kernelSize: 3,
     lightResEnabled: true, lightResDivisor: 2,
     animationEnabled: true, animationRate: 25,
-    shadow: 76, light: 64, fps: 0,
+    shadow: 100, light: 80, fps: 0,
   });
   const cityRef = useRef<CityViewHandle | null>(null);
   const updateGraphics = useCallback((s: GraphicsSettingsState | undefined) => {
@@ -187,7 +187,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
         setBusy(false);
       }
     },
-    [backend, cancelPick]
+    [backend, cancelPick, open]
   );
 
   const placeCity = useCallback(

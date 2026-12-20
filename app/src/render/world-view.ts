@@ -84,7 +84,6 @@ export class WorldView {
   private readonly shadowMap: ShadowMap;
   private renderDirty = true;
   private overlayDirty = false;
-  private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
   private featureTexture: WgpuTexture | null = null;
@@ -123,9 +122,9 @@ export class WorldView {
   private animationRateRaw = 25;
   private animationTick = 0;
   /** Shadow strength 0..100: ambient runs 50% at 0 down to 0% at 100. */
-  private shadow = 76;
+  private shadow = 100;
   /** Radiosity power 10..80 percent. */
-  private lightPower = 64;
+  private lightPower = 80;
   /** Absolute rendered-frame counter, wrapping at 2^32. */
   private frameCount = 0;
   private lastFpsFrames = 0;
@@ -731,7 +730,6 @@ export class WorldView {
    *  so the biome texel and the CPU field must follow the real seed the
    *  moment it is known — or the GPU renders a different planet. */
   setTerrain(terrain: Terrain, founded: boolean): void {
-    this.terrainOrigin = { i: terrain.originI, j: terrain.originJ };
     if (terrain.seed !== this.field.seed) {
       GpuTextureUpload.upload(this.gpu, this.biomeTex, new Uint32Array([terrain.seed >>> 0]), 256, 1, 1);
       const flats = this.field.flats;
@@ -743,18 +741,29 @@ export class WorldView {
     this.setBuildings(this.buildingRefs);
   }
 
-  /** Queue an on-demand lightmap bake (coalesced; runs at next render). */
+  /** Queue an on-demand lightmap bake (coalesced; runs at next render).
+   *  Until the first building confirms the city origin there is no plot to
+   *  light, so the maps stay off. */
   private requestLightMapBake(): void {
-    const origin = this.cityOrigin ?? this.terrainOrigin;
-    this.materials.setPlot(origin.i, origin.j, WORLD_SIZE);
+    if (this.cityOrigin === null) {
+      this.clearLightMaps();
+      return;
+    }
+    this.materials.setPlot(this.cityOrigin.i, this.cityOrigin.j, WORLD_SIZE);
     this.lightMaps.request({
       field: this.field,
-      originI: origin.i,
-      originJ: origin.j,
+      originI: this.cityOrigin.i,
+      originJ: this.cityOrigin.j,
       buildings: this.buildingRefs,
       sunDir: this.mood.sunDir,
     });
     this.requestRender();
+  }
+
+  private clearLightMaps(): void {
+    if (this.lightMaps.directMap === null && this.lightMaps.radiosityMap === null) return;
+    this.lightMaps.clear();
+    this.materials.setLightMaps(null, null);
   }
 
   /** Change the sun direction (also re-bakes the light maps on demand). */
@@ -972,9 +981,13 @@ export class WorldView {
   }
 
   private syncMaterials(): void {
-    const plotOrigin = this.cityOrigin ?? this.terrainOrigin;
-    this.materials.setPlot(plotOrigin.i, plotOrigin.j, WORLD_SIZE);
+    if (this.cityOrigin) {
+      this.materials.setPlot(this.cityOrigin.i, this.cityOrigin.j, WORLD_SIZE);
+    }
     this.materials.setLightGain(1 / Math.max(this.mood.sunDir[2], 0.2));
+    const lightMapActive = this.config.lightmap && this.lightMaps.directMap !== null;
+    this.materials.setClaimHighlight(!lightMapActive);
+    this.materials.setGridFade(this.cityOrigin ? 0.5 : 1);
     this.materials.sync();
   }
 
@@ -1089,12 +1102,14 @@ export class WorldView {
   }
 
   private drawLightPasses(pass: ReturnType<ReturnType<GpuDeviceT["device"]["createCommandEncoder"]>["beginRenderPass"]>): void {
-    this.ground.drawLightPass(pass);
-    if (this.boxes.visible) this.boxes.drawLightPass(pass);
-    if (this.wedges.visible) this.wedges.drawLightPass(pass);
-    this.ground.drawRadioPass(pass);
-    if (this.boxes.visible) this.boxes.drawRadioPass(pass);
-    if (this.wedges.visible) this.wedges.drawRadioPass(pass);
+    if (this.lightMaps.directMap !== null) {
+      this.ground.drawLightPass(pass);
+      if (this.boxes.visible) this.boxes.drawLightPass(pass);
+      if (this.wedges.visible) this.wedges.drawLightPass(pass);
+      this.ground.drawRadioPass(pass);
+      if (this.boxes.visible) this.boxes.drawRadioPass(pass);
+      if (this.wedges.visible) this.wedges.drawRadioPass(pass);
+    }
     this.ground.drawHazePass(pass);
   }
 

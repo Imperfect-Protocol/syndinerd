@@ -68,11 +68,13 @@ export class MaterialResources {
   private plotX = 0;
   private plotY = 0;
   private plotSize = 48;
-  private ambientFloor = 0.12;
-  private radiosityPower = 0.64;
+  private ambientFloor = 0;
+  private radiosityPower = 0.8;
   private lightGain = 2.85;
   private visibilityRadius = 200;
   private hazeStart = 50;
+  private claimHighlight = true;
+  private gridFade = 1;
   private dirty = true;
 
   /** Declarative group-1 material resource setup: layouts, dummy textures, uniform buffers and bind group assembled in binding order. */
@@ -234,6 +236,22 @@ export class MaterialResources {
     }
   }
 
+  /** Brighten the claim window relative to the surrounding world. */
+  setClaimHighlight(on: boolean): void {
+    if (this.claimHighlight !== on) {
+      this.claimHighlight = on;
+      this.dirty = true;
+    }
+  }
+
+  /** Alpha multiplier for the claim grid hairlines. */
+  setGridFade(fade: number): void {
+    if (this.gridFade !== fade) {
+      this.gridFade = fade;
+      this.dirty = true;
+    }
+  }
+
   /** Write the uniform only when something changed (not per-frame work). */
   sync(): void {
     if (!this.dirty) return;
@@ -253,6 +271,8 @@ export class MaterialResources {
     d[11] = this.radioSize[1];
     d[12] = this.visibilityRadius;
     d[13] = this.hazeStart;
+    d[16] = this.claimHighlight ? 1 : 0;
+    d[17] = this.gridFade;
     this.gpu.queue.writeBuffer(this.uniform.raw, 0, d);
   }
 

@@ -970,6 +970,66 @@ Removed the local login dialog and local code/slug entry gate; the app uses Conv
 
 Added `ARCHITECTURE.md` with the architecture diagram and concise explanations of the SyndiNERD app, Fetch.ai agent collaboration and Agentverse discovery, and the Convex authoritative reactive backend; linked it from the top-level README.
 
+## hide-lightmap-until-founded
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/hide-lightmap-until-founded.md](hide-lightmap-until-founded.md)
+
+Stopped `WorldView` from baking or rendering the light map until the city is founded: `requestLightMapBake()` now clears maps while `cityOrigin` is null, `syncMaterials()` only pins the plot once founded, and the light/radiosity draw passes are skipped when no light map exists (haze still draws). `LightMapController.clear()` drops maps and pending bakes.
+
+## hide-claim-highlight-with-lightmap
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/hide-claim-highlight-with-lightmap.md](hide-claim-highlight-with-lightmap.md)
+
+Added a `claimHighlight` flag in the material uniform (`extra.x`, via `MaterialResources.setClaimHighlight`); `groundFs` now disables the claim-area brightness dim while `config.lightmap` is on and a baked light map exists, keeping the grid drawn and restoring the highlight when the light map is off or unfounded.
+
+## keep-outside-dark-with-lightmap
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/keep-outside-dark-with-lightmap.md](keep-outside-dark-with-lightmap.md)
+
+Changed `groundFs` claim dimming so with the light map on `dim = 0.5` everywhere: the surrounding world stays darkened and the 48×48 claim gets no extra highlight (zero claim-brightness delta), while without the light map the old inside-1.0 / outside-0.5 highlight remains.
+
+## chat-fold-state-after-placement
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/chat-fold-state-after-placement.md](chat-fold-state-after-placement.md)
+
+Added `open` to the `send` callback dependencies in `game.tsx` so `chatWasOpenBeforePick` records the actual console fold state at pick time instead of the stale initial `open = true`, restoring the pre-pick folded/open state after placement.
+
+## default-shadow-light-max
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/default-shadow-light-max.md](default-shadow-light-max.md)
+
+Set default shadow to 100 (0% ambient) and light/radiosity power to 80 (slider max) in `WorldView`, `MaterialResources` initial fields, and the initial settings state in `game.tsx` / `city-view.tsx`.
+
+## dim-grid-after-founding
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/dim-grid-after-founding.md](dim-grid-after-founding.md)
+
+Added a `gridFade` multiplier in the material uniform (`extra.y`, via `MaterialResources.setGridFade`); `WorldView.syncMaterials` sets it to `0.5` once `cityOrigin` is set and `1` before founding, and `gridFs` multiplies grid line alpha by it in both color-grid and plain modes.
+
 ---
 
 © 2026 Sadhbh Code, Imperfect Protocol, and contributors.
