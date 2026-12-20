@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "convex": "^1.51.2",
-    "imperfect-graphics": "file:../../imperfect-graphics",
+    "imperfect-graphics": "file:./imperfect-graphics",
     "js-sha3": "^0.16.0",
     "next": "^15.1.0",
     "react": "^19.0.0",

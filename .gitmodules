@@ -1,3 +1,7 @@
 [submodule "syndinerd-fetchai"]
 	path = syndinerd-fetchai
 	url = git@github.com:Imperfect-Protocol/syndinerd-fetchai.git
+[submodule "app/imperfect-graphics"]
+	path = app/imperfect-graphics
+	url = git@github.com:Imperfect-Protocol/imperfect-graphics.git
+	branch = main
