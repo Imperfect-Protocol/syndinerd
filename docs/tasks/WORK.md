@@ -919,3 +919,13 @@ Split `app/src/render/textures/pbr/material-maps.ts` into one file per PBR mater
 - **Details:** [docs/tasks/local-login-url-entry.md](local-login-url-entry.md)
 
 Split LoginDialog into a shared form with Convex and local wrappers, made local mode show the login screen and support `?code=` (recent local codes) and `/<player>` slug entry, and exposed player/seed/code through the local backend.
+
+## next-bundle-dev-dependency
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/next-bundle-dev-dependency.md](next-bundle-dev-dependency.md)
+
+Added `next-bundle@^1.0.0` as a devDependency and switched the `bundle` script from `npx next-bundle` to the local `next-bundle` binary, removing the per-run install prompt; verified `npm run bundle-wasmer` builds `.next-bundle`.
