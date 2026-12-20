@@ -83,3 +83,7 @@ renders like buildingsmap — each building a distinct id-derived colour,
 roads dark grey, everything else 50% grey — verified with the console folded
 on the demo town (green town hall footprint, yellow house footprint, dark
 road strip, mid-grey elsewhere), zero WebGPU warnings.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

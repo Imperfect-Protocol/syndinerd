@@ -58,3 +58,7 @@ This project keeps a written trail of every task. Follow it for **every** task, 
 ## WORK.md Structure
 
 `docs/tasks/WORK.md` is a flat, chronological list of chapters — one per task, newest last. Each chapter has the same fields (`Who`, `Started`, `Status`, `Details`, `Completed` when done), so the file reads as a simple project log.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

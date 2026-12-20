@@ -49,3 +49,7 @@ rotate").
 tsc clean, next build clean, prod server on :3100, ?demo=1 renders the
 market stands, town hall + roofs, dock and boat; end state POP 8,
 DAY 2, 6,184 credits.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

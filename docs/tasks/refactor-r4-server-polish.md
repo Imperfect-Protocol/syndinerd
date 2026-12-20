@@ -51,3 +51,7 @@ contract stays compatible (the `error` strings the agent matches stay).
 - Verified: `npm run check` exit 0 (typecheck clean, 67 vitest, 74 economy,
   15 no-autoplace); `next build` clean. Live `/agent*` check awaits the
   next Convex deploy.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

@@ -20,3 +20,7 @@ write a new root `README.md` all about SyndiNERD.
   project is, the Artificial God city game, economy, architecture, repo
   layout, submodules, running/checks, deployment, and links to the papers.
 - Task logged in `WORK.md`.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

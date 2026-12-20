@@ -20,3 +20,7 @@ sharp, professional voice.
   vague requirements and ambiguous file/directory matches.
 - Existing task-bookkeeping workflow (docs/tasks/WORK.md + docs/tasks/<task>.md)
   remains intact.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

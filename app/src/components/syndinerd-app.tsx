@@ -11,8 +11,12 @@ import { makeCode, rememberCode } from "@/lib/identity";
 import { slugGreeting } from "@/lib/slug-entry";
 
 /** The God and the Source of Truth live in Convex when a deployment is
- *  configured; otherwise the deterministic engine runs in the browser. */
-export default function SyndinerdApp({ initialEntry, initialGreetingCode }: { initialEntry?: GameEntry; initialGreetingCode?: string }) {
+ *  configured; otherwise the deterministic engine runs in the browser
+ *  directly, skipping the login screen. */
+export default function SyndinerdApp({ initialEntry, initialGreetingCode }: {
+  initialEntry?: GameEntry;
+  initialGreetingCode?: string;
+}) {
   const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
   const initialMessages = initialGreetingCode ? [WELCOME, slugGreeting(initialGreetingCode)] : undefined;
   if (convexUrl) return <ConvexGame initialEntry={initialEntry ?? null} initialMessages={initialMessages} />;
@@ -24,7 +28,10 @@ function LocalGame() {
   return <Game backend={backend} />;
 }
 
-function ConvexGame({ initialEntry, initialMessages }: { initialEntry?: GameEntry | null; initialMessages?: ChatMessage[] }) {
+function ConvexGame({ initialEntry, initialMessages }: {
+  initialEntry?: GameEntry | null;
+  initialMessages?: ChatMessage[];
+}) {
   const [entry, setEntry] = useState<GameEntry | null>(initialEntry ?? null);
   const backend = useConvexBackend(entry);
   const [urlState, setUrlState] = useState<

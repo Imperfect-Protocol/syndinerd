@@ -62,3 +62,7 @@ looking** — not pinned at world origin (0,0).
   the town founds in view; the maps' `originI/originJ` equals the camera
   origin pre-founding; `/agent/identity` reports it.
 - The click-founding path is unchanged; typecheck clean.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

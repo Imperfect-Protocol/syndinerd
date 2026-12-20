@@ -59,3 +59,7 @@ so the preview/placement lands on the wrong-looking terrain.
   grass tile in the claim placed a Private House ("rises at the southern
   water's edge"), while clicking a rendered water tile produced no
   placement. CPU placement and the drawn terrain now agree.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

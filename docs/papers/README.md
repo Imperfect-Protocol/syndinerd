@@ -16,4 +16,4 @@ The project brings together distributed systems, agentic AI, peer-to-peer networ
 
 ---
 
-*An Imperfect Protocol research project.*
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

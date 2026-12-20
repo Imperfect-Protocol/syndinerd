@@ -8,7 +8,7 @@ import type { Backend } from "./backend";
 
 /**
  * LOCAL (fallback): no NEXT_PUBLIC_CONVEX_URL — the God runs in the
- * browser exactly as before. Fully playable offline.
+ * browser directly, skipping the login screen.
  */
 export function useLocalBackend(): Backend {
   const godRef = useRef<God | null>(null);

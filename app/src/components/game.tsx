@@ -8,64 +8,14 @@ import CompassRose from "@/components/compass-rose";
 import SettingsPanel from "@/components/settings-panel";
 import ChatConsole, { ChatMessage } from "@/components/chat-console";
 import type { GraphicsSettingsState } from "@/components/city-view";
-import { ASSETS, EconomyState, FISH_PRICE, God, STARTING_CREDITS, BuildingKind } from "@/lib/economy/god";
-import { rotatedFootprint } from "@/buildings/registry";
-import { patchHeights } from "@/lib/world/terrain";
+import { ASSETS, EconomyState, God } from "@/lib/economy/god";
 import type { Backend } from "@/lib/backend/backend";
 import { parseUiCommand, runUiCommand } from "@/lib/commands/ui-commands";
+import { PlacementPreviewFactory } from "@/lib/game/placement-preview";
+import { sameGraphicsSettings } from "@/lib/game/graphics-settings";
+import { WELCOME } from "@/lib/game/welcome";
 
-/** Hover validation + claim preview for a placement session: the
- *  footprint shows green where it fits and red where it does not (water
- *  for boats, overlaps and too-close plazas/roads included), and the
- *  tiles the concrete plaza + road strip would take show in dark
- *  green. With auto facing, the preview picks the same road-facing rot
- *  the click placement will. Runs against the local MIRROR God —
- *  deterministic, no server round-trip per hover. */
-function placementPreview(god: God, kind: BuildingKind, rotRequest: number, autoFacing: boolean) {
-  return (tiles: Array<[number, number]>) => {
-    const [gi, gj] = tiles[0];
-    const oI = god.terrain.originI;
-    const oJ = god.terrain.originJ;
-    const i = gi - oI;
-    const j = gj - oJ;
-    const rot = autoFacing ? god.facingFor(kind, i, j, rotRequest) : rotRequest;
-    const res = god.previewPlacement(kind, rot, i, j);
-    const [rw, rh] = rotatedFootprint(kind, rot);
-    const footprint: Array<[number, number]> = [];
-    for (let y = 0; y < rh; y++) {
-      for (let x = 0; x < rw; x++) footprint.push([gi + x, gj + y]);
-    }
-    const globalise = (ts: Array<[number, number]>) =>
-      ts.map(([x, y]) => [x + oI, y + oJ] as [number, number]);
-    return { ok: res.ok, aux: [...globalise(res.plaza), ...globalise(res.road)], tiles: footprint };
-  };
-}
-
-function sameGraphicsSettings(a: GraphicsSettingsState, b: GraphicsSettingsState): boolean {
-  if (a.kernelEnabled !== b.kernelEnabled || a.kernelSize !== b.kernelSize
-    || a.lightResEnabled !== b.lightResEnabled || a.lightResDivisor !== b.lightResDivisor
-    || a.animationEnabled !== b.animationEnabled || a.animationRate !== b.animationRate
-    || a.shadow !== b.shadow || a.light !== b.light || a.fps !== b.fps
-    || a.features.length !== b.features.length) return false;
-  for (let i = 0; i < a.features.length; i++) {
-    if (a.features[i].key !== b.features[i].key
-      || a.features[i].label !== b.features[i].label
-      || a.features[i].on !== b.features[i].on) return false;
-  }
-  return true;
-}
-
-export const WELCOME: ChatMessage = {  role: "god",
-  text:
-    `I am the Artificial God of an endless coast. The land runs on forever — drag to wander, hold Ctrl and drag to rotate/tilt, scroll to zoom; the bright 48×48 plot is wherever you are looking.\n\n` +
-    `Raising the Town Hall costs **1,000 credits** of your **${STARTING_CREDITS.toLocaleString("en-US")}**. ` +
-    `Say \`build town hall\` and point at the ground: hover to preview the footprint, then click to found it. ` +
-    `Every work rises the same way — \`build a house\` and click the map, or name an exact spot: \`build a house at 5,5\` (1,1 is the plot's north-east corner; the first number counts west from the east edge, the second south from the north edge). ` +
-    `Buildings face the nearest road, and the preview shows the plaza and road they will claim. ` +
-    `Raise houses, docks, boats, markets and car parks — and advance the days until the town turns a profit. ` +
-    `The economy in one line: every settler buys a fish a day for ${FISH_PRICE} credits, and a supplied market sells up to ${ASSETS.market.sells} a day. ` +
-    `Impatient? Say \`build a random town\`. Ask \`what can I build?\` for the full catalogue.`,
-};
+export { WELCOME } from "@/lib/game/welcome";
 
 export function Game({ backend, initialMessages }: { backend: Backend; initialMessages?: ChatMessage[] }) {  // The mirror God: rebuilt synchronously from the authoritative ledger
   // whenever it changes — previews and hover balloons run against it,
@@ -202,7 +152,7 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
           if (chatWasOpenBeforePick.current === null) chatWasOpenBeforePick.current = open;
           setOpen(false);
           const preview = mirror.current.god.state.founded
-            ? placementPreview(
+            ? PlacementPreviewFactory.for(
                 mirror.current.god,
                 result.effects.select!.kind,
                 result.effects.select!.rot,

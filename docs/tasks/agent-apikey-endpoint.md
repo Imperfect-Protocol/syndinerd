@@ -41,3 +41,7 @@ code-direct (this endpoint).
 
 - `app/convex/http.ts` — new actions + routes + OPTIONS preflights
 - reuse `city.byCode` → `city.command` / `city.getCity` (no new mutations)
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

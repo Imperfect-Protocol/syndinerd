@@ -55,3 +55,7 @@ tracked in `SYNDINERD_MASTER.md`. Behaviour must not change; `npm run check`
 - Verified: `npm run check` exit 0 (typecheck clean, 59 vitest, 64 economy,
   15 no-autoplace); `next build` clean — routes: `/`, `/[player]`,
   `/api/god`.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

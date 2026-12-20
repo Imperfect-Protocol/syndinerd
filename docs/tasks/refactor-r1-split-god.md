@@ -113,3 +113,7 @@ each verified green (`npm run check` + `next build`):
 - Final verification: `npm run check` exit 0 (typecheck clean, 43 vitest
   tests, 45 economy checks, 15 no-autoplace checks); `next build` clean;
   no state shape change; `/agent*` shapes unchanged.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

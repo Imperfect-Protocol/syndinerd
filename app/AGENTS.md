@@ -44,3 +44,7 @@ work.
 
 <!-- To turn this off, run npx convex ai-files disable. -->
 <!-- END:convex-agent-rules -->
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

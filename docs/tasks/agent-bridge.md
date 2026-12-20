@@ -94,3 +94,7 @@ curl -s -X POST http://localhost:3100/api/god/agent \
   -H 'content-type: application/json' -d '{"text":"build a random city"}'
 curl -s http://localhost:3100/api/god/state | jq '.snapshot.credits'
 ```
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

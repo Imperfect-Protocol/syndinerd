@@ -53,3 +53,7 @@ change; `npm run check` + `next build` green.
 - Verified: `npm run check` exit 0 (typecheck clean, 52 vitest tests, 54
   economy checks, 15 no-autoplace checks); `next build` clean (all routes
   compile).
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

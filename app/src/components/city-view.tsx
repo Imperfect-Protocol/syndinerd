@@ -1,106 +1,16 @@
-"use client";
-
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { WorldView } from "@/render/world-view";
 import { DEFAULT_ELEVATION } from "@/render/view-model";
-import { Terrain } from "@/lib/world/terrain";
-import { Building, BuildingKind } from "@/lib/economy/god";
-import type { FlatPatch } from "@/lib/world/terrain";
 import { rotatedFootprint, rulesFor } from "@/buildings/registry";
 import { frontPlazaTiles, roadStripTiles } from "@/buildings/geometry";
+import type { Building, BuildingKind } from "@/lib/economy/god";
+import { BalloonNumbers } from "@/components/building-balloon";
+import { CostFloats, WorldFallback, WorldLoading, type CostFloat } from "@/components/world-overlays";
+import type { CityViewHandle, GraphicsSettingsState, Props } from "@/components/city-view-types";
 
-interface Props {
-  terrain: Terrain;
-  founded: boolean;
-  buildings: Building[];
-  flats: FlatPatch[];
-  tilesVersion: number;
-  onPlace: (globalI: number, globalJ: number, claimI: number, claimJ: number) => void;
-  /** The numbers shown in a hover balloon: given the object id the index
-   *  map resolved under the cursor, the economy answers with that
-   *  building's lines (or null). */
-  inspect?: (objectId: number) => string | null;
-}
-
-export interface PlacementPreview {
-  ok: boolean;
-  aux: Array<[number, number]>;
-  tiles?: Array<[number, number]>;
-}
-
-export interface FeatureState {
-  key: string;
-  label: string;
-  on: boolean;
-}
-
-export interface GraphicsSettingsState {
-  features: FeatureState[];
-  kernelEnabled: boolean;
-  kernelSize: 1 | 3 | 5;
-  lightResEnabled: boolean;
-  lightResDivisor: 1 | 2 | 4;
-  animationEnabled: boolean;
-  animationRate: number;
-  shadow: number;
-  light: number;
-  fps: number;
-}
-
-export interface CityViewHandle {
-  centre(): void;
-  goto(x: number, y: number): void;
-  /** Current camera focus in world tile coords (rounded). */
-  focus(): [number, number];
-  /** Current graphics-effect checkbox states for the settings panel. */
-  featureStates(): FeatureState[];
-  graphicsSettings(): GraphicsSettingsState;
-  setKernelSmoothing(enabled: boolean, size: 1 | 3 | 5): void;
-  setLightResolution(enabled: boolean, divisor: 1 | 2 | 4): void;
-  setAnimation(enabled: boolean, rate: number): void;
-  setShadow(value: number): void;
-  setLightPower(percent: number): void;
-  /** Current camera yaw in radians (for the compass rose). */
-  getViewYaw(): number;
-  /** Current camera elevation in radians (for the compass rose). */
-  getViewElevation(): number;
-  beginPlacement(kind: BuildingKind, rot: number, preview?: (tiles: Array<[number, number]>) => PlacementPreview | null): void;
-  cancelPlacement(): void;
-  isPlacing(): boolean;
-  /** Switch the ground shader to a /show debug map ("composite" or any key
-   *  of DEBUG_MAPS). Unknown names fall back to a hash color. */
-  setDebugMap(name: string): void;
-  /** Upload a 48×48 patch heightmap for /show serverheightmap (server
-   *  download) or /show clientheightmap (the client's own law). */
-  setPatchHeights(heights: ArrayLike<number>): void;
-  /** Toggle a rendering feature; returns the God's reply. */
-  setFeature(name: string, on: boolean): string;
-  /** The feature toggles, one line each — /show caps. */
-  featureCaps(): string;
-  /** The claim window's global origin — the highlighted 48×48 patch
-   *  (follows the view before founding, pinned after). */
-  claimOrigin(): [number, number];
-  /** The active debug map name ("composite" when normal). */
-  getDebugMap(): string;
-  /** Animate a just-placed building: floating cost balloon and tile glow. */
-  celebratePlacement(building: Building, cost: number): void;
-}
-
-/** The balloon's text with its numerals in gold — the same emphasis the
- *  chat console gives a key figure in <strong>. */
-function BalloonNumbers({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(\d+)/g).map((part, n) =>
-        /^\d/.test(part) ? (
-          <span key={n} className="balloon-number">{part}</span>
-        ) : (
-          part
-        )
-      )}
-    </>
-  );
-}
+export type {
+  CityViewHandle, FeatureState, GraphicsSettingsState, PlacementPreview, Props,
+} from "@/components/city-view-types";
 
 const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   { terrain, founded, buildings, flats, tilesVersion, onPlace, inspect },
@@ -112,7 +22,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   const [rendering, setRendering] = useState(true);
   /** The hover balloon: the building's numbers, following the cursor. */
   const [balloon, setBalloon] = useState<{ text: string; x: number; y: number } | null>(null);
-  const [costFloats, setCostFloats] = useState<Array<{ id: number; x: number; y: number; text: string }>>([]);
+  const [costFloats, setCostFloats] = useState<CostFloat[]>([]);
   const costId = useRef(0);
   const costTimers = useRef<number[]>([]);
   useEffect(() => () => {
@@ -292,34 +202,14 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   return (
     <>
       <canvas ref={canvasRef} className="world-canvas" />
-      {rendering && !error && (
-        <div className="world-loading" role="status" aria-live="polite">
-          <div className="world-loading-inner">
-            <div className="world-loading-ring" aria-hidden="true" />
-            <p className="world-loading-title">Rendering the world…</p>
-            <p className="world-loading-sub">Preparing terrain, textures and lighting</p>
-          </div>
-        </div>
-      )}
+      {rendering && !error && <WorldLoading />}
       {balloon && (
         <div className="building-balloon" style={{ left: balloon.x + 16, top: balloon.y + 16 }}>
           <BalloonNumbers text={balloon.text} />
         </div>
       )}
-      {costFloats.map((f) => (
-        <div key={f.id} className="placement-cost" style={{ left: f.x, top: f.y }}>
-          {f.text}
-        </div>
-      ))}
-      {error && (
-        <div className="world-fallback">
-          <div>
-            <p><strong>The GPU world cannot start here.</strong></p>
-            <p>{error}</p>
-            <p>SyndiNERD renders with WebGPU — Chrome/Edge 113+, Safari 18+, or Firefox with WebGPU enabled.</p>
-          </div>
-        </div>
-      )}
+      <CostFloats floats={costFloats} />
+      {error && <WorldFallback error={error} />}
     </>
   );
 });

@@ -13,3 +13,7 @@ Treat `AI_Escaped_Lab_full` as a paper too and file it with the other papers.
 
 - `docs/papers/AI_Escaped_Lab_full.md/.odt/.pdf` exist alongside the other papers.
 - `README.md` and `docs/papers/README.md` link to the moved copies.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

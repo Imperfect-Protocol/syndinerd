@@ -19,3 +19,7 @@ Group task documentation under `docs/tasks/` and move the task log there too.
 - `docs/tasks/WORK.md` links chapters to sibling task docs (`<task>.md`), with
   prose paths updated to `docs/tasks/<task>.md`.
 - `AGENTS.md` and `README.md` document the new locations and links.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

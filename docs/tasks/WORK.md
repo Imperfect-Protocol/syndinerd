@@ -889,3 +889,87 @@ Moved AI_Escaped_Lab_full.md/.odt/.pdf into docs/papers/ with the other papers a
 - **Details:** [docs/tasks/agents-engineering-guidelines.md](agents-engineering-guidelines.md)
 
 Rewrote AGENTS.md with the project's engineering philosophy and design standards: SOLID, Gang of Four, one class per file, functional/layered directory structure, clean and simple code, ~11-line functions with justification for long ones, aesthetic code review, and clarifying ambiguity before acting, while preserving the docs/tasks bookkeeping workflow.
+
+## overhaul-refactor
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/overhaul-refactor.md](overhaul-refactor.md)
+
+Overhaul refactoring of the SyndiNERD main app and its submodules (`app/imperfect-graphics`, `syndinerd-fetchai`) on branch `future` to align with the AGENTS.md engineering guidelines: split the economy, commands, placement, render passes, components, Convex handlers, graphics library and Python agent into focused single-responsibility classes/modules while preserving public APIs and keeping checks/tests/build green.
+
+## pbr-materials-split
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/pbr-materials-split.md](pbr-materials-split.md)
+
+Split `app/src/render/textures/pbr/material-maps.ts` into one file per PBR material under `app/src/render/textures/pbr/materials/` (all albedo/normal/roughness maps of a material together), moved shared generators to `material-helpers.ts`, and kept `material-maps.ts` as the aggregate `PBR_MATERIALS` table with byte-identical outputs.
+
+## local-login-url-entry
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/local-login-url-entry.md](local-login-url-entry.md)
+
+Split LoginDialog into a shared form with Convex and local wrappers, made local mode show the login screen and support `?code=` (recent local codes) and `/<player>` slug entry, and exposed player/seed/code through the local backend.
+
+## next-bundle-dev-dependency
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/next-bundle-dev-dependency.md](next-bundle-dev-dependency.md)
+
+Added `next-bundle@^1.0.0` as a devDependency and switched the `bundle` script from `npx next-bundle` to the local `next-bundle` binary, removing the per-run install prompt; verified `npm run bundle-wasmer` builds `.next-bundle`.
+
+## convex-module-paths
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/convex-module-paths.md](convex-module-paths.md)
+
+Renamed `convex/lib/*` modules from kebab-case to snake_case, updated imports and regenerated `convex/_generated/api.d.ts`; verified `npx convex dev --once` pushes successfully.
+
+## app-readme-clean-setup
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/app-readme-clean-setup.md](app-readme-clean-setup.md)
+
+Added a clean-checkout setup section to `app/README.md` covering submodules, dependencies, optional Nebius config, local vs own-Convex deployment setup, browser vs Convex storage, URL entry flows, Convex module naming rules, and checks/bundling.
+
+## remove-local-login
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/remove-local-login.md](remove-local-login.md)
+
+Removed the local login dialog and local code/slug entry gate; the app uses Convex for login/code/slug flows and skips login to the local game when `NEXT_PUBLIC_CONVEX_URL` is absent.
+
+## architecture-doc
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/architecture-doc.md](architecture-doc.md)
+
+Added `ARCHITECTURE.md` with the architecture diagram and concise explanations of the SyndiNERD app, Fetch.ai agent collaboration and Agentverse discovery, and the Convex authoritative reactive backend; linked it from the top-level README.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

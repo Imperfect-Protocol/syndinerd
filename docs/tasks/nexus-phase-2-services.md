@@ -89,3 +89,7 @@ fire_services — `fire station`, `fire services`, `fire brigade`; police —
   `src/lib/economy/people.ts` (`welfare`, `capacityMultiplier`,
   `homeCapacities`, `population`); placement generic (land + road frontage,
   no kind rules); footprints 2×2 / 7×3 / 4×2 / 2×2 in the templates.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

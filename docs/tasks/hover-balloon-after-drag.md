@@ -39,3 +39,7 @@ and no balloon after a drag until they click once.
   the Town Hall shows its balloon ("building — 6 day(s) left, upkeep 5
   credits/day, houses 0/4 settlers") and the canvas carries
   `.hover-object` (`cursor: pointer`) — no extra click needed.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

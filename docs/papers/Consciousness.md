@@ -1363,3 +1363,7 @@ The implementation should remain modular, observable and independent of a single
 **Project:** SyndiNERD — AI Escaped the Lab
 
 **Organisation:** Imperfect Protocol
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

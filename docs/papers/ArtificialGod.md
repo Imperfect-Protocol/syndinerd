@@ -929,3 +929,7 @@ The Artificial Civilisation Stack is therefore more than a game architecture.
 It is a proposed environment for exploring autonomous artificial creators, self-constructing artificial beings, computational evolution, emergent economies and the formation of artificial societies.
 
 **The central idea is simple: give an artificial entity a world to create, resources to manage, inhabitants to develop and the freedom to discover what its civilisation might become.**
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

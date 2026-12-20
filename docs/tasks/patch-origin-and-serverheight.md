@@ -41,3 +41,7 @@ disagree.
 - `tsc --noEmit` clean, `next build` clean.
 - Browser: `/show serverheight` and `/show heightmap` pixel-identical over
   the patch.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

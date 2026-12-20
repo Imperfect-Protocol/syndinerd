@@ -47,3 +47,7 @@ fix ports over cleanly. The Convex document grows by one 2,304-number array.
   concrete counts and later builds still connect (`roadDistance` finite).
 - `tsc --noEmit` clean.
 - Existing economy harness (`scripts/economy-check.mts`) still passes.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

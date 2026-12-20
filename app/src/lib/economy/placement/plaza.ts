@@ -28,73 +28,118 @@ export class Plaza {
    *  concrete at all. */
   layPlaza(building: Building): void {
     if (rulesFor(building.kind).onWater === true) return;
+    const footprint = this.footprintTiles(building);
+    const plaza = this.frontPlazaTiles(building);
+    const base = this.terraceHeight(footprint);
+    this.applyVertexLaw(footprint, plaza, base);
+    this.pushFlatCuts(building, base);
+    this.lowerHeights(footprint, plaza, base);
+    this.pave(footprint, plaza);
+    this.markSacred(plaza);
+  }
+
+  private footprintTiles(building: Building): Array<[number, number]> {
+    const [rw, rh] = rotatedFootprint(building.kind, building.rot);
+    const tiles: Array<[number, number]> = [];
+    for (let y = building.j; y < building.j + rh; y++) {
+      for (let x = building.i; x < building.i + rw; x++) tiles.push([x, y]);
+    }
+    return tiles;
+  }
+
+  private terraceHeight(footprint: Array<[number, number]>): number {
+    let base = Infinity;
+    for (const [x, y] of footprint) {
+      base = Math.min(base, this.plot.terrain.heights[this.localIndex(x, y)]);
+    }
+    return Math.min(1, Math.max(0, base));
+  }
+
+  private applyVertexLaw(footprint: Array<[number, number]>, plaza: Array<[number, number]>, base: number): void {
+    this.plot.vheights.overwriteSquares(footprint, base);
+    this.plot.vheights.overwriteSquares(plaza, base);
+  }
+
+  private pushFlatCuts(building: Building, base: number): void {
     const plot = this.plot;
     const [rw, rh] = rotatedFootprint(building.kind, building.rot);
     const [fx, fy] = frontOffset(building.rot);
-    const size = plot.terrain.size;
-    const inBounds = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size && y < size;
-    const local = (x: number, y: number): number => y * size + x;
-
-    const footprint: Array<[number, number]> = [];
-    for (let y = building.j; y < building.j + rh; y++) {
-      for (let x = building.i; x < building.i + rw; x++) footprint.push([x, y]);
-    }
-    const plaza = this.frontPlazaTiles(building);
-    const own = new Set<number>(footprint.map(([x, y]) => local(x, y)));
-
-    // the terrace sits at the LOWEST height of the terrain fragment
-    let base = Infinity;
-    for (const [x, y] of footprint) base = Math.min(base, plot.terrain.heights[local(x, y)]);
-    base = Math.min(1, Math.max(0, base));
-
-    // the vertex law: the building's squares overwrite their four corner
-    // vertices with the terrace height (a square's height is the min of
-    // its four vertices; shared corners propagate to the neighbours)
-    plot.vheights.overwriteSquares(footprint, base);
-    plot.vheights.overwriteSquares(plaza, base);
-
-    // heightmap cuts in GLOBAL coords: the footprint and the plaza strip
     const oI = plot.terrain.originI;
     const oJ = plot.terrain.originJ;
-    plot.state.flats.push({ x: oI + building.i, y: oJ + building.j, w: rw, d: rh, z: base, layer: "building" });
+    plot.state.flats.push({
+      x: oI + building.i,
+      y: oJ + building.j,
+      w: rw,
+      d: rh,
+      z: base,
+      layer: "building",
+    });
     if (fx !== 0) {
       plot.state.flats.push({
         x: oI + (fx > 0 ? building.i + rw : building.i - 1),
-        y: oJ + building.j, w: 1, d: rh, z: base, layer: "building",
+        y: oJ + building.j,
+        w: 1,
+        d: rh,
+        z: base,
+        layer: "building",
       });
     } else {
       plot.state.flats.push({
         x: oI + building.i,
-        y: oJ + (fy > 0 ? building.j + rh : building.j - 1), w: rw, d: 1, z: base, layer: "building",
+        y: oJ + (fy > 0 ? building.j + rh : building.j - 1),
+        w: rw,
+        d: 1,
+        z: base,
+        layer: "building",
       });
     }
+  }
 
-    // the window remembers the clamped elevations too
+  private lowerHeights(
+    footprint: Array<[number, number]>,
+    plaza: Array<[number, number]>,
+    base: number
+  ): void {
     for (const [x, y] of [...footprint, ...plaza]) {
-      if (!inBounds(x, y)) continue;
-      const idx = local(x, y);
-      plot.terrain.heights[idx] = Math.min(plot.terrain.heights[idx], base);
+      if (!this.inBounds(x, y)) continue;
+      const idx = this.localIndex(x, y);
+      this.plot.terrain.heights[idx] = Math.min(this.plot.terrain.heights[idx], base);
     }
+  }
 
-    const pave = (x: number, y: number): void => {
-      if (!inBounds(x, y)) return;
-      const idx = local(x, y);
-      if (plot.terrain.tiles[idx] === TILE.WATER) return;
-      if (plot.occ[idx] === 1 && !own.has(idx)) return; // another's footprint
-      plot.terrain.tiles[idx] = TILE.CONCRETE;
-      if (!plot.state.concrete.includes(idx)) plot.state.concrete.push(idx);
-    };
-    for (const [x, y] of footprint) pave(x, y);
-    for (const [x, y] of plaza) pave(x, y);
+  private pave(footprint: Array<[number, number]>, plaza: Array<[number, number]>): void {
+    const own = new Set<number>(footprint.map(([x, y]) => this.localIndex(x, y)));
+    for (const [x, y] of footprint) this.paveTile(x, y, own);
+    for (const [x, y] of plaza) this.paveTile(x, y, own);
+  }
 
-    // the plaza tiles are sacred ground — no road, no building crosses them
+  private paveTile(x: number, y: number, own: Set<number>): void {
+    if (!this.inBounds(x, y)) return;
+    const plot = this.plot;
+    const idx = this.localIndex(x, y);
+    if (plot.terrain.tiles[idx] === TILE.WATER) return;
+    if (plot.occ[idx] === 1 && !own.has(idx)) return;
+    plot.terrain.tiles[idx] = TILE.CONCRETE;
+    if (!plot.state.concrete.includes(idx)) plot.state.concrete.push(idx);
+  }
+
+  private markSacred(plaza: Array<[number, number]>): void {
     for (const [x, y] of plaza) {
-      if (!inBounds(x, y)) continue;
-      const idx = local(x, y);
-      if (plot.plazaBits[idx] !== 1) {
-        plot.plazaBits[idx] = 1;
-        plot.state.plazas.push(idx);
+      if (!this.inBounds(x, y)) continue;
+      const idx = this.localIndex(x, y);
+      if (this.plot.plazaBits[idx] !== 1) {
+        this.plot.plazaBits[idx] = 1;
+        this.plot.state.plazas.push(idx);
       }
     }
+  }
+
+  private inBounds(x: number, y: number): boolean {
+    const size = this.plot.terrain.size;
+    return x >= 0 && y >= 0 && x < size && y < size;
+  }
+
+  private localIndex(x: number, y: number): number {
+    return y * this.plot.terrain.size + x;
   }
 }
