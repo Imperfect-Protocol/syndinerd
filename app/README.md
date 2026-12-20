@@ -9,7 +9,7 @@ buildings are economic objects, the world materialises from dialogue.
 
 ## Setup
 
-From `app/`, run `npm install`, copy `.env.example` to `.env` and set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID`, then run `npx convex dev` to create and link the Convex deployment and write `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL` to `.env.local`. Start the app with `npm run dev` at <http://localhost:3100>; Convex stores players, towns and codes, and Nebius provides the God's voice. Run `npm run check` for typecheck, tests, economy checks and placement checks, `npm run build` for the Next.js build, and `npm run bundle-wasmer` to write the Wasmer bundle to `.next-bundle/`.
+Run `npm install`, copy `.env.example` to `.env` and set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID`, then run `npx convex dev` to create and link the Convex deployment and write `CONVEX_DEPLOYMENT` and `NEXT_PUBLIC_CONVEX_URL` to `.env.local`. Start the app with `npm run dev` at <http://localhost:3100>; Convex stores players, towns and codes, and Nebius provides the God's voice. Run `npm run check` for typecheck, tests, economy checks and placement checks, `npm run build` for the Next.js build, and `npm run bundle-wasmer` to write the Wasmer bundle to `.next-bundle/`.
 
 ## What you'll see
 
