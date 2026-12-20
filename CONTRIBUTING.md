@@ -1,6 +1,6 @@
 # SyndiNERD Engineering
 
-> This file is to be read by AI coding agents before contributing to this repository.
+> This file is to be read by AI coding agents and humans before contributing to this repository.
 
 ## Ethos
 
