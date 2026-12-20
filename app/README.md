@@ -27,7 +27,7 @@ Setup Convex Deployment:
 
 ```bash
 npm install
-npx convex dev
+npx convex dev --once
 npm run dev
 ```
 
