@@ -18,9 +18,9 @@ git submodule update --init --recursive
 Set environment variables:
 
 ```bash
-export NEBIUS_API_KEY=...
-export NEBIUS_BASE_URL=https://api.tokenfactory.nebius.com/v1
-export NEBIUS_MODEL_ID=...
+export NEBIUS_API_KEY="<your nebius key>"
+export NEBIUS_BASE_URL="https://api.tokenfactory.nebius.com/v1"
+export NEBIUS_MODEL_ID="<your nebius model id>"
 ```
 
 Setup Convex Deployment:
