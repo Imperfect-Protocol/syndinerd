@@ -1,5 +1,7 @@
 # SyndiNERD Engineering
 
+> This file is to be read by AI coding agents before contributing to this repository.
+
 ## Ethos
 
 We are research engineers and systems architects. We try new things deliberately while keeping working systems stable. Code must be organised, clean, simple, and pleasant to read — a work of art.
