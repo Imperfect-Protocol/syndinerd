@@ -28,11 +28,10 @@ It is the playable heart of *AI Escaped the Lab*: distributed systems, agentic A
 | `app/` | The SyndiNERD web app: Next.js 15 + React 19 + TypeScript, WebGPU renderer, deterministic economy engine, Convex functions, tests and checks. See [`app/README.md`](app/README.md). |
 | `app/imperfect-graphics/` | Submodule: reusable WebGPU 3D graphics library (scene graph, kernel queue, instanced clumps, sky/sun, isometric and perspective cameras). |
 | `syndinerd-fetchai/` | Submodule: the Fetch.ai uAgent that forwards chat commands to the God HTTP API and re-voices replies through Nebius. |
-| `docs/` | Design and implementation notes for tasks in [`WORK.md`](WORK.md). |
+| `docs/tasks/` | Task documents and the chronological project log [`docs/tasks/WORK.md`](docs/tasks/WORK.md); every task has a chapter and a document here. |
 | `docs/papers/` | Research papers: Artificial God, Architecture, Consciousness, Universal Markets (`.md`, `.odt`, `.pdf`) and the original overview README. |
 | `AI_Escaped_Lab_full.md` | The full white paper, *AI Escaped the Lab* (`.md`, `.odt`, `.pdf`). |
 | `verify-gallery/` | Renderer verification gallery (textures, lightmaps, radiosity, relief). |
-| `WORK.md` | Chronological project task log; every task has a chapter and a document under `docs/`. |
 
 ## Running the app
 
@@ -45,7 +44,7 @@ npm install
 npm run dev          # http://localhost:3100
 ```
 
-Optional LLM voice: copy `app/.env.example` to `app/.env` and set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID`. To use Convex for authoritative multiplayer towns, configure `NEXT_PUBLIC_CONVEX_URL` and run `npx convex dev` (see [`docs/convex-migration.md`](docs/convex-migration.md)); without it the app runs on the local backend.
+Optional LLM voice: copy `app/.env.example` to `app/.env` and set `NEBIUS_API_KEY` and `NEBIUS_MODEL_ID`. To use Convex for authoritative multiplayer towns, configure `NEXT_PUBLIC_CONVEX_URL` and run `npx convex dev` (see [`docs/tasks/convex-migration.md`](docs/tasks/convex-migration.md)); without it the app runs on the local backend.
 
 Checks:
 
@@ -83,7 +82,7 @@ Each paper is also available as `.odt` and `.pdf` in [`docs/papers/`](docs/paper
 
 ## Working on SyndiNERD
 
-Every task is logged in [`WORK.md`](WORK.md) with a companion document in `docs/` — see [`AGENTS.md`](AGENTS.md) for the workflow. Keep `npm run check` and `npm run build` green, and update the task chapter as work progresses.
+Every task is logged in [`docs/tasks/WORK.md`](docs/tasks/WORK.md) with a companion document in `docs/tasks/` — see [`AGENTS.md`](AGENTS.md) for the workflow. Keep `npm run check` and `npm run build` green, and update the task chapter as work progresses.
 
 ---
 

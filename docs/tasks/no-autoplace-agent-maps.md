@@ -21,7 +21,7 @@ Related plan: `/Users/sadhbh/.opencode/plan/NO_AUTOPLACE_TASKS.md`
   does the same for the old local-mode bridge.
 - `God.autoPlacePending()` (src/lib/economy/god.ts) picks a spot with
   `findSpot` and builds there.
-- The failure that triggered this task (docs/autoplacement-dock-road-strip.md):
+- The failure that triggered this task (docs/tasks/autoplacement-dock-road-strip.md):
   `build dock` auto-placed into a spot whose road strip was water; the
   placement decision was hidden from the agent and the build failed.
 

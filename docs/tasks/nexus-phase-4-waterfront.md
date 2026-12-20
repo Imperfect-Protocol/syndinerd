@@ -42,7 +42,7 @@ Rules:
   `economy-check.mts` extended with a cumulative `waterfrontTown` fixture
   and tourism/berth/mechanic checks.
 - **P4-APP-3 — docs/workflow.** This doc + WORK.md chapter + update
-  `docs/building-time-and-ledger.md`.
+  `docs/tasks/building-time-and-ledger.md`.
 
 ## Verification
 
@@ -79,7 +79,7 @@ Rules:
   park + car mechanic: 98 settlers, 98 workers, tourism 40 + repairs 15)
   → **74 checks**; vitest **67 tests** (registry specs + berth rules +
   ledger cases); snapshot fixture regenerated for the new kinds/copy.
-- **P4-APP-3** — this doc, WORK.md chapter, `docs/building-time-and-ledger.md`
+- **P4-APP-3** — this doc, WORK.md chapter, `docs/tasks/building-time-and-ledger.md`
   updated (buildDays table, waterfront rule, balloons).
 - **Agent mirror diff (Fetch Agent session, P4-AGENT-1/2):** synonyms in
   `buildings/tourist-ship.ts` (`tourist ship`, `small tourist ship`,

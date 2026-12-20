@@ -37,7 +37,7 @@ kinds plus park, cinema and stadium; nothing from later phases.
   extended with a cumulative `leisureTown` fixture (services town + park +
   cinema + stadium) and leisure checks.
 - **P3-APP-3 — docs/workflow.** This doc + WORK.md chapter + update
-  `docs/building-time-and-ledger.md`.
+  `docs/tasks/building-time-and-ledger.md`.
 
 ## Verification
 
@@ -71,7 +71,7 @@ kinds plus park, cinema and stadium; nothing from later phases.
   welfare 6 → 98 settlers, 91 workers, 24 units → 96/day) — **64 checks**;
   vitest leisure ledger cases + registry specs → **59 tests**; snapshot
   fixture regenerated for the new kinds/leisure copy.
-- **P3-APP-3** — this doc, WORK.md chapter, `docs/building-time-and-ledger.md`
+- **P3-APP-3** — this doc, WORK.md chapter, `docs/tasks/building-time-and-ledger.md`
   updated (buildDays table, leisure rule, balloons).
 - **Agent mirror diff (Fetch Agent session, P3-AGENT-1/2):** synonyms in
   `buildings/park.ts` (`park`), `buildings/cinema.ts` (`cinema`, `movie

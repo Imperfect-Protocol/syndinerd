@@ -43,7 +43,7 @@ Rules (v1):
   kinds, `findSpot` farm grass/flat preference. `economy-check.mts`
   extended with the phase-1 ledger table + a cumulative industry town.
 - **P1-APP-3 — docs/workflow.** This doc + `WORK.md` chapter + update
-  `docs/building-time-and-ledger.md` numbers (new buildDays, grain/goods
+  `docs/tasks/building-time-and-ledger.md` numbers (new buildDays, grain/goods
   rules, mall supply, ASSETS now in `buildings/*.ts`).
 
 ## Verification
@@ -76,7 +76,7 @@ Rules (v1):
   prefers grass + flat ground for farms. `economy-check.mts`: +8 ledger
   checks + 9 God checks on a cumulative `industryTown` (60 people, 58
   workers) — **45 checks passed**; vitest **43 passed**.
-- **P1-APP-3** — this doc, WORK.md chapter, `docs/building-time-and-ledger.md`
+- **P1-APP-3** — this doc, WORK.md chapter, `docs/tasks/building-time-and-ledger.md`
   updated (buildDays table, industry tick, mall supply, balloons, ASSETS
   location).
 - **Agent mirror diff (Fetch Agent session, P1-AGENT-1/2):** kinds/synonyms

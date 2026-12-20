@@ -47,7 +47,7 @@ fire_services — `fire station`, `fire services`, `fire brigade`; police —
   fixture (industry town + 4 services: 75 people, 74 workers) + welfare
   checks.
 - **P2-APP-3 — docs/workflow.** This doc + WORK.md chapter + update
-  `docs/building-time-and-ledger.md`.
+  `docs/tasks/building-time-and-ledger.md`.
 
 ## Verification
 
@@ -81,7 +81,7 @@ fire_services — `fire station`, `fire services`, `fire brigade`; police —
   service, welfare 5 → 25, 2× cap, capacity-bound recompute, balloons);
   registry tests cover the 4 new kinds. Command snapshot fixture regenerated
   (catalogue + random-town replies gained the new kinds/welfare line).
-- **P2-APP-3** — this doc, WORK.md chapter, `docs/building-time-and-ledger.md`
+- **P2-APP-3** — this doc, WORK.md chapter, `docs/tasks/building-time-and-ledger.md`
   updated (buildDays table, welfare rule).
 - **Agent mirror diff (Fetch Agent session, P2-AGENT-1/2):** kinds/synonyms
   in `buildings/{dentist,hospital,fire-services,police}.ts` + registry

@@ -16,7 +16,7 @@ looking** — not pinned at world origin (0,0).
   `God.foundAtCoords`) hardcodes `originI = 0; originJ = 0`, so every
   agent-founded town pins at the world origin regardless of the player's
   view. (Documented as a known limitation in
-  `shipmas-starter/fetch-agent/docs/no-autoplace-use-maps.md`.)
+  `shipmas-starter/fetch-agent/docs/tasks/no-autoplace-use-maps.md`.)
 - `/agent/maps` for an unfounded town describes the STORED default window
   (`originI/originJ` = −24/−24), not the player's view.
 
