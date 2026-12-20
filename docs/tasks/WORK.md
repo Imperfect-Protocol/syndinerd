@@ -899,3 +899,13 @@ Rewrote AGENTS.md with the project's engineering philosophy and design standards
 - **Details:** [docs/tasks/overhaul-refactor.md](overhaul-refactor.md)
 
 Overhaul refactoring of the SyndiNERD main app and its submodules (`app/imperfect-graphics`, `syndinerd-fetchai`) on branch `future` to align with the AGENTS.md engineering guidelines: split the economy, commands, placement, render passes, components, Convex handlers, graphics library and Python agent into focused single-responsibility classes/modules while preserving public APIs and keeping checks/tests/build green.
+
+## pbr-materials-split
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/pbr-materials-split.md](pbr-materials-split.md)
+
+Split `app/src/render/textures/pbr/material-maps.ts` into one file per PBR material under `app/src/render/textures/pbr/materials/` (all albedo/normal/roughness maps of a material together), moved shared generators to `material-helpers.ts`, and kept `material-maps.ts` as the aggregate `PBR_MATERIALS` table with byte-identical outputs.
