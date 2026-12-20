@@ -11,9 +11,9 @@
  * footprint preview; a click hands the chosen global tiles back to the app.
  */
 import {
-  BUF, DEFAULT_TIME_OF_DAY, FrameRecord, frustumPlanes, GpuBuffer,
-  GpuDevice, GROUND_GRADE, hash01v, IsoCamera, KernelQueue, Light,
-  Scene, SkyClump, SKY_MOODS, STAGE, TEXU,
+  DEFAULT_TIME_OF_DAY, FrameRecord, frustumPlanes, GpuBuffer, GpuDevice,
+  GROUND_GRADE, IsoCamera, KernelQueue, Light, Scene, SkyClump, SKY_MOODS,
+  TEXU,
 } from "imperfect-graphics";
 import type {
   GpuDevice as GpuDeviceT, SkyMood, WgpuCanvasContext, WgpuTexture,
@@ -38,51 +38,12 @@ import { ShadowMap } from "./shadow-map";
 import {
   ANIMATION_RATES, DEFAULT_RENDER_CONFIG, type RenderConfig,
 } from "./render-config";
+import { DEBUG_MAPS, debugIndexFor } from "./debug-maps";
+import { FlatsBaker } from "./flats-baker";
+import { GpuTextureUpload } from "./gpu-texture-upload";
+import { WorldBindingsFactory } from "./world-bindings";
 
-/** Debug map name -> index carried in frame.extras.w by the /show command.
- *  Any other name is encoded as 100 + hash(name) % 9000 so the shader can
- *  give it its own generated colour. */
-export const DEBUG_MAPS: Record<string, number> = {
-  composite: 0,
-  indexmap: 1,
-  watermap: 2,
-  buildingsmap: 3,
-  roadsmap: 4,
-  heightmap: 5,
-  serverheightmap: 6,
-  clientheightmap: 7,
-  lightmap: 8,
-  radiosity: 9,
-};
-
-export function debugIndexFor(name: string): number {
-  const key = name.trim().toLowerCase();
-  const known = DEBUG_MAPS[key];
-  if (known !== undefined) return known;
-  let h = 0;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-  return 100 + (h % 9000);
-}
-
-/** Periodic value noise for the variation texture (the renderer's own
- *  vnoise scheme, fed by the library's hash01v). */
-function vnoise(u: number, v: number, freq: number, salt: number): number {
-  const gx = u * freq;
-  const gy = v * freq;
-  const x0 = Math.floor(gx);
-  const y0 = Math.floor(gy);
-  const smooth = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
-  const fx = smooth(gx - x0);
-  const fy = smooth(gy - y0);
-  const wrap = (i: number): number => i - Math.floor(i / freq) * freq;
-  const n00 = hash01v(wrap(x0), wrap(y0), salt);
-  const n10 = hash01v(wrap(x0 + 1), wrap(y0), salt);
-  const n01 = hash01v(wrap(x0), wrap(y0 + 1), salt);
-  const n11 = hash01v(wrap(x0 + 1), wrap(y0 + 1), salt);
-  const a = n00 + (n10 - n00) * fx;
-  const b = n01 + (n11 - n01) * fx;
-  return a + (b - a) * fy;
-}
+export { DEBUG_MAPS, debugIndexFor } from "./debug-maps";
 
 interface Placement {
   kind: BuildingKind;
@@ -180,6 +141,7 @@ export class WorldView {
   /** Ctrl/Cmd-drag orbits the camera instead of panning. */
   private dragRotate = false;
 
+  /** Wires the renderer collaborators and GPU pipelines; kept as one declarative composition block so resource ownership and bind order stay visible. */
   private constructor(
     private readonly gpu: GpuDeviceT,
     private readonly canvas: HTMLCanvasElement,
@@ -257,102 +219,12 @@ export class WorldView {
     if (!context) return "canvas.getContext('webgpu') returned null";
     const format = gpu.canvasFormat;
     context.configure({ device: gpu.device, format, alphaMode: "opaque" });
-    const dev = gpu.device;
-
-    const frameUniform = GpuBuffer.create(gpu, FrameRecord.BYTES, BUF.UNIFORM | BUF.COPY_DST);
-
-    // group 0 — the Frame uniform + the world's textures (the WGSL
-    // law declares these bindings). The flat world doesn't read
-    // heights/biomes: 1×1 dummies carry them for the sky's module.
-    const allStages = STAGE.VERTEX | STAGE.FRAGMENT | STAGE.COMPUTE;
-    const heightTexture = dev.createTexture({
-      size: { width: 1, height: 1 }, format: "r32float",
-      usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-    });
-    WorldView.upload(gpu, heightTexture, new Float32Array([0]), 256, 1, 1);
-    // binding 2 carries the world seed as one u32 texel, so the shader's
-    // lattice hash matches the CPU field exactly.
-    const biomeTexture = dev.createTexture({
-      size: { width: 1, height: 1 }, format: "r32uint",
-      usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-    });
-    WorldView.upload(gpu, biomeTexture, new Uint32Array([terrain.seed >>> 0]), 256, 1, 1);
-    const noiseTexture = dev.createTexture({
-      size: { width: 256, height: 256 }, format: "rgba8unorm",
-      usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-    });
-    WorldView.upload(gpu, noiseTexture, WorldView.noiseData(), 256 * 4, 256, 256);
-
-    // binding 6 — the patch heights texture (r32float 49×49 per vertex),
-    // uploaded by setPatchHeights for the /show serverheightmap and
-    // /show clientheightmap debug maps
-    const serverHeightsTexture = dev.createTexture({
-      size: { width: WORLD_SIZE + 1, height: WORLD_SIZE + 1 }, format: "r32float",
-      usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-    });
-
-    const flatsUniform = GpuBuffer.create(gpu, (1 + 3 * 12 * WORLD_SIZE) * 16, BUF.UNIFORM | BUF.COPY_DST);
-
-    const group0Layout = dev.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: allStages, buffer: { type: "uniform" } },
-        { binding: 1, visibility: allStages, texture: { sampleType: "unfilterable-float" } },
-        { binding: 2, visibility: allStages, texture: { sampleType: "uint" } },
-        { binding: 3, visibility: STAGE.FRAGMENT, texture: { sampleType: "float" } },
-        { binding: 4, visibility: STAGE.FRAGMENT, sampler: { type: "filtering" } },
-        { binding: 5, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
-        { binding: 6, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
-      ],
-    });
-    const group0 = dev.createBindGroup({
-      layout: group0Layout,
-      entries: [
-        { binding: 0, resource: { buffer: frameUniform.raw } },
-        { binding: 1, resource: heightTexture.createView() },
-        { binding: 2, resource: biomeTexture.createView() },
-        { binding: 3, resource: noiseTexture.createView() },
-        { binding: 4, resource: dev.createSampler({ addressModeU: "repeat", addressModeV: "repeat" }) },
-        { binding: 5, resource: { buffer: flatsUniform.raw } },
-        { binding: 6, resource: serverHeightsTexture.createView() },
-      ],
-    });
-
-    const materials = await MaterialResources.create(gpu);
-
-    return new WorldView(gpu, canvas, context, format,
-      terrain, founded, group0, group0Layout, frameUniform, flatsUniform,
-      materials, serverHeightsTexture, biomeTexture);
-  }
-
-  private static upload(
-    gpu: GpuDeviceT, texture: WgpuTexture, data: ArrayBufferView,
-    bytesPerRow: number, width: number, height: number
-  ): void {
-    const staging = GpuBuffer.seeded(gpu, data, BUF.COPY_SRC);
-    const encoder = gpu.device.createCommandEncoder();
-    encoder.copyBufferToTexture(
-      { buffer: staging.raw, bytesPerRow },
-      { texture },
-      { width, height }
+    const bindings = await WorldBindingsFactory.create(gpu, terrain);
+    return new WorldView(
+      gpu, canvas, context, format, terrain, founded,
+      bindings.group0, bindings.group0Layout, bindings.frameUniform, bindings.flatsUniform,
+      bindings.materials, bindings.serverHeightsTex, bindings.biomeTex
     );
-    gpu.queue.submit([encoder.finish()]);
-    staging.destroy();
-  }
-
-  private static noiseData(): Uint8Array {
-    const data = new Uint8Array(256 * 256 * 4);
-    for (let y = 0; y < 256; y++) {
-      for (let x = 0; x < 256; x++) {
-        const u = x / 256;
-        const v = y / 256;
-        const o = (y * 256 + x) * 4;
-        data[o] = Math.round(255 * vnoise(u, v, 8, 7));
-        data[o + 1] = Math.round(255 * vnoise(u, v, 32, 11));
-        data[o + 2] = Math.round(255 * hash01v(x, y, 13));
-        data[o + 3] = 255;
-      }
-    }
-    return data;
   }
 
   private requestRender(): void {
@@ -480,58 +352,71 @@ export class WorldView {
    *  just footprint ground. 0 when no object is under the cursor. */
   private pickObject(clientX: number, clientY: number): number {
     if (this.buildingRefs.length === 0) return 0;
+    const ray = this.viewRay(clientX, clientY);
+    if (!ray) return 0;
+    let bestId = 0;
+    let bestT = Infinity;
+    for (const building of this.buildingRefs) {
+      const hit = this.buildingHit(building, ray);
+      if (hit !== null && hit < bestT) {
+        bestT = hit;
+        bestId = building.id ?? 0;
+      }
+    }
+    return bestId;
+  }
+
+  private viewRay(clientX: number, clientY: number): { eye: number[]; dir: number[] } | null {
     const [gx, gy] = this.groundAt(clientX, clientY);
     const eye = this.iso.position;
     const rx = gx - eye[0];
     const ry = gy - eye[1];
     const rz = -eye[2];
     const rl = Math.hypot(rx, ry, rz);
-    if (rl < 1e-6) return 0;
-    const dx = rx / rl;
-    const dy = ry / rl;
-    const dz = rz / rl;
+    if (rl < 1e-6) return null;
+    return { eye: [...eye], dir: [rx / rl, ry / rl, rz / rl] };
+  }
+
+  private buildingHit(building: BuildingRef, ray: { eye: number[]; dir: number[] }): number | null {
+    const id = building.id ?? 0;
+    if (id < 1) return null;
     const originI = this.cityOrigin?.i ?? 0;
     const originJ = this.cityOrigin?.j ?? 0;
-    const axis = (o: number, d: number, lo: number, hi: number): [number, number] | null => {
-      if (Math.abs(d) < 1e-9) return o >= lo && o <= hi ? [-Infinity, Infinity] : null;
-      const a = (lo - o) / d;
-      const c = (hi - o) / d;
-      return a < c ? [a, c] : [c, a];
-    };
-    let bestId = 0;
-    let bestT = Infinity;
-    for (const b of this.buildingRefs) {
-      const id = b.id ?? 0;
-      if (id < 1) continue;
-      const kind = b.kind as BuildingKind;
-      const [rw, rh] = rotatedFootprint(kind, b.rot);
-      const x0 = originI + b.i;
-      const y0 = originJ + b.j;
-      // seat on the highest ground under the footprint, as expandBuildings does
-      let lift = 0;
-      for (let k = 0; k <= 2; k++) {
-        for (let m = 0; m <= 2; m++) {
-          lift = Math.max(lift, elevationOf(this.field.heightAt(x0 + (rw * k) / 2, y0 + (rh * m) / 2)));
-        }
-      }
-      const full = templateHeight(kind);
-      const height = b.complete === false
-        ? 0.25 + 0.55 * Math.max(0, Math.min(1, b.progress ?? 0))
-        : full;
-      const ixv = axis(eye[0], dx, x0, x0 + rw);
-      if (!ixv) continue;
-      const iyv = axis(eye[1], dy, y0, y0 + rh);
-      if (!iyv) continue;
-      const izv = axis(eye[2], dz, lift, lift + height);
-      if (!izv) continue;
-      const lo = Math.max(ixv[0], iyv[0], izv[0], 0);
-      const hi = Math.min(ixv[1], iyv[1], izv[1]);
-      if (lo <= hi && lo < bestT) {
-        bestT = lo;
-        bestId = id;
+    const kind = building.kind as BuildingKind;
+    const [rw, rh] = rotatedFootprint(kind, building.rot);
+    const x0 = originI + building.i;
+    const y0 = originJ + building.j;
+    const lift = this.buildingLift(x0, y0, rw, rh);
+    const height = this.buildingHeight(building, kind);
+    const ix = this.slabInterval(ray.eye[0], ray.dir[0], x0, x0 + rw);
+    const iy = this.slabInterval(ray.eye[1], ray.dir[1], y0, y0 + rh);
+    const iz = this.slabInterval(ray.eye[2], ray.dir[2], lift, lift + height);
+    if (!ix || !iy || !iz) return null;
+    const lo = Math.max(ix[0], iy[0], iz[0], 0);
+    const hi = Math.min(ix[1], iy[1], iz[1]);
+    return lo <= hi ? lo : null;
+  }
+
+  private buildingLift(x0: number, y0: number, rw: number, rh: number): number {
+    let lift = 0;
+    for (let k = 0; k <= 2; k++) {
+      for (let m = 0; m <= 2; m++) {
+        lift = Math.max(lift, elevationOf(this.field.heightAt(x0 + (rw * k) / 2, y0 + (rh * m) / 2)));
       }
     }
-    return bestId;
+    return lift;
+  }
+
+  private buildingHeight(building: BuildingRef, kind: BuildingKind): number {
+    if (building.complete !== false) return templateHeight(kind);
+    return 0.25 + 0.55 * Math.max(0, Math.min(1, building.progress ?? 0));
+  }
+
+  private slabInterval(o: number, d: number, lo: number, hi: number): [number, number] | null {
+    if (Math.abs(d) < 1e-9) return o >= lo && o <= hi ? [-Infinity, Infinity] : null;
+    const a = (lo - o) / d;
+    const c = (hi - o) / d;
+    return a < c ? [a, c] : [c, a];
   }
 
   /** Highlight the footprint under the cursor and remember whether it fits.
@@ -539,34 +424,47 @@ export class WorldView {
    *  recomputes nothing. */
   private previewAt(clientX: number, clientY: number): void {
     if (!this.placing) return;
-    const [x, y] = this.groundAt(clientX, clientY);
-    const [rw, rh] = rotatedFootprint(this.placing.kind, this.placing.rot);
-    const ax = Math.floor(x) - Math.floor((rw - 1) / 2);
-    const ay = Math.floor(y) - Math.floor((rh - 1) / 2);
-    if (this.previewAnchor && this.previewAnchor[0] === ax && this.previewAnchor[1] === ay) return;
+    const anchor = this.previewAnchorAt(clientX, clientY);
+    if (!anchor) return;
+    const { ax, ay } = anchor;
     this.previewAnchor = [ax, ay];
     const [ci, cj] = this.claim();
+    const tiles = this.previewTiles(ax, ay, ci, cj);
+    const outcome = this.previewOutcome(tiles);
+    this.hover = outcome.shown;
+    this.hoverValid = outcome.valid;
+    this.highlight.show(outcome.shown, outcome.valid, outcome.aux);
+    this.requestOverlay();
+  }
 
+  private previewAnchorAt(clientX: number, clientY: number): { ax: number; ay: number } | null {
+    const placing = this.placing!;
+    const [x, y] = this.groundAt(clientX, clientY);
+    const [rw, rh] = rotatedFootprint(placing.kind, placing.rot);
+    const ax = Math.floor(x) - Math.floor((rw - 1) / 2);
+    const ay = Math.floor(y) - Math.floor((rh - 1) / 2);
+    if (this.previewAnchor && this.previewAnchor[0] === ax && this.previewAnchor[1] === ay) return null;
+    return { ax, ay };
+  }
+
+  private previewTiles(ax: number, ay: number, ci: number, cj: number): Array<[number, number]> {
+    const placing = this.placing!;
+    const [rw, rh] = rotatedFootprint(placing.kind, placing.rot);
     const tiles: Array<[number, number]> = [];
-    let valid = true;
     for (let j = 0; j < rh; j++) {
-      for (let i = 0; i < rw; i++) {
-        const gx = ax + i;
-        const gy = ay + j;
-        tiles.push([gx, gy]);
-        if (
-          gx < ci || gx >= ci + WORLD_SIZE || gy < cj || gy >= cj + WORLD_SIZE ||
-          this.field.isWater(gx, gy)
-        ) {
-          valid = false;
-        }
-      }
+      for (let i = 0; i < rw; i++) tiles.push([ax + i, ay + j]);
     }
-    // the economy's validator (when attached) decides: it knows about
-    // buildings, plazas, roads, boats-on-water and the facing it would pick
+    return tiles;
+  }
+
+  private previewOutcome(tiles: Array<[number, number]>) {
+    const [ci, cj] = this.claim();
+    let valid = tiles.every(([gx, gy]) =>
+      gx >= ci && gx < ci + WORLD_SIZE && gy >= cj && gy < cj + WORLD_SIZE && !this.field.isWater(gx, gy)
+    );
     let shown = tiles;
     let aux: Array<[number, number]> = [];
-    if (this.placing.preview) {
+    if (this.placing?.preview) {
       const res = this.placing.preview(tiles);
       if (res) {
         valid = res.ok;
@@ -574,10 +472,7 @@ export class WorldView {
         if (res.tiles) shown = res.tiles;
       }
     }
-    this.hover = shown;
-    this.hoverValid = valid;
-    this.highlight.show(shown, valid, aux);
-    this.requestOverlay();
+    return { shown, valid, aux };
   }
   /** SkyNerd's resize: dpr-aware framebuffer match, depth recreated on change. */
   private resize(): void {
@@ -628,26 +523,7 @@ export class WorldView {
   setFlats(flats: FlatPatch[], originI = 0, originJ = 0): void {
     this.flats = flats;
     this.field.flats = flats;   // building seating follows the cuts
-    const row = 12;             // four tiles per vec4, 48 tiles per row
-    const layer = row * WORLD_SIZE;
-    const data = new Float32Array((1 + 3 * layer) * 4);
-    for (let k = 4; k < data.length; k++) data[k] = 1e6; // no cut
-    data[0] = originI;
-    data[1] = originJ;
-    const base = { building: 1, road: 1 + layer, boat: 1 + 2 * layer };
-    for (const f of flats) {
-      const off = base[f.layer ?? "building"];
-      const x0 = Math.max(0, f.x - originI);
-      const y0 = Math.max(0, f.y - originJ);
-      const x1 = Math.min(WORLD_SIZE - 1, f.x - originI + f.w - 1);
-      const y1 = Math.min(WORLD_SIZE - 1, f.y - originJ + f.d - 1);
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const k = (off + row * y + (x >> 2)) * 4 + (x & 3);
-          if (f.z < data[k]) data[k] = f.z;
-        }
-      }
-    }
+    const data = FlatsBaker.bake(flats, originI, originJ);
     this.gpu.queue.writeBuffer(this.flatsUniform.raw, 0, data);
     this.requestLightMapBake();
     this.requestRender();
@@ -827,7 +703,7 @@ export class WorldView {
       }
     }
     const tex = this.serverHeightsTex;
-    WorldView.upload(this.gpu, tex, padded, rowBytes, n, n);
+    GpuTextureUpload.upload(this.gpu, tex, padded, rowBytes, n, n);
     this.requestRender();
   }
 
@@ -857,7 +733,7 @@ export class WorldView {
   setTerrain(terrain: Terrain, founded: boolean): void {
     this.terrainOrigin = { i: terrain.originI, j: terrain.originJ };
     if (terrain.seed !== this.field.seed) {
-      WorldView.upload(this.gpu, this.biomeTex, new Uint32Array([terrain.seed >>> 0]), 256, 1, 1);
+      GpuTextureUpload.upload(this.gpu, this.biomeTex, new Uint32Array([terrain.seed >>> 0]), 256, 1, 1);
       const flats = this.field.flats;
       this.field = new TerrainField(terrain.seed);
       this.field.flats = flats;
@@ -1028,48 +904,82 @@ export class WorldView {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null || this.sceneView === null) return;
     if (this.highlight.updateFlash(nowMs)) this.overlayDirty = true;
-    const rate = this.config.animationRate;
-    const animate = this.config.animation && rate > 0;
-    if (!animate && !this.renderDirty && !this.overlayDirty) return;
-    if (animate && rate < 100 && !this.renderDirty && !this.overlayDirty) {
-      const stride = Math.max(1, Math.round(100 / rate));
-      this.animationTick = (this.animationTick + 1) % stride;
-      if (this.animationTick !== 0) return;
-    } else {
-      this.animationTick = 0;
-    }
+    const animate = this.animationActive();
+    if (animate === null) return;
     this.frameCount = (this.frameCount + 1) >>> 0;
     const full = animate || this.renderDirty;
     const debugActive = debugIndexFor(this.debugMap) !== 0;
     const canvasView = this.context.getCurrentTexture().createView();
     const bloomActive = this.config.bloom && !debugActive && this.bloom.compositeView !== null;
-
     if (!full) {
-      // Static still: only re-present the retained image and the placement
-      // highlight overlay, without re-rendering the scene.
-      const encoder = this.gpu.device.createCommandEncoder();
-      const stillView = bloomActive ? this.bloom.compositeView! : this.sceneView;
-      this.present.render(encoder, canvasView, stillView);
-      this.drawHighlightOverlay(encoder, canvasView);
-      this.overlayDirty = false;
-      this.gpu.queue.submit([encoder.finish()]);
+      this.renderStill(canvasView, bloomActive);
       return;
     }
+    this.renderScene(nowMs, canvasView, debugActive, bloomActive);
+  }
 
-    const aspect = this.fbW / this.fbH;
-
-    // on-demand lightmap bake: only when buildings/flats/sun changed
-    if (this.lightMaps.stale) {
-      const maps = this.lightMaps.bakeIfNeeded();
-      if (maps) this.materials.setLightMaps(maps.direct, maps.radiosity);
+  /** Returns whether animation is active, or null when this tick is skipped. */
+  private animationActive(): boolean | null {
+    const rate = this.config.animationRate;
+    const animate = this.config.animation && rate > 0;
+    if (!animate && !this.renderDirty && !this.overlayDirty) return null;
+    if (animate && rate < 100 && !this.renderDirty && !this.overlayDirty) {
+      const stride = Math.max(1, Math.round(100 / rate));
+      this.animationTick = (this.animationTick + 1) % stride;
+      if (this.animationTick !== 0) return null;
+    } else {
+      this.animationTick = 0;
     }
+    return animate;
+  }
+
+  /** Static still: re-present the retained image and placement overlay. */
+  private renderStill(canvasView: WgpuTextureView, bloomActive: boolean): void {
+    const encoder = this.gpu.device.createCommandEncoder();
+    const stillView = bloomActive ? this.bloom.compositeView! : this.sceneView!;
+    this.present.render(encoder, canvasView, stillView);
+    this.drawHighlightOverlay(encoder, canvasView);
+    this.overlayDirty = false;
+    this.gpu.queue.submit([encoder.finish()]);
+  }
+
+  private renderScene(
+    nowMs: number,
+    canvasView: WgpuTextureView,
+    debugActive: boolean,
+    bloomActive: boolean
+  ): void {
+    this.bakeLightMaps();
+    this.syncMaterials();
+    const view = this.prepareView(nowMs);
+    this.bakeShadow(view.claimI, view.claimJ);
+    this.setFrustums(view.viewProj, view.viewX, view.viewY, view.claimI, view.claimJ);
+    this.writeFrameRecord(nowMs, view);
+    this.drawFeaturePrepass();
+    const encoder = this.gpu.device.createCommandEncoder();
+    this.scene.generate(this.queue, encoder);
+    this.drawScenePass(encoder, debugActive);
+    this.drawPostEffects(encoder, canvasView, debugActive, bloomActive);
+    this.renderDirty = false;
+    this.overlayDirty = false;
+    this.gpu.queue.submit([encoder.finish()]);
+  }
+
+  private bakeLightMaps(): void {
+    if (!this.lightMaps.stale) return;
+    const maps = this.lightMaps.bakeIfNeeded();
+    if (maps) this.materials.setLightMaps(maps.direct, maps.radiosity);
+  }
+
+  private syncMaterials(): void {
     const plotOrigin = this.cityOrigin ?? this.terrainOrigin;
     this.materials.setPlot(plotOrigin.i, plotOrigin.j, WORLD_SIZE);
     this.materials.setLightGain(1 / Math.max(this.mood.sunDir[2], 0.2));
     this.materials.sync();
+  }
 
-    // the iso VP + the Frame record (the sky reads the basis rows and
-    // the sun; the tiles read the animation time off camPos.x)
+  private prepareView(nowMs: number) {
+    const aspect = this.fbW / this.fbH;
     const viewProj = this.iso.adoptPerspective(
       HALF_EXTENT * this.view.zoom, aspect, this.view.yaw, this.view.elevation,
       CAMERA_CONE_RADIANS,
@@ -1079,14 +989,16 @@ export class WorldView {
       ? (this.fbH * 0.5) / Math.max(this.iso.tanHalfVertical, 1e-6)
       : this.fbW * 0.8;
     this.record.viewProj = viewProj;
-    // camPos.x = animation time; camPos.yz = camera ground focus (visibility/haze center)
     this.record.setCamPos([nowMs / 1000, this.iso.focus[0], this.iso.focus[1]], 0);
     this.record.setRight(axes.right, focal);
     this.record.setUp(axes.up, this.fbW);
     this.record.setFwd(axes.fwd, this.fbH);
     const [claimI, claimJ] = this.claim();
-    // Re-bake the sun self-shadow map on demand, before the frame uniform
-    // is overwritten with the camera view-projection.
+    const [viewX, viewY] = this.view.viewOrigin(this.iso.focus);
+    return { viewProj, claimI, claimJ, viewX, viewY };
+  }
+
+  private bakeShadow(claimI: number, claimJ: number): void {
     const shadowVP = this.shadowMap.bake(
       this.mood.sunDir,
       claimI + WORLD_SIZE / 2,
@@ -1095,19 +1007,27 @@ export class WorldView {
       this.wedges,
     );
     if (shadowVP) this.materials.setShadowMap(this.shadowMap.view, shadowVP);
-    // params.xw: the ground mesh's integer window origin (the mesh lattice
-    // snaps to whole tiles so the field never slides); params.yz: the claim
-    // window's global origin (see ground-clump)
-    const [viewX, viewY] = this.view.viewOrigin(this.iso.focus);
-    // Frustum cull: only draw buildings and ground chunks inside the view.
+  }
+
+  private setFrustums(
+    viewProj: Float32Array,
+    viewX: number,
+    viewY: number,
+    claimI: number,
+    claimJ: number
+  ): void {
     const planes = frustumPlanes(viewProj);
     this.boxes.setFrustum(planes);
     this.wedges.setFrustum(planes);
     this.ground.setFrustum(planes, viewX, viewY, claimI, claimJ);
-    this.record.setParams(viewX, claimI, claimJ, viewY);
+  }
+
+  private writeFrameRecord(
+    nowMs: number,
+    view: { claimI: number; claimJ: number; viewX: number; viewY: number }
+  ): void {
+    this.record.setParams(view.viewX, view.claimI, view.claimJ, view.viewY);
     this.record.setSunDir(this.mood.sunDir);
-    // the debug maps are flat charts, not terrain: relief off whenever a
-    // debug map is showing (everything except /show composite)
     this.record.setFeatures([0, 0, 0, 0]);
     this.record.setZenith(this.mood.zenith, this.mood.discSize);
     this.record.setFog(this.mood.fog, this.mood.brightness);
@@ -1116,76 +1036,83 @@ export class WorldView {
     this.record.setDebugMap(debugIndexFor(this.debugMap));
     this.record.setGrade([255, 255, 255], GROUND_GRADE);
     this.gpu.queue.writeBuffer(this.frameUniform.raw, 0, this.record.data);
+  }
 
-    // Camera-space feature-map prepass: every later effect reads this
-    // screen-space material-layer map instead of resampling feature maps.
-    if (this.featureView !== null) {
-      const featureEncoder = this.gpu.device.createCommandEncoder();
-      const featurePass = featureEncoder.beginRenderPass({
-        colorAttachments: [{
-          view: this.featureView,
-          clearValue: { r: 0, g: 0, b: 0, a: 1 },
-          loadOp: "clear",
-          storeOp: "store",
-        }],
-        depthStencilAttachment: {
-          view: this.depthView,
-          depthClearValue: 1.0,
-          depthLoadOp: "clear",
-          depthStoreOp: "store",
-        },
-      });
-      this.ground.drawFeature(featurePass);
-      if (this.boxes.visible) this.boxes.drawFeature(featurePass);
-      if (this.wedges.visible) this.wedges.drawFeature(featurePass);
-      featurePass.end();
-      this.gpu.queue.submit([featureEncoder.finish()]);
-    }
-
+  private drawFeaturePrepass(): void {
+    if (this.featureView === null) return;
     const encoder = this.gpu.device.createCommandEncoder();
-    this.scene.generate(this.queue, encoder);
     const pass = encoder.beginRenderPass({
       colorAttachments: [{
-        view: this.sceneView,
-        clearValue: { r: 0.72, g: 0.78, b: 0.84, a: 1.0 },
+        view: this.featureView,
+        clearValue: { r: 0, g: 0, b: 0, a: 1 },
         loadOp: "clear",
         storeOp: "store",
       }],
       depthStencilAttachment: {
-        view: this.depthView,
+        view: this.depthView!,
         depthClearValue: 1.0,
         depthLoadOp: "clear",
         depthStoreOp: "store",
       },
     });
-    // Stage order: base geometry → light map (multiply) → radiosity
-    // (additive) → haze (alpha), then the specular/glare convolution stage.
+    this.ground.drawFeature(pass);
+    if (this.boxes.visible) this.boxes.drawFeature(pass);
+    if (this.wedges.visible) this.wedges.drawFeature(pass);
+    pass.end();
+    this.gpu.queue.submit([encoder.finish()]);
+  }
+
+  private drawScenePass(
+    encoder: ReturnType<GpuDeviceT["device"]["createCommandEncoder"]>,
+    debugActive: boolean
+  ): void {
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{
+        view: this.sceneView!,
+        clearValue: { r: 0.72, g: 0.78, b: 0.84, a: 1.0 },
+        loadOp: "clear",
+        storeOp: "store",
+      }],
+      depthStencilAttachment: {
+        view: this.depthView!,
+        depthClearValue: 1.0,
+        depthLoadOp: "clear",
+        depthStoreOp: "store",
+      },
+    });
     if (this.sky.visible) this.sky.drawPass(pass);
     this.ground.drawPass(pass);
     if (this.boxes.visible) this.boxes.drawPass(pass);
     if (this.wedges.visible) this.wedges.drawPass(pass);
-    if (!debugActive) {
-      this.ground.drawLightPass(pass);
-      if (this.boxes.visible) this.boxes.drawLightPass(pass);
-      if (this.wedges.visible) this.wedges.drawLightPass(pass);
-      this.ground.drawRadioPass(pass);
-      if (this.boxes.visible) this.boxes.drawRadioPass(pass);
-      if (this.wedges.visible) this.wedges.drawRadioPass(pass);
-      this.ground.drawHazePass(pass);
-    }
+    if (!debugActive) this.drawLightPasses(pass);
     pass.end();
+  }
+
+  private drawLightPasses(pass: ReturnType<ReturnType<GpuDeviceT["device"]["createCommandEncoder"]>["beginRenderPass"]>): void {
+    this.ground.drawLightPass(pass);
+    if (this.boxes.visible) this.boxes.drawLightPass(pass);
+    if (this.wedges.visible) this.wedges.drawLightPass(pass);
+    this.ground.drawRadioPass(pass);
+    if (this.boxes.visible) this.boxes.drawRadioPass(pass);
+    if (this.wedges.visible) this.wedges.drawRadioPass(pass);
+    this.ground.drawHazePass(pass);
+  }
+
+  private drawPostEffects(
+    encoder: ReturnType<GpuDeviceT["device"]["createCommandEncoder"]>,
+    canvasView: WgpuTextureView,
+    debugActive: boolean,
+    bloomActive: boolean
+  ): void {
     if (!debugActive && this.config.glare) {
-      this.glare.render(encoder, this.sceneView, this.depthView, this.boxes, this.wedges);
+      this.glare.render(encoder, this.sceneView!, this.depthView!, this.boxes, this.wedges);
     }
     if (bloomActive) this.bloom.render(encoder);
     const stillView = bloomActive && this.bloom.compositeView !== null
       ? this.bloom.compositeView
-      : this.sceneView;
+      : this.sceneView!;
     this.present.render(encoder, canvasView, stillView);
     this.drawHighlightOverlay(encoder, canvasView);
-    this.renderDirty = false;
-    this.overlayDirty = false;
-    this.gpu.queue.submit([encoder.finish()]);
   }
 
   destroy(): void {

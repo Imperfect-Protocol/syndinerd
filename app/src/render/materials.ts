@@ -22,6 +22,8 @@ import {
   PBR_MATERIALS, PBR_MATERIAL_IDS, PBR_TEXTURE_SIZE,
 } from "./textures/pbr-materials";
 import { rasterizeSvg } from "./textures/svg-rasterizer";
+import { MaterialDummyFactory } from "./materials/material-dummies";
+import { MaterialLayoutFactory } from "./materials/material-layouts";
 
 const PBR_SAMPLER = {
   addressModeU: "repeat",
@@ -73,6 +75,7 @@ export class MaterialResources {
   private hazeStart = 50;
   private dirty = true;
 
+  /** Declarative group-1 material resource setup: layouts, dummy textures, uniform buffers and bind group assembled in binding order. */
   private constructor(
     private readonly gpu: GpuDevice,
     albedoArray: TextureArray,
@@ -87,26 +90,9 @@ export class MaterialResources {
     this.featureArray = featureArray;
     this.texturesAvailable = texturesAvailable;
     const dev = gpu.device;
-    this.layout = dev.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
-        { binding: 1, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
-        { binding: 2, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
-        { binding: 3, visibility: STAGE.FRAGMENT, sampler: { type: "filtering" } },
-        { binding: 4, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
-        { binding: 5, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
-        { binding: 6, visibility: STAGE.VERTEX | STAGE.FRAGMENT, buffer: { type: "uniform" } },
-        { binding: 7, visibility: STAGE.FRAGMENT, texture: { sampleType: "unfilterable-float" } },
-        { binding: 8, visibility: STAGE.FRAGMENT, buffer: { type: "uniform" } },
-        { binding: 9, visibility: STAGE.FRAGMENT, texture: { sampleType: "float" } },
-      ],
-    });
-    this.featureLayout = dev.createBindGroupLayout({
-      entries: [
-        { binding: 10, visibility: STAGE.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d-array" } },
-        { binding: 11, visibility: STAGE.FRAGMENT, sampler: { type: "non-filtering" } },
-      ],
-    });
+    const layouts = MaterialLayoutFactory.create(dev);
+    this.layout = layouts.layout;
+    this.featureLayout = layouts.featureLayout;
     this.featureGroup = dev.createBindGroup({
       layout: this.featureLayout,
       entries: [
@@ -115,29 +101,16 @@ export class MaterialResources {
       ],
     });
     this.uniform = GpuBuffer.create(gpu, 96, BUF.UNIFORM | BUF.COPY_DST);
-    this.dummyDirect = TextureArray.create(gpu, {
-      width: 4, height: 4, layers: 1, format: "r32float", mipLevelCount: 3,
-      usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-    });
-    this.dummyRadio = TextureArray.create(gpu, {
-      width: 4, height: 4, layers: 1, format: "r32float", mipLevelCount: 3,
-      usage: TEXU.TEXTURE_BINDING | TEXU.COPY_DST,
-    });
-    this.dummyShadow = dev.createTexture({
-      size: { width: 1, height: 1 },
-      format: "depth32float",
-      usage: TEXU.TEXTURE_BINDING | TEXU.RENDER_ATTACHMENT,
-    });
-    this.shadowView = this.dummyShadow.createView();
-    this.dummyFeatureScreen = dev.createTexture({
-      size: { width: 1, height: 1 },
-      format: "rgba8unorm",
-      usage: TEXU.TEXTURE_BINDING | TEXU.RENDER_ATTACHMENT,
-    });
-    this.featureScreenView = this.dummyFeatureScreen.createView();
-    this.shadowVPBuffer = GpuBuffer.create(gpu, 64, BUF.UNIFORM | BUF.COPY_DST);
-    this.directView = this.dummyDirect.raw.createView({ dimension: "2d" });
-    this.radioView = this.dummyRadio.raw.createView({ dimension: "2d" });
+    const dummies = MaterialDummyFactory.create(gpu);
+    this.dummyDirect = dummies.dummyDirect;
+    this.dummyRadio = dummies.dummyRadio;
+    this.dummyShadow = dummies.dummyShadow;
+    this.shadowView = dummies.shadowView;
+    this.dummyFeatureScreen = dummies.dummyFeatureScreen;
+    this.featureScreenView = dummies.featureScreenView;
+    this.shadowVPBuffer = dummies.shadowVPBuffer;
+    this.directView = dummies.directView;
+    this.radioView = dummies.radioView;
     this.group = this.buildGroup();
   }
 

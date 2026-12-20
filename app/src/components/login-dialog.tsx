@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { makeCode, loadRecentCodes, rememberCode, type RecentCode } from "@/lib/identity";
+import { LoginMenu, type LoginMenuOption } from "@/components/login/login-menu";
 
 /**
  * The front door. Two views:
@@ -121,6 +122,18 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
     }
   };
 
+  const keepMenuOpen = () => { if (blurTimer.current) clearTimeout(blurTimer.current); };
+  const nameOptions: LoginMenuOption[] = (knownNames ?? []).map((n) => ({
+    key: n, label: n, onSelect: () => { setPlayerName(n); setNameFocus(false); },
+  }));
+  const seedOptions: LoginMenuOption[] = (knownSeeds ?? []).map((s) => ({
+    key: String(s), label: s, onSelect: () => { setSeedText(String(s)); setSeedFocus(false); },
+  }));
+  const codeOptions: LoginMenuOption[] = recents.map((r) => ({
+    key: r.code, label: r.code, meta: `${r.playerName} · seed ${r.seed}`,
+    onSelect: () => { setCode(r.code); setCodeFocus(false); },
+  }));
+
   return (
     <div className="login-overlay">
       <form
@@ -150,21 +163,7 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
               onFocus={() => setNameFocus(true)}
               onBlur={() => { blurTimer.current = setTimeout(() => setNameFocus(false), 150); }}
             />
-            {openNameMenu && (
-              <div className="login-menu" onMouseDown={() => blurTimer.current && clearTimeout(blurTimer.current)}>
-                {(knownNames ?? []).map((n) => (
-                  <button
-                    type="button"
-                    key={n}
-                    className="login-option"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => { setPlayerName(n); setNameFocus(false); }}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            )}
+            {openNameMenu && <LoginMenu options={nameOptions} onMouseDown={keepMenuOpen} />}
           </div>
         </label>
 
@@ -182,21 +181,7 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
               onFocus={() => setSeedFocus(true)}
               onBlur={() => { blurTimer.current = setTimeout(() => setSeedFocus(false), 150); }}
             />
-            {openSeedMenu && (
-              <div className="login-menu" onMouseDown={() => blurTimer.current && clearTimeout(blurTimer.current)}>
-                {(knownSeeds ?? []).map((s) => (
-                  <button
-                    type="button"
-                    key={s}
-                    className="login-option"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => { setSeedText(String(s)); setSeedFocus(false); }}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
+            {openSeedMenu && <LoginMenu options={seedOptions} onMouseDown={keepMenuOpen} />}
           </div>
         </label>
 
@@ -228,22 +213,7 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
               onFocus={() => setCodeFocus(true)}
               onBlur={() => { blurTimer.current = setTimeout(() => setCodeFocus(false), 150); }}
             />
-            {openCodeMenu && (
-              <div className="login-menu" onMouseDown={() => blurTimer.current && clearTimeout(blurTimer.current)}>
-                {recents.map((r) => (
-                  <button
-                    type="button"
-                    key={r.code}
-                    className="login-option"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => { setCode(r.code); setCodeFocus(false); }}
-                  >
-                    <span className="login-option-code">{r.code}</span>
-                    <span className="login-option-meta">{r.playerName} · seed {r.seed}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+            {openCodeMenu && <LoginMenu options={codeOptions} onMouseDown={keepMenuOpen} />}
           </div>
         </label>
 

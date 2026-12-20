@@ -889,3 +889,13 @@ Moved AI_Escaped_Lab_full.md/.odt/.pdf into docs/papers/ with the other papers a
 - **Details:** [docs/tasks/agents-engineering-guidelines.md](agents-engineering-guidelines.md)
 
 Rewrote AGENTS.md with the project's engineering philosophy and design standards: SOLID, Gang of Four, one class per file, functional/layered directory structure, clean and simple code, ~11-line functions with justification for long ones, aesthetic code review, and clarifying ambiguity before acting, while preserving the docs/tasks bookkeeping workflow.
+
+## overhaul-refactor
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/overhaul-refactor.md](overhaul-refactor.md)
+
+Overhaul refactoring of the SyndiNERD main app and its submodules (`app/imperfect-graphics`, `syndinerd-fetchai`) on branch `future` to align with the AGENTS.md engineering guidelines: split the economy, commands, placement, render passes, components, Convex handlers, graphics library and Python agent into focused single-responsibility classes/modules while preserving public APIs and keeping checks/tests/build green.
