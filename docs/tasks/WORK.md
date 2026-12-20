@@ -939,3 +939,13 @@ Added `next-bundle@^1.0.0` as a devDependency and switched the `bundle` script f
 - **Details:** [docs/tasks/convex-module-paths.md](convex-module-paths.md)
 
 Renamed `convex/lib/*` modules from kebab-case to snake_case, updated imports and regenerated `convex/_generated/api.d.ts`; verified `npx convex dev --once` pushes successfully.
+
+## app-readme-clean-setup
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/app-readme-clean-setup.md](app-readme-clean-setup.md)
+
+Added a clean-checkout setup section to `app/README.md` covering submodules, dependencies, optional Nebius config, local vs own-Convex deployment setup, browser vs Convex storage, URL entry flows, Convex module naming rules, and checks/bundling.
