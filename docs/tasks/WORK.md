@@ -960,6 +960,16 @@ Added a clean-checkout setup section to `app/README.md` covering submodules, dep
 
 Removed the local login dialog and local code/slug entry gate; the app uses Convex for login/code/slug flows and skips login to the local game when `NEXT_PUBLIC_CONVEX_URL` is absent.
 
+## architecture-doc
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/architecture-doc.md](architecture-doc.md)
+
+Added `ARCHITECTURE.md` with the architecture diagram and concise explanations of the SyndiNERD app, Fetch.ai agent collaboration and Agentverse discovery, and the Convex authoritative reactive backend; linked it from the top-level README.
+
 ---
 
 © 2026 Sadhbh Code, Imperfect Protocol, and contributors.

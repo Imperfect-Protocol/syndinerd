@@ -58,6 +58,10 @@ npm run build
 - **Backend** — Convex queries, mutations and `/agent*` HTTP routes.
 - **Agent** — `syndinerd-fetchai` submodule: Fetch.ai uAgent, Wasmer Edge, Nebius re-voicing.
 
+## Architecture
+
+[ARCHITECTURE.md](ARCHITECTURE.md) — app, Fetch.ai agent and Convex roles with diagram.
+
 ## Repository
 
 | Path | Contents |
