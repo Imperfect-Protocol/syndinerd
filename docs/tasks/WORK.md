@@ -929,3 +929,13 @@ Split LoginDialog into a shared form with Convex and local wrappers, made local 
 - **Details:** [docs/tasks/next-bundle-dev-dependency.md](next-bundle-dev-dependency.md)
 
 Added `next-bundle@^1.0.0` as a devDependency and switched the `bundle` script from `npx next-bundle` to the local `next-bundle` binary, removing the per-run install prompt; verified `npm run bundle-wasmer` builds `.next-bundle`.
+
+## convex-module-paths
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/convex-module-paths.md](convex-module-paths.md)
+
+Renamed `convex/lib/*` modules from kebab-case to snake_case, updated imports and regenerated `convex/_generated/api.d.ts`; verified `npx convex dev --once` pushes successfully.

@@ -2,10 +2,10 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { God } from "../src/lib/economy/god";
 import type { EconomyState, GodResult } from "../src/lib/economy/god";
-import { CityMutations } from "./lib/city-mutations";
-import { CityQueries } from "./lib/city-queries";
-import { MapsPayloadBuilder } from "./lib/maps-payload";
-import { PlayerDirectory } from "./lib/player-directory";
+import { CityMutations } from "./lib/city_mutations";
+import { CityQueries } from "./lib/city_queries";
+import { MapsPayloadBuilder } from "./lib/maps_payload";
+import { PlayerDirectory } from "./lib/player_directory";
 
 /** The engine runs INSIDE these mutations: construct the God from the
  *  stored ledger, run the deterministic command, persist the new

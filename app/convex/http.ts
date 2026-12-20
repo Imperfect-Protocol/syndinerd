@@ -1,7 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { AgentDoor } from "./lib/agent-door";
-import { HttpResponseFactory, corsHeaders, corsHeadersWithAuth } from "./lib/http-support";
+import { AgentDoor } from "./lib/agent_door";
+import { HttpResponseFactory, corsHeaders, corsHeadersWithAuth } from "./lib/http_support";
 
 /**
  * The Fetch.ai agent's door into Convex.

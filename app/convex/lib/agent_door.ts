@@ -1,8 +1,8 @@
 import { api } from "../_generated/api";
 import type { ActionCtx } from "../_generated/server";
 import type { EconomyState } from "../../src/lib/economy/god";
-import type { MapsPayloadBuilder } from "./maps-payload";
-import { AgentAuthenticator, AgentRequestReader, HttpResponseFactory } from "./http-support";
+import type { MapsPayloadBuilder } from "./maps_payload";
+import { AgentAuthenticator, AgentRequestReader, HttpResponseFactory } from "./http_support";
 
 type MapsPayload = ReturnType<typeof MapsPayloadBuilder.build>;
 
