@@ -32,20 +32,7 @@ interface Props {
   initialError?: string;
 }
 
-export default function LoginDialog(props: Props) {
-  if (process.env.NEXT_PUBLIC_CONVEX_URL) return <ConvexLoginDialog {...props} />;
-  return <LocalLoginDialog {...props} />;
-}
-
-function LocalLoginDialog(props: Props) {
-  const resolveCode = async (code: string) => {
-    const recent = loadRecentCodes().find((entry) => entry.code === code);
-    return recent ? { playerName: recent.playerName, seed: recent.seed } : null;
-  };
-  return <LoginForm {...props} resolveCode={resolveCode} />;
-}
-
-function ConvexLoginDialog({ onEnter, initialCode, initialError }: Props) {
+export default function LoginDialog({ onEnter, initialCode, initialError }: Props) {
   const [namePrefix, setNamePrefix] = useState("");
   const [seedPrefix, setSeedPrefix] = useState("");
   const [codePrefix, setCodePrefix] = useState(initialCode ?? "");
@@ -63,8 +50,8 @@ function ConvexLoginDialog({ onEnter, initialCode, initialError }: Props) {
       onEnter={onEnter}
       initialCode={initialCode}
       initialError={initialError}
-      knownNames={knownNames ?? undefined}
-      knownSeeds={knownSeeds ?? undefined}
+      knownNames={knownNames ?? []}
+      knownSeeds={knownSeeds ?? []}
       resolved={resolved ?? null}
       resolveCode={resolveCode}
       onNamePrefix={setNamePrefix}
@@ -75,9 +62,9 @@ function ConvexLoginDialog({ onEnter, initialCode, initialError }: Props) {
 }
 
 interface LoginFormProps extends Props {
-  knownNames?: readonly string[];
-  knownSeeds?: readonly number[];
-  resolved?: { playerName: string; seed: number } | null;
+  knownNames: readonly string[];
+  knownSeeds: readonly number[];
+  resolved: { playerName: string; seed: number } | null;
   resolveCode: (code: string) => Promise<{ playerName: string; seed: number } | null>;
   onNamePrefix?: (prefix: string) => void;
   onSeedPrefix?: (prefix: string) => void;
@@ -90,7 +77,7 @@ function LoginForm({
   initialError,
   knownNames,
   knownSeeds,
-  resolved: resolvedProp,
+  resolved,
   resolveCode,
   onNamePrefix,
   onSeedPrefix,
@@ -134,18 +121,12 @@ function LoginForm({
     [mode, playerName, seed, passphrase]
   );
 
-  const resolved = resolvedProp !== undefined
-    ? resolvedProp
-    : recents.find((entry) => entry.code === code.trim()) ?? null;
-
   const namePrefix = playerName.trim().length >= 2 ? playerName.trim() : "";
   const seedPrefix = seedText.length >= 2 ? seedText : "";
-  const localNames = [...new Set(recents.map((entry) => entry.playerName))];
-  const localSeeds = [...new Set(recents.map((entry) => entry.seed))];
-  const nameMatches = (knownNames ?? localNames)
+  const nameMatches = knownNames
     .filter((name) => name.toLowerCase().startsWith(namePrefix.toLowerCase()))
     .slice(0, 8);
-  const seedMatches = (knownSeeds ?? localSeeds)
+  const seedMatches = knownSeeds
     .filter((value) => String(value).startsWith(seedPrefix))
     .slice(0, 8);
   const openNameMenu = nameFocus && !!namePrefix && nameMatches.length > 0;

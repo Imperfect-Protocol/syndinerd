@@ -949,3 +949,13 @@ Renamed `convex/lib/*` modules from kebab-case to snake_case, updated imports an
 - **Details:** [docs/tasks/app-readme-clean-setup.md](app-readme-clean-setup.md)
 
 Added a clean-checkout setup section to `app/README.md` covering submodules, dependencies, optional Nebius config, local vs own-Convex deployment setup, browser vs Convex storage, URL entry flows, Convex module naming rules, and checks/bundling.
+
+## remove-local-login
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/remove-local-login.md](remove-local-login.md)
+
+Removed the local login dialog and local code/slug entry gate; the app uses Convex for login/code/slug flows and skips login to the local game when `NEXT_PUBLIC_CONVEX_URL` is absent.
