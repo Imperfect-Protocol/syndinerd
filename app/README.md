@@ -9,14 +9,26 @@ buildings are economic objects, the world materialises from dialogue.
 
 ## Setup
 
+Update submodules:
+
+```bash
+git submodule update --init --recursive
+```
+
+Set environment variables:
+
+```bash
+export NEBIUS_API_KEY=...
+export NEBIUS_BASE_URL=https://api.tokenfactory.nebius.com/v1
+export NEBIUS_MODEL_ID=...
+```
+
+Setup Convex Deployment:
+
 ```bash
 npm install
-cp .env.example .env   # set NEBIUS_API_KEY and NEBIUS_MODEL_ID
-npx convex dev         # create and link Convex; writes CONVEX_DEPLOYMENT and NEXT_PUBLIC_CONVEX_URL to .env.local
-npm run dev            # http://localhost:3100
-npm run check
-npm run build
-npm run bundle-wasmer  # writes .next-bundle/
+npx convex dev
+npm run dev
 ```
 
 ## What you'll see
