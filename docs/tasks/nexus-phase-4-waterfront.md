@@ -90,3 +90,7 @@ Rules:
   12/repairs 15); berth rule in `buildings/berths.ts` (2 per dock for
   tourist ships); revenue in `src/lib/economy/ledger.ts`; footprints 1×2
   (rotation matters) / 2×2.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

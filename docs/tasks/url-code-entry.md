@@ -35,3 +35,7 @@ The `code` query parameter is read client-side on load and normalized
   loading state.
 - `app/src/components/login-dialog.tsx` — optional `initialCode` / `initialError`
   props to prefill the bad/unknown-code fallback.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

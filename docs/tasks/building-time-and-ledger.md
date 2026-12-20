@@ -134,3 +134,7 @@ sells exactly `min(demand, 12, fish)` and the yard fills to 50; the
 treasury delta of every tick equals the "Net" figure the reply quotes;
 `inspectAt` answers for a building tile and null elsewhere; the
 occupancy bitmaps still match the object lists.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

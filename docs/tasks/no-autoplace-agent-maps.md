@@ -180,3 +180,7 @@ Response JSON:
     9 keys, `buildingsById` covering all 23 ledger buildings.
 - UI browser click-through of map-pick mode not re-run this session (the
   flow's code path is unchanged; the API side is verified above).
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

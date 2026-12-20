@@ -1475,3 +1475,7 @@ The artificial civilisation becomes more than a collection of simulated activiti
 It becomes an economic environment with real exchange mechanisms, independent participants, capital allocation, market information and evolving financial institutions.
 
 **The objective is not to build a marketplace for a game. It is to build the economic infrastructure for an artificial universe in which anything that can be traded can become a market.**
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

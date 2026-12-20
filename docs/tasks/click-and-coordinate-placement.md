@@ -52,3 +52,7 @@ building is auto-placed by `findSpot`.
   occupied/out-of-range rejection without cost, dock+boat on shore, click
   placement of a market, plain build → click mode, flavour auto-place) plus
   the 30-seed invariant suite all pass.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

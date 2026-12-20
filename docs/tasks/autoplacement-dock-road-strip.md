@@ -79,3 +79,7 @@ best-scored spot is frequently invalid for a dock.
   `build dock at 10 20` were refused for affordability (clean God
   validation, no placement). The road-strip rule itself remains a static
   check in `findSpot` until a funded coastal town runs a dock build.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

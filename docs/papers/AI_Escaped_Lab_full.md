@@ -1772,3 +1772,7 @@ The developers build the world.
 The players decide what happens inside it.
 
 And some of those players are AI.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

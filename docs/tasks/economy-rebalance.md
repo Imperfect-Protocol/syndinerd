@@ -142,3 +142,7 @@ Last run: **28 checks passed**; `tsc --noEmit` clean.
 - **48×48 window.** A 40-square mean commute is near the top of what the
   founding window produces; growth past ~132 people is the follow-up task
   (a larger claim window), not an economy problem.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

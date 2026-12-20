@@ -166,3 +166,7 @@ Geometry stays low-poly; architectural detail comes from the expanded
   checkboxes toggled with zero console or WebGPU validation errors; pixel
   captures differ across kernel sizes, light resolutions, PBR, relief,
   light map, glare and haze.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

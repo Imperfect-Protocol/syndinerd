@@ -85,3 +85,7 @@ npm run bundle-wasmer  # .next-bundle/
 
 - Python agent tests: run the relevant pytest suite inside `syndinerd-fetchai/fetch-agent`.
 - Report verification results and any pre-existing failures honestly.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

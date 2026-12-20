@@ -65,3 +65,7 @@ While a building is under the cursor the canvas carries `.hover-object`
 result in `onPointerMove`; removed on drag, leave, and placement start).
 Verified in-browser: computed cursor is `pointer` over the Town Hall and
 `grab` on empty ground.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

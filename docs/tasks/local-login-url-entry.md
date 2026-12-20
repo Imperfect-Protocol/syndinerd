@@ -21,3 +21,7 @@ support `?code=` and `/<player>` entry flows, matching the Convex experience.
   passphrase, shows the pairing greeting, and exposes Player/Seed/Code in the
   navbar.
 - Convex mode behaviour is unchanged.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

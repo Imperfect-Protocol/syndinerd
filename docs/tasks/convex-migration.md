@@ -85,3 +85,7 @@ them.
   `claude plugin install convex@convex --scope user`; `codex plugin
   marketplace add convex/convex-codex-plugin` + `codex plugin add
   convex@convex-codex-plugin`.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

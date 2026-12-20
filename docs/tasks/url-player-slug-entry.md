@@ -32,3 +32,7 @@ Open a new town directly from a player-name slug URL, skipping login.
 - `app/src/app/[player]/page.tsx` — slug route.
 - `app/src/app/page.tsx` — share game shell / support initial greeting.
 - `app/src/lib/identity.ts` — reuse only.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

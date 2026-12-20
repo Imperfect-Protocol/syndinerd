@@ -43,3 +43,7 @@ dark`), and the chat console has no light variant either.
 - `app/src/components/city-view.tsx` — a tiny `BalloonNumbers` renderer
   splits each line on its numerals and wraps them; the economy still
   supplies the same plain text.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

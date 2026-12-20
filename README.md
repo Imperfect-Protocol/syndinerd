@@ -85,4 +85,4 @@ Every task is logged in [`docs/tasks/WORK.md`](docs/tasks/WORK.md) with a compan
 
 ---
 
-*An Imperfect Protocol research project.*
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

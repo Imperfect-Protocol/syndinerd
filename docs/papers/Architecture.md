@@ -445,3 +445,7 @@ Suggested placement
 | 7. Technology mapping       | Section 11, Existing technologies  |
 
 **One architectural distinction worth preserving throughout the paper:** the Imperfect Network provides connectivity, the island provides local authority, the agent runtime provides execution, Echo-Core is the proposed cognitive architecture, blockchain provides selected settlement, and RWP controls external capabilities. Keeping these responsibilities separate is what makes the larger design coherent.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

@@ -22,3 +22,7 @@ add a `time : f32` parameter to `terrainColour` itself and use it.)
 tsc clean, build clean, server on :3100. Verified by headless screenshot:
 smooth heightmapped terrain renders with the bright 48×48 claim and grid,
 dimmed surrounding field, and the demo city's buildings.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

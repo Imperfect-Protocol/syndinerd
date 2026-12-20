@@ -173,3 +173,7 @@ Placement also stopped iterating game objects, per the user's rule
   (floating outside the plot), roads unrendered and the claim following
   the camera. The view now bumps a `viewReady` counter when created and
   every sync effect re-applies.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

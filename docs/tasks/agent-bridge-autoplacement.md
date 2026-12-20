@@ -29,3 +29,7 @@ map, so `build a house` would pend forever.
   SYNDINERD_STATE_PATH), then point the Fetch.ai agent at the bridge.
 - Longer term: move the player's chat onto the same server-side God so
   player and agent share one city.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

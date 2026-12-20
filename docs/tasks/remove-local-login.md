@@ -13,3 +13,7 @@ skips the login screen and opens the local game directly.
 - `/<player>` creates a Convex slug town only in Convex mode; otherwise falls
   back to the normal local game.
 - `useLocalBackend` takes no identity entry.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

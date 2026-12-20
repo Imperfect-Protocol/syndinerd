@@ -81,3 +81,7 @@ kinds plus park, cinema and stadium; nothing from later phases.
   stadium: 5,000/12/14d/12 people/60/leisure 1); leisure math in
   `src/lib/economy/ledger.ts`; placement generic (land + road frontage, no
   kind rules); footprints 3×3 / 3×2 / 7×7.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

@@ -58,3 +58,7 @@ Employment semantics: every work EMPLOYS its people cost (the dock 2, the
 market 12, boats 4 each…). The sum employed must never exceed the total
 population, so a fully employed town must build houses before anything
 else. Display is `employed / total` (e.g. "25 / 44").
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

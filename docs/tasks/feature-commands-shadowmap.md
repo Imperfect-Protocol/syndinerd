@@ -109,3 +109,7 @@ RELIEF 16). WGSL gotcha found: swizzle assignment (lo.xy = ...) is
 rejected by Tint - build vec3s from rotated components instead.
 Verified in-browser across composite / use-shadow / shadowmap with
 completed buildings; zero WebGPU warnings.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

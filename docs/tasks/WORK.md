@@ -959,3 +959,7 @@ Added a clean-checkout setup section to `app/README.md` covering submodules, dep
 - **Details:** [docs/tasks/remove-local-login.md](remove-local-login.md)
 
 Removed the local login dialog and local code/slug entry gate; the app uses Convex for login/code/slug flows and skips login to the local game when `NEXT_PUBLIC_CONVEX_URL` is absent.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

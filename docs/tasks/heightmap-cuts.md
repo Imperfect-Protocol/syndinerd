@@ -50,3 +50,7 @@ surface.
   screenshot renders city + plazas with no WGSL errors, and a 30-seed
   invariant test (no overlaps, no roads on plazas/buildings, flats = 2 per
   non-boat building) passes.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

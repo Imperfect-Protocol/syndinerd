@@ -18,3 +18,7 @@ underscores or periods. Files added in the overhaul
 - Rename the `convex/lib/` modules to snake_case and update imports.
 - Refresh `convex/_generated/api.d.ts` via `npx convex dev --once`.
 - Convex function push succeeds.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

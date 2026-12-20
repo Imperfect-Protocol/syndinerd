@@ -93,3 +93,7 @@ continuous ground replaced both it and the per-tile square look.
 - `click-and-coordinate-placement` — every work uses the same pointer flow, and
   `at a,b` gives an exact spot.
 - `elevation-bitmaps` — the cut/plaza data is baked into three 48×48 bitmaps.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

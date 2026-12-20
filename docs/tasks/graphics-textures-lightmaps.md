@@ -188,3 +188,7 @@ and radiosity. The old per-kind SVG atlas was then replaced by the PBR
 material system above (10 materials × albedo/normal/roughness at 48×48,
 rasterized once at page load); every one of the 20 building kinds maps to
 a PBR material pair in `building-materials.ts`.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

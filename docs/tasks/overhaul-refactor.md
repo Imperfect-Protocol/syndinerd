@@ -42,3 +42,7 @@ submodules (`app/imperfect-graphics`, `syndinerd-fetchai`, and the nested
   package are unchanged).
 - Branch `future` is used in the main repo and submodules; no files outside
   the SyndiNERD directory are touched.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

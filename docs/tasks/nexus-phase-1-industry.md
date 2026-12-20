@@ -86,3 +86,7 @@ Rules (v1):
   `src/lib/economy/ledger.ts`; footprints + farm grass/flat preference in
   `src/lib/economy/placement/spot-finder.ts`; mall supply in
   `src/lib/economy/people.ts`.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

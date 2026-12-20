@@ -67,3 +67,7 @@ npm run bundle-wasmer  # .next-bundle/
 - `src/components/` — game shell, city view, navbar, chat, login
 - `convex/` — authoritative players, cities, worlds, agent HTTP routes
 - `tests/` — ledger, welfare, buildings, commands snapshot, render variants
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

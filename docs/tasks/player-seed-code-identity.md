@@ -89,3 +89,7 @@ Two views, toggled by the two buttons:
 - `app/src/app/page.tsx` — render dialog until Play
 - `app/src/components/navbar.tsx` — Player / Seed / Code chip
 - `app/src/app/globals.css` — dialog + code chip styles
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

@@ -13,3 +13,7 @@ existing private Convex project.
   own Convex deployment with `npx convex dev` / `--once`, Convex storage vs
   browser `localStorage`, `?code=` / `/<player>` / `?demo=1`, Convex module
   naming rules, and `check` / `build` / `bundle-wasmer`.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

@@ -16,3 +16,7 @@ fetch it from the registry.
 - `next-bundle@^1.0.0` is a devDependency and installed locally.
 - The `bundle` script invokes the local binary (`next-bundle`), so
   `npm run bundle-wasmer` runs without an install prompt.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

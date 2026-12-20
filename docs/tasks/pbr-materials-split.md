@@ -21,3 +21,7 @@ each holding all maps of that material.
   `pbr/material-helpers.ts`.
 - `material-maps.ts` aggregates the 32 definitions into the same ordered
   `PBR_MATERIALS` record; generated map strings stay byte-identical.
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.

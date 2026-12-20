@@ -119,3 +119,7 @@ byte-compatible.
 - **Verification**: `npm run check` exit 0 — typecheck clean, 30 vitest
   tests, 28 economy checks, 15 no-autoplace checks; `next build` clean.
   Behaviour byte-identical (all checks green without changes).
+
+---
+
+© 2026 Sadhbh Code, Imperfect Protocol, and contributors.
