@@ -13,6 +13,7 @@
     "check": "npm run typecheck && npm run test && npm run economy-check && npm run no-autoplace-check",
     "bundle": "next-bundle",
     "bundle-wasmer": "npm run bundle && cp wasmer.toml app.yaml .next-bundle/",
+    "wasmer": "npm run bundle-wasmer && cd .next-bundle && wasmer run --net .",
     "start": "next start -p 3100",
     "lint": "next lint",
     "convex:dev": "convex dev",

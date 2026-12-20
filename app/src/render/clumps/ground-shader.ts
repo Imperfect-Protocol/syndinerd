@@ -176,8 +176,8 @@ fn cityAlbedo(p : vec2f, kind : f32, screenPos : vec2f) -> vec3f {
   let h = fieldHeight(in.world);
   let terrain = terrainBaseAt(in.world, h, groundNormal(in.world), in.clip.xy / vec2f(frame.up.w, frame.fwd.w));
   let bright = min(terrain * 1.5 + vec3<f32>(0.06), vec3<f32>(1.0));
-  return vec4<f32>(bright, line * 0.45);` : /* wgsl */ `
-  return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.17);`;
+  return vec4<f32>(bright, line * 0.45 * material.extra.y);` : /* wgsl */ `
+  return vec4<f32>(vec3<f32>(0.18, 0.85, 0.42), line * 0.17 * material.extra.y);`;
 
   return /* wgsl */ `
 struct VOut {
@@ -354,7 +354,8 @@ ${debugRadio}
 
   // base composite: albedo + simple relief shading (stages apply on top)
   var col = terrainBaseAt(in.world, h, in.normal, in.clip.xy / vec2f(frame.up.w, frame.fwd.w));
-  let dim = select(0.5, 1.0, inClaim(in.world));
+  let highlight = material.extra.x > 0.5;
+  let dim = select(0.5, select(0.5, 1.0, inClaim(in.world)), highlight);
   col *= dim;
   if (distance(in.world, frame.camPos.yz) > material.range.x) {
     discard;

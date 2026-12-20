@@ -42,8 +42,19 @@ import { DEBUG_MAPS, debugIndexFor } from "./debug-maps";
 import { FlatsBaker } from "./flats-baker";
 import { GpuTextureUpload } from "./gpu-texture-upload";
 import { WorldBindingsFactory } from "./world-bindings";
+import { FlybyPath, type CameraPose } from "./flyby/flyby-path";
 
 export { DEBUG_MAPS, debugIndexFor } from "./debug-maps";
+
+export interface FrameTimings {
+  framesMs: number;
+  frameCount: number;
+  frameTimesMs: number[];
+}
+
+export interface RenderTimings extends FrameTimings {
+  fullMs: number;
+}
 
 interface Placement {
   kind: BuildingKind;
@@ -84,7 +95,6 @@ export class WorldView {
   private readonly shadowMap: ShadowMap;
   private renderDirty = true;
   private overlayDirty = false;
-  private terrainOrigin = { i: 0, j: 0 };
   private depthTexture: WgpuTexture | null = null;
   private depthView: WgpuTextureView | null = null;
   private featureTexture: WgpuTexture | null = null;
@@ -123,15 +133,21 @@ export class WorldView {
   private animationRateRaw = 25;
   private animationTick = 0;
   /** Shadow strength 0..100: ambient runs 50% at 0 down to 0% at 100. */
-  private shadow = 76;
+  private shadow = 100;
   /** Radiosity power 10..80 percent. */
-  private lightPower = 64;
+  private lightPower = 80;
   /** Absolute rendered-frame counter, wrapping at 2^32. */
   private frameCount = 0;
   private lastFpsFrames = 0;
   private lastFpsMs = 0;
   private fps = 0;
   private readonly fpsTimer: ReturnType<typeof setInterval>;
+  private flyby: { path: FlybyPath; startedAt: number; saved: CameraPose } | null = null;
+  private flybyTiming: {
+    samples: number[];
+    pending: Promise<void>[];
+    resolve: (timings: FrameTimings) => void;
+  } | null = null;
 
   private previewAnchor: [number, number] | null = null;
   private dragPointer: number | null = null;
@@ -237,6 +253,7 @@ export class WorldView {
 
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault();
+    this.cancelFlyby();
     this.view.zoomBy(event.deltaY);
     this.requestRender();
   };
@@ -248,6 +265,7 @@ export class WorldView {
   private onPointerDown = (event: PointerEvent): void => {
     const orbit = event.ctrlKey || event.metaKey;
     if (event.button !== 0 && !orbit) return;
+    this.cancelFlyby();
     this.dragPointer = event.pointerId;
     this.dragX = event.clientX;
     this.dragY = event.clientY;
@@ -731,7 +749,6 @@ export class WorldView {
    *  so the biome texel and the CPU field must follow the real seed the
    *  moment it is known — or the GPU renders a different planet. */
   setTerrain(terrain: Terrain, founded: boolean): void {
-    this.terrainOrigin = { i: terrain.originI, j: terrain.originJ };
     if (terrain.seed !== this.field.seed) {
       GpuTextureUpload.upload(this.gpu, this.biomeTex, new Uint32Array([terrain.seed >>> 0]), 256, 1, 1);
       const flats = this.field.flats;
@@ -743,18 +760,29 @@ export class WorldView {
     this.setBuildings(this.buildingRefs);
   }
 
-  /** Queue an on-demand lightmap bake (coalesced; runs at next render). */
+  /** Queue an on-demand lightmap bake (coalesced; runs at next render).
+   *  Until the first building confirms the city origin there is no plot to
+   *  light, so the maps stay off. */
   private requestLightMapBake(): void {
-    const origin = this.cityOrigin ?? this.terrainOrigin;
-    this.materials.setPlot(origin.i, origin.j, WORLD_SIZE);
+    if (this.cityOrigin === null) {
+      this.clearLightMaps();
+      return;
+    }
+    this.materials.setPlot(this.cityOrigin.i, this.cityOrigin.j, WORLD_SIZE);
     this.lightMaps.request({
       field: this.field,
-      originI: origin.i,
-      originJ: origin.j,
+      originI: this.cityOrigin.i,
+      originJ: this.cityOrigin.j,
       buildings: this.buildingRefs,
       sunDir: this.mood.sunDir,
     });
     this.requestRender();
+  }
+
+  private clearLightMaps(): void {
+    if (this.lightMaps.directMap === null && this.lightMaps.radiosityMap === null) return;
+    this.lightMaps.clear();
+    this.materials.setLightMaps(null, null);
   }
 
   /** Change the sun direction (also re-bakes the light maps on demand). */
@@ -775,6 +803,7 @@ export class WorldView {
     onPlace: Placement["onPlace"],
     preview?: Placement["preview"]
   ): void {
+    this.cancelFlyby();
     this.placing = { kind, rot, onPlace, preview };
     this.previewAnchor = null;
     this.hover = null;
@@ -825,6 +854,7 @@ export class WorldView {
 
   /** Re-focus the camera on the city (or the world origin). */
   centre(): void {
+    this.cancelFlyby();
     const target = this.view.centreTarget(this.cityOrigin);
     if (target) this.iso.centreOn(target[0], target[1]);
     else this.iso.centre();
@@ -833,8 +863,73 @@ export class WorldView {
 
   /** Move camera focus to a world tile coord. */
   goto(x: number, y: number): void {
+    this.cancelFlyby();
     this.iso.centreOn(x, y);
     this.requestRender();
+  }
+
+  /** Start the slow figure-eight demo flyby over the town. */
+  startFlyby(): void {
+    const center = this.flybyCenter();
+    const saved = this.currentPose();
+    this.flyby = {
+      path: new FlybyPath({ centerX: center[0], centerY: center[1], start: saved }),
+      startedAt: performance.now(),
+      saved,
+    };
+    this.requestRender();
+  }
+
+  private flybyCenter(): [number, number] {
+    return this.cityOrigin
+      ? [this.cityOrigin.i + WORLD_SIZE / 2, this.cityOrigin.j + WORLD_SIZE / 2]
+      : [this.iso.focus[0], this.iso.focus[1]];
+  }
+
+  private currentPose(): CameraPose {
+    return {
+      focusX: this.iso.focus[0],
+      focusY: this.iso.focus[1],
+      zoom: this.view.zoom,
+      yaw: this.view.yaw,
+      elevation: this.view.elevation,
+    };
+  }
+
+  /** End the demo and return the camera to where it was before the flyby. */
+  stopFlyby(): void {
+    if (this.flyby !== null) {
+      this.applyCameraPose(this.flyby.saved);
+      this.flyby = null;
+      this.requestRender();
+    }
+    this.finishFlybyTiming();
+  }
+
+  private cancelFlyby(): void {
+    this.flyby = null;
+    this.finishFlybyTiming();
+  }
+
+  private updateFlyby(nowMs: number): boolean {
+    if (this.flyby === null) return false;
+    const pose = this.flyby.path.poseAt(nowMs - this.flyby.startedAt);
+    if (pose === null) {
+      this.applyCameraPose(this.flyby.saved);
+      this.flyby = null;
+      this.finishFlybyTiming();
+      this.requestRender();
+      return false;
+    }
+    this.applyCameraPose(pose);
+    return true;
+  }
+
+  private applyCameraPose(pose: CameraPose): void {
+    this.view.zoom = pose.zoom;
+    this.view.yaw = pose.yaw;
+    this.view.elevation = pose.elevation;
+    this.iso.centreOn(pose.focusX, pose.focusY);
   }
 
   /** Project a world tile position to client screen pixels (for DOM
@@ -853,6 +948,77 @@ export class WorldView {
       rect.left + (nx * 0.5 + 0.5) * rect.width,
       rect.top + (0.5 - ny * 0.5) * rect.height,
     ];
+  }
+
+  /** Measure one full re-render (including a fresh light/shadow bake, like
+   *  a state-changing frame) and a batch of normal full frames. */
+  async timeFullRender(frameCount = 50): Promise<RenderTimings> {
+    const fullMs = await this.timeFullRenderOnce();
+    const frameTimesMs = await this.timeFrames(frameCount);
+    const framesMs = frameTimesMs.reduce((sum, ms) => sum + ms, 0);
+    return { fullMs, framesMs, frameCount, frameTimesMs };
+  }
+
+  /** Run the real flyby and collect per-frame render timings until it ends. */
+  timeFlyby(): Promise<FrameTimings> {
+    this.stopFlyby();
+    return new Promise((resolve) => {
+      this.flybyTiming = { samples: [], pending: [], resolve };
+      this.startFlyby();
+    });
+  }
+
+  private recordFlybyFrame(startMs: number): void {
+    const session = this.flybyTiming;
+    if (session === null) return;
+    const frame = this.waitForGpu().then(() => {
+      session.samples.push(performance.now() - startMs);
+    });
+    session.pending.push(frame);
+  }
+
+  private finishFlybyTiming(): void {
+    const session = this.flybyTiming;
+    if (session === null) return;
+    this.flybyTiming = null;
+    void Promise.all(session.pending).then(() => {
+      const framesMs = session.samples.reduce((sum, ms) => sum + ms, 0);
+      session.resolve({
+        framesMs,
+        frameCount: session.samples.length,
+        frameTimesMs: session.samples,
+      });
+    });
+  }
+
+  private async timeFullRenderOnce(): Promise<number> {
+    const start = performance.now();
+    this.clearLightMaps();
+    this.requestLightMapBake();
+    this.shadowMap.markDirty();
+    this.renderDirty = true;
+    this.render(performance.now());
+    await this.waitForGpu();
+    return performance.now() - start;
+  }
+
+  private async timeFrames(frameCount: number): Promise<number[]> {
+    const times: number[] = [];
+    for (let i = 0; i < frameCount; i++) {
+      const start = performance.now();
+      this.renderDirty = true;
+      this.render(performance.now());
+      await this.waitForGpu();
+      times.push(performance.now() - start);
+    }
+    return times;
+  }
+
+  private async waitForGpu(): Promise<void> {
+    const queue = this.gpu.device.queue as unknown as {
+      onSubmittedWorkDone?: () => Promise<unknown>;
+    };
+    if (queue.onSubmittedWorkDone) await queue.onSubmittedWorkDone();
   }
 
   /** Glow the placed footprint/claim tiles for a moment. */
@@ -904,7 +1070,9 @@ export class WorldView {
     this.resize();
     if (!this.ready || this.fbW < 4 || this.depthView === null || this.sceneView === null) return;
     if (this.highlight.updateFlash(nowMs)) this.overlayDirty = true;
-    const animate = this.animationActive();
+    const flying = this.updateFlyby(nowMs);
+    const frameStart = flying && this.flybyTiming !== null ? performance.now() : null;
+    const animate = this.animationActive(flying);
     if (animate === null) return;
     this.frameCount = (this.frameCount + 1) >>> 0;
     const full = animate || this.renderDirty;
@@ -916,14 +1084,15 @@ export class WorldView {
       return;
     }
     this.renderScene(nowMs, canvasView, debugActive, bloomActive);
+    if (frameStart !== null) this.recordFlybyFrame(frameStart);
   }
 
   /** Returns whether animation is active, or null when this tick is skipped. */
-  private animationActive(): boolean | null {
+  private animationActive(flying: boolean): boolean | null {
     const rate = this.config.animationRate;
-    const animate = this.config.animation && rate > 0;
+    const animate = flying || (this.config.animation && rate > 0);
     if (!animate && !this.renderDirty && !this.overlayDirty) return null;
-    if (animate && rate < 100 && !this.renderDirty && !this.overlayDirty) {
+    if (!flying && animate && rate < 100 && !this.renderDirty && !this.overlayDirty) {
       const stride = Math.max(1, Math.round(100 / rate));
       this.animationTick = (this.animationTick + 1) % stride;
       if (this.animationTick !== 0) return null;
@@ -972,9 +1141,13 @@ export class WorldView {
   }
 
   private syncMaterials(): void {
-    const plotOrigin = this.cityOrigin ?? this.terrainOrigin;
-    this.materials.setPlot(plotOrigin.i, plotOrigin.j, WORLD_SIZE);
+    if (this.cityOrigin) {
+      this.materials.setPlot(this.cityOrigin.i, this.cityOrigin.j, WORLD_SIZE);
+    }
     this.materials.setLightGain(1 / Math.max(this.mood.sunDir[2], 0.2));
+    const lightMapActive = this.config.lightmap && this.lightMaps.directMap !== null;
+    this.materials.setClaimHighlight(!lightMapActive);
+    this.materials.setGridFade(this.flyby ? 0 : this.cityOrigin ? 0.5 : 1);
     this.materials.sync();
   }
 
@@ -1089,12 +1262,14 @@ export class WorldView {
   }
 
   private drawLightPasses(pass: ReturnType<ReturnType<GpuDeviceT["device"]["createCommandEncoder"]>["beginRenderPass"]>): void {
-    this.ground.drawLightPass(pass);
-    if (this.boxes.visible) this.boxes.drawLightPass(pass);
-    if (this.wedges.visible) this.wedges.drawLightPass(pass);
-    this.ground.drawRadioPass(pass);
-    if (this.boxes.visible) this.boxes.drawRadioPass(pass);
-    if (this.wedges.visible) this.wedges.drawRadioPass(pass);
+    if (this.lightMaps.directMap !== null) {
+      this.ground.drawLightPass(pass);
+      if (this.boxes.visible) this.boxes.drawLightPass(pass);
+      if (this.wedges.visible) this.wedges.drawLightPass(pass);
+      this.ground.drawRadioPass(pass);
+      if (this.boxes.visible) this.boxes.drawRadioPass(pass);
+      if (this.wedges.visible) this.wedges.drawRadioPass(pass);
+    }
     this.ground.drawHazePass(pass);
   }
 

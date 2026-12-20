@@ -58,6 +58,10 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
   useImperativeHandle(ref, () => ({
     centre: () => viewRef.current?.centre(),
     goto: (x, y) => viewRef.current?.goto(x, y),
+    startFlyby: () => viewRef.current?.startFlyby(),
+    stopFlyby: () => viewRef.current?.stopFlyby(),
+    timeFullRender: () => (viewRef.current ? viewRef.current.timeFullRender() : Promise.resolve(null)),
+    timeFlyby: () => (viewRef.current ? viewRef.current.timeFlyby() : Promise.resolve(null)),
     focus: () => viewRef.current?.focus() ?? [0, 0],
     featureStates: () => viewRef.current?.featureStates() ?? [],
     graphicsSettings: () => viewRef.current?.graphicsSettings() ?? {
@@ -65,7 +69,7 @@ const CityView = forwardRef<CityViewHandle, Props>(function CityView(
       kernelEnabled: true, kernelSize: 3,
       lightResEnabled: true, lightResDivisor: 2,
       animationEnabled: true, animationRate: 25,
-      shadow: 76, light: 64, fps: 0,
+      shadow: 100, light: 80, fps: 0,
     },
     setKernelSmoothing: (enabled, size) => viewRef.current?.setKernelSmoothing(enabled, size),
     setLightResolution: (enabled, divisor) => viewRef.current?.setLightResolution(enabled, divisor),

@@ -23,8 +23,9 @@ export const template: BuildingTemplate = {
   w: 7,
   d: 3,
   boxes: boxes([
-    // town-hall-like composition: wide hall inset between two flanking towers
-    [0, 0.15, 7, 2.7, 0, 1.05, WHITE], // the wide hall
+    // town-hall-like composition: wide hall inset in depth and width so its
+    // shorter side walls sit inside the towers instead of z-fighting with them
+    [0.15, 0.15, 6.7, 2.7, 0, 1.05, WHITE], // the wide hall
     [0, 0, 1.4, 3, 0, 1.7, WHITE], // left tower
     [5.6, 0, 1.4, 3, 0, 1.7, WHITE], // right tower
     [2.75, 0.05, 1.5, 2.95, 0, 1.3, GREY_WALL], // central glass atrium

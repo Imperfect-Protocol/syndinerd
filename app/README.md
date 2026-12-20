@@ -34,9 +34,7 @@ npm run dev
 ### Wasmer
 
 ```bash
-npm run bundle-wasmer
-cd .next-bundle
-wasmer run --net .
+npm run wasmer
 ```
 
 ## Features
@@ -56,6 +54,7 @@ wasmer run --net .
 npm run check          # typecheck + tests + economy + placement checks
 npm run build          # Next.js build
 npm run bundle-wasmer  # .next-bundle/
+npm run wasmer         # bundle + run locally with Wasmer
 ```
 
 ## Code map

@@ -73,6 +73,15 @@ export class LightMapController {
     return this.radiosity;
   }
 
+  /** Drop the current maps and pending bake (e.g. while the plot origin is
+   *  not confirmed yet). The next request bakes fresh maps. */
+  clear(): void {
+    this.dispose();
+    this.pending = null;
+    this.dirty = false;
+    this.lastKey = null;
+  }
+
   dispose(): void {
     for (const old of this.retired) old.dispose();
     this.retired = [];

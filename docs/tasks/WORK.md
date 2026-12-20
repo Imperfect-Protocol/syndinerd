@@ -970,6 +970,186 @@ Removed the local login dialog and local code/slug entry gate; the app uses Conv
 
 Added `ARCHITECTURE.md` with the architecture diagram and concise explanations of the SyndiNERD app, Fetch.ai agent collaboration and Agentverse discovery, and the Convex authoritative reactive backend; linked it from the top-level README.
 
+## hide-lightmap-until-founded
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/hide-lightmap-until-founded.md](hide-lightmap-until-founded.md)
+
+Stopped `WorldView` from baking or rendering the light map until the city is founded: `requestLightMapBake()` now clears maps while `cityOrigin` is null, `syncMaterials()` only pins the plot once founded, and the light/radiosity draw passes are skipped when no light map exists (haze still draws). `LightMapController.clear()` drops maps and pending bakes.
+
+## hide-claim-highlight-with-lightmap
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/hide-claim-highlight-with-lightmap.md](hide-claim-highlight-with-lightmap.md)
+
+Added a `claimHighlight` flag in the material uniform (`extra.x`, via `MaterialResources.setClaimHighlight`); `groundFs` now disables the claim-area brightness dim while `config.lightmap` is on and a baked light map exists, keeping the grid drawn and restoring the highlight when the light map is off or unfounded.
+
+## keep-outside-dark-with-lightmap
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/keep-outside-dark-with-lightmap.md](keep-outside-dark-with-lightmap.md)
+
+Changed `groundFs` claim dimming so with the light map on `dim = 0.5` everywhere: the surrounding world stays darkened and the 48×48 claim gets no extra highlight (zero claim-brightness delta), while without the light map the old inside-1.0 / outside-0.5 highlight remains.
+
+## chat-fold-state-after-placement
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/chat-fold-state-after-placement.md](chat-fold-state-after-placement.md)
+
+Added `open` to the `send` callback dependencies in `game.tsx` so `chatWasOpenBeforePick` records the actual console fold state at pick time instead of the stale initial `open = true`, restoring the pre-pick folded/open state after placement.
+
+## default-shadow-light-max
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/default-shadow-light-max.md](default-shadow-light-max.md)
+
+Set default shadow to 100 (0% ambient) and light/radiosity power to 80 (slider max) in `WorldView`, `MaterialResources` initial fields, and the initial settings state in `game.tsx` / `city-view.tsx`.
+
+## dim-grid-after-founding
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/dim-grid-after-founding.md](dim-grid-after-founding.md)
+
+Added a `gridFade` multiplier in the material uniform (`extra.y`, via `MaterialResources.setGridFade`); `WorldView.syncMaterials` sets it to `0.5` once `cityOrigin` is set and `1` before founding, and `gridFs` multiplies grid line alpha by it in both color-grid and plain modes.
+
+## demo-flyby
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/demo-flyby.md](demo-flyby.md)
+
+Added `/demo flyby` UI command and pure `FlybyPath` (72 s slow full 360° orbit always looking at the claim centre, zoom/elevation tracing a two-lobed figure-eight — high/far on lobes, close/low at the waist — with smooth blend in/out to the saved camera). `WorldView` drives it every frame (even with animation off), cancels on drag/scroll/centre/goto/placement, and restores the saved pose at the end; added `flyby-path` tests.
+
+## demo-stop-and-hide-grid
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/demo-stop-and-hide-grid.md](demo-stop-and-hide-grid.md)
+
+Added `/demo stop` (`WorldView.stopFlyby()`) restoring the saved pre-flyby camera pose and returning to normal building mode; hid the claim grid during flyby by setting `gridFade` to `0` while `flyby` is active.
+
+## mall-side-wall-zfight
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/mall-side-wall-zfight.md](mall-side-wall-zfight.md)
+
+Inset the shopping mall's wide hall horizontally from `x=0..7` to `x=0.15..6.85` so its shorter side walls sit inside the flanking towers instead of being coplanar with their outer walls and z-fighting.
+
+## park-mud-trees
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/park-mud-trees.md](park-mud-trees.md)
+
+Added `park` to the ground overlay mud set, raised the park lawn pad top to `0.07` above the `0.03` city overlay to stop floor z-fighting, added four stylised trees (trunk + canopy) and repositioned bushes, and mapped park trunks to `dark_timber` / foliage to `dark_green_grass` / lawn to `park_lawn`; updated the registry test for the taller park template.
+
+## time-render-command
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-command.md](time-render-command.md)
+
+Added `/time render` (`TimeCommand`), making `runUiCommand` async; `WorldView.timeFullRender()` sets `renderDirty`, runs a full scene render, awaits `queue.onSubmittedWorkDone()` when available, and returns elapsed ms, replied as `Full re-render: 0.000 ms.`.
+
+## time-render-rebake-frames
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-rebake-frames.md](time-render-rebake-frames.md)
+
+Changed `/time render` to report one full re-render (fresh light/shadow bake + forced full frame) and 20 normal full frames (cached maps), both GPU-completed via `onSubmittedWorkDone` and formatted to three decimals with average ms/frame.
+
+## time-render-50-frames
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-50-frames.md](time-render-50-frames.md)
+
+Changed `WorldView.timeFullRender()` default `frameCount` from 20 to 50; `/time render` now reports 50 frames and average ms/frame.
+
+## time-render-percentiles
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-percentiles.md](time-render-percentiles.md)
+
+Timed each of the 50 normal frames individually with GPU completion and added a pure `percentile()` helper; `/time render` now also prints per-frame 5%, 25%, 50%, 75% and 95% percentiles to three decimals, with `frame-stats` tests.
+
+## time-flyby-command
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-flyby-command.md](time-flyby-command.md)
+
+Added `/time flyby`: `WorldView.timeFlyby()` samples 50 poses along `FlybyPath`, renders each as a full frame with GPU completion timing and grid hidden, restores the saved camera, and replies with total/average and 5/25/50/75/95% per-frame percentiles in the same format as `/time render`.
+
+## time-flyby-live-collection
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-flyby-live-collection.md](time-flyby-live-collection.md)
+
+Reworked `/time flyby` to start the real `startFlyby()` animation and collect per-frame GPU-completed render timings during active flyby frames; flyby end, stop, or cancel resolves the stats in the same format as `/time render`.
+
+## flyby-console-state
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/flyby-console-state.md](flyby-console-state.md)
+
+Added `consoleBeforeFlyby` memory in `Game`: `/demo flyby` and `/time flyby` fold the console while flying; `/time flyby` completion and `/demo stop` restore the pre-flyby folded/open state.
+
+## wasmer-npm-script
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/wasmer-npm-script.md](wasmer-npm-script.md)
+
+Added `"wasmer": "npm run bundle-wasmer && cd .next-bundle && wasmer run --net ."` to `app/package.json` and updated the README Wasmer instructions to use `npm run wasmer`.
+
 ---
 
 © 2026 Sadhbh Code, Imperfect Protocol, and contributors.

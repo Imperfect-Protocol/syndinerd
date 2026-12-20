@@ -14,6 +14,10 @@ export class UiCommandParser {
     if (/^(centre|center)$/i.test(t)) return { kind: "centre" };
     const go = t.match(/^(?:goto|go ?to)\s+(-?\d+)[,\s]+(-?\d+)$/i);
     if (go) return { kind: "goto", x: Number(go[1]), y: Number(go[2]) };
+    const demo = t.match(/^\/demo(?:\s+(\S+))?\s*$/i);
+    if (demo) return { kind: "demo", name: (demo[1] ?? "").toLowerCase() };
+    const time = t.match(/^\/time(?:\s+(\S+))?\s*$/i);
+    if (time) return { kind: "time", target: (time[1] ?? "").toLowerCase() };
     return null;
   }
 }
