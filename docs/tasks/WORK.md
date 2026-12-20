@@ -879,3 +879,13 @@ Moved all task documents (and the convex diagram assets) from `docs/` into `docs
 - **Details:** [docs/tasks/ai-escaped-lab-paper.md](ai-escaped-lab-paper.md)
 
 Moved AI_Escaped_Lab_full.md/.odt/.pdf into docs/papers/ with the other papers and updated links in README.md and docs/papers/README.md.
+
+## agents-engineering-guidelines
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/agents-engineering-guidelines.md](agents-engineering-guidelines.md)
+
+Rewrote AGENTS.md with the project's engineering philosophy and design standards: SOLID, Gang of Four, one class per file, functional/layered directory structure, clean and simple code, ~11-line functions with justification for long ones, aesthetic code review, and clarifying ambiguity before acting, while preserving the docs/tasks bookkeeping workflow.
