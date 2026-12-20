@@ -9,13 +9,13 @@ buildings are economic objects, the world materialises from dialogue.
 
 ## Setup
 
-Update submodules:
+### Submodules
 
 ```bash
 git submodule update --init --recursive
 ```
 
-Set environment variables:
+### Environment
 
 ```bash
 export NEBIUS_API_KEY="<your nebius key>"
@@ -23,20 +23,20 @@ export NEBIUS_BASE_URL="https://api.tokenfactory.nebius.com/v1"
 export NEBIUS_MODEL_ID="<your nebius model id>"
 ```
 
-Setup Convex Deployment:
+### Convex
 
 ```bash
 npm install
 npx convex dev --once
 ```
 
-Now you can run the app:
+### Run
 
 ```bash
 npm run dev
 ```
 
-Or build & run Wasmer package:
+### Wasmer
 
 ```bash
 npm run bundle-wasmer
