@@ -28,7 +28,20 @@ Setup Convex Deployment:
 ```bash
 npm install
 npx convex dev --once
+```
+
+Now you can run the app:
+
+```bash
 npm run dev
+```
+
+Or build & run Wasmer package:
+
+```bash
+npm run bundle-wasmer
+cd .next-bundle
+wasmer run --net .
 ```
 
 ## What you'll see
