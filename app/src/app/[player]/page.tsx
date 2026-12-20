@@ -11,16 +11,13 @@ export default function PlayerSlugPage() {
   const params = useParams<{ player?: string | string[] }>();
   const raw = Array.isArray(params?.player) ? params.player[0] : params?.player;
   const playerName = parsePlayerSlug(raw ?? "");
-  const hasConvex = !!process.env.NEXT_PUBLIC_CONVEX_URL;
 
-  // Invalid/empty slug or local mode (no Convex code registry): fall back to normal flow.
+  // Invalid/empty slug falls back to the normal entry flow.
   if (!playerName) return <SyndinerdApp />;
-  if (!hasConvex) return <SyndinerdApp />;
-
-  return <ConvexSlugEntry playerName={playerName} />;
+  return <SlugEntry playerName={playerName} />;
 }
 
-function ConvexSlugEntry({ playerName }: { playerName: string }) {
+function SlugEntry({ playerName }: { playerName: string }) {
   const [entry, setEntry] = useState<GameEntry | null>(null);
   const created = useRef(false);
 
@@ -30,9 +27,9 @@ function ConvexSlugEntry({ playerName }: { playerName: string }) {
     const seed = randomSeed();
     const passphrase = randomPassphrase();
     const code = makeCode(playerName, seed, passphrase);
-    const e: GameEntry = { code, playerName, seed };
-    rememberCode(e); // passphrase never stored
-    setEntry(e);
+    const nextEntry: GameEntry = { code, playerName, seed };
+    rememberCode(nextEntry); // passphrase never stored
+    setEntry(nextEntry);
   }, [playerName]);
 
   if (!entry) {

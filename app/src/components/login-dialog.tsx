@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { makeCode, loadRecentCodes, rememberCode, type RecentCode } from "@/lib/identity";
 import { LoginMenu, type LoginMenuOption } from "@/components/login/login-menu";
@@ -32,7 +32,70 @@ interface Props {
   initialError?: string;
 }
 
-export default function LoginDialog({ onEnter, initialCode, initialError }: Props) {
+export default function LoginDialog(props: Props) {
+  if (process.env.NEXT_PUBLIC_CONVEX_URL) return <ConvexLoginDialog {...props} />;
+  return <LocalLoginDialog {...props} />;
+}
+
+function LocalLoginDialog(props: Props) {
+  const resolveCode = async (code: string) => {
+    const recent = loadRecentCodes().find((entry) => entry.code === code);
+    return recent ? { playerName: recent.playerName, seed: recent.seed } : null;
+  };
+  return <LoginForm {...props} resolveCode={resolveCode} />;
+}
+
+function ConvexLoginDialog({ onEnter, initialCode, initialError }: Props) {
+  const [namePrefix, setNamePrefix] = useState("");
+  const [seedPrefix, setSeedPrefix] = useState("");
+  const [codePrefix, setCodePrefix] = useState(initialCode ?? "");
+  const knownNames = useQuery(api.city.listPlayerNames, namePrefix ? { prefix: namePrefix } : "skip");
+  const knownSeeds = useQuery(api.city.listSeeds, seedPrefix ? { prefix: seedPrefix } : "skip");
+  const convex = useConvex();
+  const codeLooksValid = /^0x[0-9a-f]{16}$/.test(codePrefix.trim());
+  const resolved = useQuery(api.city.byCodeFull, codeLooksValid ? { code: codePrefix.trim() } : "skip");
+  const resolveCode = async (code: string) => {
+    const result = await convex.query(api.city.byCodeFull, { code });
+    return result ? { playerName: result.playerName, seed: result.seed } : null;
+  };
+  return (
+    <LoginForm
+      onEnter={onEnter}
+      initialCode={initialCode}
+      initialError={initialError}
+      knownNames={knownNames ?? undefined}
+      knownSeeds={knownSeeds ?? undefined}
+      resolved={resolved ?? null}
+      resolveCode={resolveCode}
+      onNamePrefix={setNamePrefix}
+      onSeedPrefix={setSeedPrefix}
+      onCodeChange={setCodePrefix}
+    />
+  );
+}
+
+interface LoginFormProps extends Props {
+  knownNames?: readonly string[];
+  knownSeeds?: readonly number[];
+  resolved?: { playerName: string; seed: number } | null;
+  resolveCode: (code: string) => Promise<{ playerName: string; seed: number } | null>;
+  onNamePrefix?: (prefix: string) => void;
+  onSeedPrefix?: (prefix: string) => void;
+  onCodeChange?: (code: string) => void;
+}
+
+function LoginForm({
+  onEnter,
+  initialCode,
+  initialError,
+  knownNames,
+  knownSeeds,
+  resolved: resolvedProp,
+  resolveCode,
+  onNamePrefix,
+  onSeedPrefix,
+  onCodeChange,
+}: LoginFormProps) {
   const [mode, setMode] = useState<"create" | "login">(initialCode ? "login" : "create");
   const [playerName, setPlayerName] = useState("");
   const [seedText, setSeedText] = useState("");
@@ -40,16 +103,24 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
   const [code, setCode] = useState(initialCode ?? "");
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [busy, setBusy] = useState(false);
+  const [nameFocus, setNameFocus] = useState(false);
+  const [seedFocus, setSeedFocus] = useState(false);
+  const [codeFocus, setCodeFocus] = useState(false);
+  const [recents, setRecents] = useState<RecentCode[]>([]);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // If the browser remembers a code, open in login view with it filled.
   useEffect(() => {
     if (initialCode) return;
-    const recents = loadRecentCodes();
-    if (recents.length > 0) {
+    const saved = loadRecentCodes();
+    if (saved.length > 0) {
       setMode("login");
-      setCode(recents[0].code);
+      setCode(saved[0].code);
+      onCodeChange?.(saved[0].code);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialCode]);
+
+  useEffect(() => setRecents(loadRecentCodes()), [mode, codeFocus]);
 
   const seed = useMemo(() => {
     const n = Number(seedText);
@@ -57,33 +128,46 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
   }, [seedText]);
 
   const liveCode = useMemo(
-    () => (mode === "create" && playerName.trim() && seed !== null && passphrase ? makeCode(playerName.trim(), seed, passphrase) : ""),
+    () => (mode === "create" && playerName.trim() && seed !== null && passphrase
+      ? makeCode(playerName.trim(), seed, passphrase)
+      : ""),
     [mode, playerName, seed, passphrase]
   );
 
-  // Create view: dropdowns of existing players / seeds from Convex.
-  const [nameFocus, setNameFocus] = useState(false);
-  const [seedFocus, setSeedFocus] = useState(false);
+  const resolved = resolvedProp !== undefined
+    ? resolvedProp
+    : recents.find((entry) => entry.code === code.trim()) ?? null;
+
   const namePrefix = playerName.trim().length >= 2 ? playerName.trim() : "";
   const seedPrefix = seedText.length >= 2 ? seedText : "";
-  const knownNames = useQuery(api.city.listPlayerNames, namePrefix ? { prefix: namePrefix } : "skip");
-  const knownSeeds = useQuery(api.city.listSeeds, seedPrefix ? { prefix: seedPrefix } : "skip");
-
-  // Login view: resolve the typed code to its player + seed. The
-  // reactive subscription fills the read-only Player / Seed fields; the
-  // [Play] click re-checks imperatively so a fast click never races it.
-  const convex = useConvex();
-  const codeLooksValid = /^0x[0-9a-f]{16}$/.test(code.trim());
-  const resolved = useQuery(api.city.byCodeFull, codeLooksValid ? { code: code.trim() } : "skip");
-
-  // Login view: dropdown of the browser's recent codes.
-  const [codeFocus, setCodeFocus] = useState(false);
-  const [recents, setRecents] = useState<RecentCode[]>([]);
-  useEffect(() => setRecents(loadRecentCodes()), [mode, codeFocus]);
-  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openNameMenu = nameFocus && !!namePrefix && (knownNames?.length ?? 0) > 0;
-  const openSeedMenu = seedFocus && !!seedPrefix && (knownSeeds?.length ?? 0) > 0;
+  const localNames = [...new Set(recents.map((entry) => entry.playerName))];
+  const localSeeds = [...new Set(recents.map((entry) => entry.seed))];
+  const nameMatches = (knownNames ?? localNames)
+    .filter((name) => name.toLowerCase().startsWith(namePrefix.toLowerCase()))
+    .slice(0, 8);
+  const seedMatches = (knownSeeds ?? localSeeds)
+    .filter((value) => String(value).startsWith(seedPrefix))
+    .slice(0, 8);
+  const openNameMenu = nameFocus && !!namePrefix && nameMatches.length > 0;
+  const openSeedMenu = seedFocus && !!seedPrefix && seedMatches.length > 0;
   const openCodeMenu = codeFocus && recents.length > 0;
+  const keepMenuOpen = () => { if (blurTimer.current) clearTimeout(blurTimer.current); };
+  const nameOptions: LoginMenuOption[] = nameMatches.map((name) => ({
+    key: name,
+    label: name,
+    onSelect: () => { setPlayerName(name); setNameFocus(false); },
+  }));
+  const seedOptions: LoginMenuOption[] = seedMatches.map((value) => ({
+    key: String(value),
+    label: value,
+    onSelect: () => { setSeedText(String(value)); setSeedFocus(false); },
+  }));
+  const codeOptions: LoginMenuOption[] = recents.map((entry) => ({
+    key: entry.code,
+    label: entry.code,
+    meta: `${entry.playerName} · seed ${entry.seed}`,
+    onSelect: () => { setCode(entry.code); setCodeFocus(false); },
+  }));
 
   const enter = (entry: GameEntry) => {
     rememberCode({ code: entry.code, playerName: entry.playerName, seed: entry.seed });
@@ -106,15 +190,17 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
   const playLogin = async () => {
     setError(null);
     const trimmed = code.trim();
-    if (!codeLooksValid) return setError("A code looks like 0x + 16 hex characters.");
+    if (!/^0x[0-9a-f]{16}$/.test(trimmed)) {
+      return setError("A code looks like 0x + 16 hex characters.");
+    }
     setBusy(true);
     try {
-      const r = await convex!.query(api.city.byCodeFull, { code: trimmed });
-      if (!r) {
+      const result = await resolveCode(trimmed);
+      if (!result) {
         setError("No town answers that code. Check it, or create a new game.");
         return;
       }
-      enter({ code: trimmed, playerName: r.playerName, seed: r.seed });
+      enter({ code: trimmed, playerName: result.playerName, seed: result.seed });
     } catch {
       setError("The ledger is out of reach — try again.");
     } finally {
@@ -122,24 +208,32 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
     }
   };
 
-  const keepMenuOpen = () => { if (blurTimer.current) clearTimeout(blurTimer.current); };
-  const nameOptions: LoginMenuOption[] = (knownNames ?? []).map((n) => ({
-    key: n, label: n, onSelect: () => { setPlayerName(n); setNameFocus(false); },
-  }));
-  const seedOptions: LoginMenuOption[] = (knownSeeds ?? []).map((s) => ({
-    key: String(s), label: s, onSelect: () => { setSeedText(String(s)); setSeedFocus(false); },
-  }));
-  const codeOptions: LoginMenuOption[] = recents.map((r) => ({
-    key: r.code, label: r.code, meta: `${r.playerName} · seed ${r.seed}`,
-    onSelect: () => { setCode(r.code); setCodeFocus(false); },
-  }));
+  const updateName = (value: string) => {
+    setPlayerName(value);
+    setError(null);
+    onNamePrefix?.(value.trim().length >= 2 ? value.trim() : "");
+  };
+
+  const updateSeed = (value: string) => {
+    const digits = value.replace(/[^0-9]/g, "");
+    setSeedText(digits);
+    setError(null);
+    onSeedPrefix?.(digits.length >= 2 ? digits : "");
+  };
+
+  const updateCode = (value: string) => {
+    const normalized = value.trim().toLowerCase();
+    setCode(normalized);
+    setError(null);
+    onCodeChange?.(normalized);
+  };
 
   return (
     <div className="login-overlay">
       <form
         className="login-card"
-        onSubmit={(e) => {
-          e.preventDefault();
+        onSubmit={(event) => {
+          event.preventDefault();
           void (mode === "create" ? playCreate() : playLogin());
         }}
       >
@@ -159,7 +253,7 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
               readOnly={mode === "login"}
               placeholder="who are you?"
               autoComplete="off"
-              onChange={(e) => { setPlayerName(e.target.value); setError(null); }}
+              onChange={(event) => updateName(event.target.value)}
               onFocus={() => setNameFocus(true)}
               onBlur={() => { blurTimer.current = setTimeout(() => setNameFocus(false), 150); }}
             />
@@ -177,7 +271,7 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
               readOnly={mode === "login"}
               placeholder="a number shapes the world"
               autoComplete="off"
-              onChange={(e) => { setSeedText(e.target.value.replace(/[^0-9]/g, "")); setError(null); }}
+              onChange={(event) => updateSeed(event.target.value)}
               onFocus={() => setSeedFocus(true)}
               onBlur={() => { blurTimer.current = setTimeout(() => setSeedFocus(false), 150); }}
             />
@@ -194,7 +288,7 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
               value={passphrase}
               placeholder="never stored — do not forget it"
               autoComplete="new-password"
-              onChange={(e) => { setPassphrase(e.target.value); setError(null); }}
+              onChange={(event) => { setPassphrase(event.target.value); setError(null); }}
             />
           </label>
         )}
@@ -209,7 +303,7 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
               placeholder={mode === "create" ? "appears as you fill the fields" : "0x…"}
               autoComplete="off"
               spellCheck={false}
-              onChange={(e) => { setCode(e.target.value.trim().toLowerCase()); setError(null); }}
+              onChange={(event) => updateCode(event.target.value)}
               onFocus={() => setCodeFocus(true)}
               onBlur={() => { blurTimer.current = setTimeout(() => setCodeFocus(false), 150); }}
             />
@@ -225,9 +319,10 @@ export default function LoginDialog({ onEnter, initialCode, initialError }: Prop
             className="login-btn secondary"
             disabled={busy}
             onClick={() => {
-              // leaving the create view: carry the freshly computed code
-              // over so Login resolves immediately instead of showing "…"
-              if (mode === "create" && liveCode) setCode(liveCode);
+              if (mode === "create" && liveCode) {
+                setCode(liveCode);
+                onCodeChange?.(liveCode);
+              }
               setMode(mode === "create" ? "login" : "create");
               setError(null);
             }}

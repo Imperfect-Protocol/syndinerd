@@ -4,15 +4,16 @@ import { useCallback, useRef, useState } from "react";
 import { God } from "@/lib/economy/god";
 import type { EconomyState } from "@/lib/economy/god";
 import { patchHeights } from "@/lib/world/terrain";
+import type { GameEntry } from "@/components/login-dialog";
 import type { Backend } from "./backend";
 
 /**
  * LOCAL (fallback): no NEXT_PUBLIC_CONVEX_URL — the God runs in the
  * browser exactly as before. Fully playable offline.
  */
-export function useLocalBackend(): Backend {
+export function useLocalBackend(entry?: GameEntry | null): Backend {
   const godRef = useRef<God | null>(null);
-  if (!godRef.current) godRef.current = new God();
+  if (!godRef.current) godRef.current = new God(entry ? { seed: entry.seed } : undefined);
   const [state, setState] = useState<EconomyState | null>(() => godRef.current!.snapshot());
 
   const send = useCallback(async (text: string) => {
@@ -48,5 +49,15 @@ export function useLocalBackend(): Backend {
       heights: Array.from(heights),
     };
   }, []);
-  return { mode: "local", code: null, playerName: null, seed: null, ready: true, state, send, place, terrain };
+  return {
+    mode: "local",
+    code: entry?.code ?? null,
+    playerName: entry?.playerName ?? null,
+    seed: entry?.seed ?? null,
+    ready: true,
+    state,
+    send,
+    place,
+    terrain,
+  };
 }
