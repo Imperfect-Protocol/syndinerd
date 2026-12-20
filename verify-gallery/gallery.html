@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Graphics pixel verification</title>
+<style>
+body{margin:0;background:#11151c;color:#e8edf4;font:14px/1.4 -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:20px}
+h1{font-size:20px;margin:0 0 6px} .sub{color:#93a0b3;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+figure{margin:0;background:#1a202a;border:1px solid #2b3543;border-radius:10px;overflow:hidden}
+figure img{display:block;width:100%;height:auto}
+figcaption{padding:8px 12px;font-size:13px;color:#cbd5e3}
+figcaption b{color:#fff} .num{color:#f0c36b}
+</style></head><body>
+<h1>Syndinerd — textures / lightmap / radiosity pixel verification</h1>
+<div class="sub">Headless Chrome WebGPU, local backend, demo town advanced 8 days. Lightmap + radiosity use the normalized 5×5 convolution kernel (sum 20); radiosity is boosted 2×, ambient 20%, roofs have grainy specular + light dust. Canvas region diff stats measured against normal composite.</div>
+<div class="grid">
+<figure><img src="normal.png"><figcaption><b>Normal composite</b> — textures + direct lightmap + radiosity + relief</figcaption></figure>
+<figure><img src="notextures.png"><figcaption><b>Textures disabled</b> — diff vs normal: <span class="num">1,630 px</span> (max 157)</figcaption></figure>
+<figure><img src="nolightmap.png"><figcaption><b>Lightmap disabled</b> — diff vs normal: <span class="num">23,552 px</span> (max 172)</figcaption></figure>
+<figure><img src="noradiosity.png"><figcaption><b>Radiosity disabled</b> — diff vs normal: <span class="num">26,662 px</span> (max 77)</figcaption></figure>
+<figure><img src="norelief.png"><figcaption><b>Relief disabled</b> — diff vs normal: <span class="num">70,258 px</span> (max 207)</figcaption></figure>
+<figure><img src="lightmap.png"><figcaption><b>/show lightmap</b> — 138,540 bright (&gt;200) / 11,105 dark (&lt;60) pixels</figcaption></figure>
+<figure><img src="radiosity.png"><figcaption><b>/show radiosity</b> — lower-res direct shadow ray trace + bounce; 182,286 non-zero, mean 227</figcaption></figure>
+</div></body></html>
