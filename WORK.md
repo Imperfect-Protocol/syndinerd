@@ -849,3 +849,13 @@ Changed animation framerate slider steps to 0, 1/32, 1/16, 1/8, 1/4, 1/2, 1 (0%,
 - **Details:** [docs/graphics-pipeline-variants.md](docs/graphics-pipeline-variants.md)
 
 Added placement celebration animations: a floating cost balloon ($cost) rises above the construction site for 3 seconds, and the selected footprint/plaza/road tiles briefly glow via HighlightClump flash intensity (works over the retained still even with Animation off). Backend.place now returns the placed building so click placements can trigger the celebration. Verified typecheck, vitest 70/70, `next build`, and headless Chrome WebGPU (cost float appears and clears after 3s, zero GPU errors).
+
+## papers-and-readme
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/papers-and-readme.md](docs/papers-and-readme.md)
+
+Moved the research papers (ArtificialGod, Architecture, Consciousness, UniversalMarkets in md/odt/pdf) and the old README.md into docs/papers/, fixed the moved README's relative links, and wrote a new root README.md covering SyndiNERD: the Artificial God city game, economy, WebGPU/Convex architecture, repository layout, submodules, local run/checks, deployment, and links to the papers.
