@@ -1,0 +1,3 @@
+[submodule "syndinerd-fetchai"]
+	path = syndinerd-fetchai
+	url = git@github.com:Imperfect-Protocol/syndinerd-fetchai.git
