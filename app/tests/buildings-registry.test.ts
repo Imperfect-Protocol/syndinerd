@@ -212,9 +212,10 @@ describe("building registry", () => {
       cost: 5_000, upkeep: 12, buildDays: 14, requires: ["town_hall"], people: 12, peoplePer: 60, leisure: 1,
     });
     expect(ASSETS.stadium.leisureCap).toBeUndefined();
-    // park is a flat green patch (terrain-hugging, no box); cinema/stadium have boxes
+    // park is a lawn pad with trees; cinema/stadium have boxes
     expect(TEMPLATES.park.wedges).toEqual([]);
-    expect(templateHeight("park")).toBeLessThanOrEqual(0.3);
+    expect(TEMPLATES.park.boxes.length).toBeGreaterThan(4);
+    expect(templateHeight("park")).toBeGreaterThan(0.5);
     expect(TEMPLATES.cinema.boxes.length).toBeGreaterThan(0);
     expect(TEMPLATES.stadium.boxes.length).toBeGreaterThan(0);
     for (const kind of ["park", "cinema", "stadium"] as const) expect(rulesFor(kind)).toEqual({});

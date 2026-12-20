@@ -30,6 +30,8 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
   const [open, setOpen] = useState(true);
   // null = not in map-pick mode; otherwise remembers whether chat was open before pick.
   const chatWasOpenBeforePick = useRef<boolean | null>(null);
+  // Remembers the console fold state before a flyby demo/timing run.
+  const consoleBeforeFlyby = useRef<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [tilesVersion, setTilesVersion] = useState(0);
@@ -131,11 +133,22 @@ export function Game({ backend, initialMessages }: { backend: Backend; initialMe
       // against the renderer and mirror (never touch the economy or the
       // LLM voice).
       if (ui) {
-        const replies = runUiCommand(ui, {
+        const isFlyby = (ui.kind === "demo" && ui.name === "flyby")
+          || (ui.kind === "time" && ui.target === "flyby");
+        const isDemoStop = ui.kind === "demo" && ui.name === "stop";
+        if (isFlyby) {
+          if (consoleBeforeFlyby.current === null) consoleBeforeFlyby.current = open;
+          setOpen(false);
+        }
+        const replies = await runUiCommand(ui, {
           city: cityRef.current,
           god: mirror.current.god,
           terrain: (oi, oj) => backend.terrain(oi, oj),
         });
+        if ((ui.kind === "time" && ui.target === "flyby") || isDemoStop) {
+          if (consoleBeforeFlyby.current === true) setOpen(true);
+          consoleBeforeFlyby.current = null;
+        }
         setMessages((prev) => [...prev, ...replies.map((reply) => ({ role: "god" as const, text: reply }))]);
         busyRef.current = false;
         setBusy(false);

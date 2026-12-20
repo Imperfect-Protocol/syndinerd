@@ -59,7 +59,11 @@ export function materialForPart(kind: string, part: MaterialPart, isRoof: boolea
   const c = part.color;
 
   if (kind === "farm") return mat("farm_crops");
-  if (kind === "park") return part.h > 0.1 ? mat("dark_green_grass") : mat("park_lawn");
+  if (kind === "park") {
+    if (part.h <= 0.1) return mat("park_lawn");
+    if (!isGreen(c)) return mat("dark_timber");
+    return mat("dark_green_grass");
+  }
 
   if (kind === "car_park") {
     if (isWhite(c)) return mat("white_paint");

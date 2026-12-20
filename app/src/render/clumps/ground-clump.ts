@@ -335,8 +335,8 @@ export class GroundClump extends RenderClump {
     }
     const baseI = this.cityOrigin.i;
     const baseJ = this.cityOrigin.j;
-    // Market / Farm / Dock pads are mud instead of concrete (footprint +
-    // front plaza); other buildings keep their concrete.
+    // Market / Farm / Dock / Park pads are mud instead of concrete
+    // (footprint + front plaza); other buildings keep their concrete.
     const mud = new Set<number>();
     const mark = (localX: number, localY: number): void => {
       if (localX >= 0 && localY >= 0 && localX < WORLD_SIZE && localY < WORLD_SIZE) {
@@ -344,7 +344,7 @@ export class GroundClump extends RenderClump {
       }
     };
     for (const b of this.buildingRefs) {
-      if (b.kind !== "market" && b.kind !== "farm" && b.kind !== "dock") continue;
+      if (b.kind !== "market" && b.kind !== "farm" && b.kind !== "dock" && b.kind !== "park") continue;
       const kind = b.kind as BuildingKind;
       const [rw, rh] = rotatedFootprint(kind, b.rot);
       for (let y = 0; y < rh; y++) {

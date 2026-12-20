@@ -1,5 +1,6 @@
 import type { Building, BuildingKind } from "@/lib/economy/god";
 import type { Terrain, FlatPatch } from "@/lib/world/terrain";
+import type { FrameTimings, RenderTimings } from "@/render/world-view";
 
 export interface Props {
   terrain: Terrain;
@@ -42,6 +43,10 @@ export interface GraphicsSettingsState {
 export interface CityViewHandle {
   centre(): void;
   goto(x: number, y: number): void;
+  startFlyby(): void;
+  stopFlyby(): void;
+  timeFullRender(): Promise<RenderTimings | null>;
+  timeFlyby(): Promise<FrameTimings | null>;
   focus(): [number, number];
   featureStates(): FeatureState[];
   graphicsSettings(): GraphicsSettingsState;

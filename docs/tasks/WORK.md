@@ -1030,6 +1030,116 @@ Set default shadow to 100 (0% ambient) and light/radiosity power to 80 (slider m
 
 Added a `gridFade` multiplier in the material uniform (`extra.y`, via `MaterialResources.setGridFade`); `WorldView.syncMaterials` sets it to `0.5` once `cityOrigin` is set and `1` before founding, and `gridFs` multiplies grid line alpha by it in both color-grid and plain modes.
 
+## demo-flyby
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/demo-flyby.md](demo-flyby.md)
+
+Added `/demo flyby` UI command and pure `FlybyPath` (72 s slow full 360° orbit always looking at the claim centre, zoom/elevation tracing a two-lobed figure-eight — high/far on lobes, close/low at the waist — with smooth blend in/out to the saved camera). `WorldView` drives it every frame (even with animation off), cancels on drag/scroll/centre/goto/placement, and restores the saved pose at the end; added `flyby-path` tests.
+
+## demo-stop-and-hide-grid
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/demo-stop-and-hide-grid.md](demo-stop-and-hide-grid.md)
+
+Added `/demo stop` (`WorldView.stopFlyby()`) restoring the saved pre-flyby camera pose and returning to normal building mode; hid the claim grid during flyby by setting `gridFade` to `0` while `flyby` is active.
+
+## mall-side-wall-zfight
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/mall-side-wall-zfight.md](mall-side-wall-zfight.md)
+
+Inset the shopping mall's wide hall horizontally from `x=0..7` to `x=0.15..6.85` so its shorter side walls sit inside the flanking towers instead of being coplanar with their outer walls and z-fighting.
+
+## park-mud-trees
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/park-mud-trees.md](park-mud-trees.md)
+
+Added `park` to the ground overlay mud set, raised the park lawn pad top to `0.07` above the `0.03` city overlay to stop floor z-fighting, added four stylised trees (trunk + canopy) and repositioned bushes, and mapped park trunks to `dark_timber` / foliage to `dark_green_grass` / lawn to `park_lawn`; updated the registry test for the taller park template.
+
+## time-render-command
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-command.md](time-render-command.md)
+
+Added `/time render` (`TimeCommand`), making `runUiCommand` async; `WorldView.timeFullRender()` sets `renderDirty`, runs a full scene render, awaits `queue.onSubmittedWorkDone()` when available, and returns elapsed ms, replied as `Full re-render: 0.000 ms.`.
+
+## time-render-rebake-frames
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-rebake-frames.md](time-render-rebake-frames.md)
+
+Changed `/time render` to report one full re-render (fresh light/shadow bake + forced full frame) and 20 normal full frames (cached maps), both GPU-completed via `onSubmittedWorkDone` and formatted to three decimals with average ms/frame.
+
+## time-render-50-frames
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-50-frames.md](time-render-50-frames.md)
+
+Changed `WorldView.timeFullRender()` default `frameCount` from 20 to 50; `/time render` now reports 50 frames and average ms/frame.
+
+## time-render-percentiles
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-render-percentiles.md](time-render-percentiles.md)
+
+Timed each of the 50 normal frames individually with GPU completion and added a pure `percentile()` helper; `/time render` now also prints per-frame 5%, 25%, 50%, 75% and 95% percentiles to three decimals, with `frame-stats` tests.
+
+## time-flyby-command
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-flyby-command.md](time-flyby-command.md)
+
+Added `/time flyby`: `WorldView.timeFlyby()` samples 50 poses along `FlybyPath`, renders each as a full frame with GPU completion timing and grid hidden, restores the saved camera, and replies with total/average and 5/25/50/75/95% per-frame percentiles in the same format as `/time render`.
+
+## time-flyby-live-collection
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/time-flyby-live-collection.md](time-flyby-live-collection.md)
+
+Reworked `/time flyby` to start the real `startFlyby()` animation and collect per-frame GPU-completed render timings during active flyby frames; flyby end, stop, or cancel resolves the stats in the same format as `/time render`.
+
+## flyby-console-state
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/flyby-console-state.md](flyby-console-state.md)
+
+Added `consoleBeforeFlyby` memory in `Game`: `/demo flyby` and `/time flyby` fold the console while flying; `/time flyby` completion and `/demo stop` restore the pre-flyby folded/open state.
+
 ---
 
 © 2026 Sadhbh Code, Imperfect Protocol, and contributors.
