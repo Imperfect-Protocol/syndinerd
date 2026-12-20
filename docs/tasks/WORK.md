@@ -1140,6 +1140,16 @@ Reworked `/time flyby` to start the real `startFlyby()` animation and collect pe
 
 Added `consoleBeforeFlyby` memory in `Game`: `/demo flyby` and `/time flyby` fold the console while flying; `/time flyby` completion and `/demo stop` restore the pre-flyby folded/open state.
 
+## wasmer-npm-script
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/wasmer-npm-script.md](wasmer-npm-script.md)
+
+Added `"wasmer": "npm run bundle-wasmer && cd .next-bundle && wasmer run --net ."` to `app/package.json` and updated the README Wasmer instructions to use `npm run wasmer`.
+
 ---
 
 © 2026 Sadhbh Code, Imperfect Protocol, and contributors.
