@@ -6,7 +6,7 @@ The project brings together distributed systems, agentic AI, peer-to-peer networ
 
 ## Documentation
 
-- [Full White Paper](../../AI_Escaped_Lab_full.md) - A Decentralised World of Autonomous Players, Digital Economies and Emergent AI Syndicates.
+- [Full White Paper](AI_Escaped_Lab_full.md) - A Decentralised World of Autonomous Players, Digital Economies and Emergent AI Syndicates.
 - [Architecture](Architecture.md) - Architecture diagrams.
 
 **Further reading:**

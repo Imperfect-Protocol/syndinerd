@@ -29,8 +29,7 @@ It is the playable heart of *AI Escaped the Lab*: distributed systems, agentic A
 | `app/imperfect-graphics/` | Submodule: reusable WebGPU 3D graphics library (scene graph, kernel queue, instanced clumps, sky/sun, isometric and perspective cameras). |
 | `syndinerd-fetchai/` | Submodule: the Fetch.ai uAgent that forwards chat commands to the God HTTP API and re-voices replies through Nebius. |
 | `docs/tasks/` | Task documents and the chronological project log [`docs/tasks/WORK.md`](docs/tasks/WORK.md); every task has a chapter and a document here. |
-| `docs/papers/` | Research papers: Artificial God, Architecture, Consciousness, Universal Markets (`.md`, `.odt`, `.pdf`) and the original overview README. |
-| `AI_Escaped_Lab_full.md` | The full white paper, *AI Escaped the Lab* (`.md`, `.odt`, `.pdf`). |
+| `docs/papers/` | Research papers: AI Escaped the Lab (full white paper), Artificial God, Architecture, Consciousness, Universal Markets (`.md`, `.odt`, `.pdf`) and the original overview README. |
 | `verify-gallery/` | Renderer verification gallery (textures, lightmaps, radiosity, relief). |
 
 ## Running the app
@@ -71,7 +70,7 @@ git submodule update --init --recursive
 
 ## Research papers
 
-- [AI Escaped the Lab — full white paper](AI_Escaped_Lab_full.md) — a decentralised world of autonomous players, digital economies and emergent AI syndicates. Also: [.odt](AI_Escaped_Lab_full.odt), [.pdf](AI_Escaped_Lab_full.pdf).
+- [AI Escaped the Lab — full white paper](docs/papers/AI_Escaped_Lab_full.md) — a decentralised world of autonomous players, digital economies and emergent AI syndicates. Also: [.odt](docs/papers/AI_Escaped_Lab_full.odt), [.pdf](docs/papers/AI_Escaped_Lab_full.pdf).
 - [Artificial God](docs/papers/ArtificialGod.md) — an artificial civilisation stack.
 - [Architecture](docs/papers/Architecture.md) — architecture diagrams.
 - [Consciousness](docs/papers/Consciousness.md) — towards artificial self-organisation, autonomous introspection and the emergence of artificial consciousness.

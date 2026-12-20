@@ -869,3 +869,13 @@ Moved the research papers (ArtificialGod, Architecture, Consciousness, Universal
 - **Details:** [docs/tasks/docs-tasks-reorg.md](docs-tasks-reorg.md)
 
 Moved all task documents (and the convex diagram assets) from `docs/` into `docs/tasks/`, moved `WORK.md` to `docs/tasks/WORK.md`, updated task links in WORK.md, AGENTS.md and README.md, and left `docs/` containing only `tasks/` and `papers/`.
+
+## ai-escaped-lab-paper
+
+- **Who:** Nexus Auto (opencode)
+- **Started:** 2026-12-20
+- **Status:** Done
+- **Completed:** 2026-12-20
+- **Details:** [docs/tasks/ai-escaped-lab-paper.md](ai-escaped-lab-paper.md)
+
+Moved AI_Escaped_Lab_full.md/.odt/.pdf into docs/papers/ with the other papers and updated links in README.md and docs/papers/README.md.
